@@ -1,0 +1,15 @@
+- Crear Trabajos con alta prioridad: Los trabajos generados despues de descomprimir un RAR deben saltarse toda la cola
+- Modo desatendido: sin preguntas
+- Repasar connect_if_need_it()
+- forzar info wiitdb de este juego
+- opción forzar descarga caratulas
+- eliminar rar que tienen su nombre como directorio
+- advertir de la existencia de juegos cuando añadimos por directorio.
+- WBFS -> ISO : wiithon_wbfs_file entrada.wbfs convert /folder/output/
+- ISO -> WBFS : wiithon_wbfs_file entrada.iso convert /folder/output/
+- WDF -> ISO : wiithon_wdf2iso -oq entrada.wdf -d salida.iso
+- ISO -> WDF : wiithon_iso2wdf -oq entrada.iso -d salida.wdf
+- Extract all in context menu
+- Si todos los nombres propuestos son iguales, no mostrar la propuesta
+- setup preferred export directory in preferences
+- Proceso de abrir web, es de alta prioridad

@@ -1,0 +1,86 @@
+#!/bin/sh
+# postinst script for pfc
+#
+# see: dh_installdeb(1)
+
+# summary of how this script can be called:
+#        * <postinst> `configure' <most-recently-configured-version>
+#        * <old-postinst> `abort-upgrade' <new version>
+#        * <conflictor's-postinst> `abort-remove' `in-favour' <package>
+#          <new-version>
+#        * <postinst> `abort-remove'
+#        * <deconfigured's-postinst> `abort-deconfigure' `in-favour'
+#          <failed-install-package> <version> `removing'
+#          <conflicting-package> <version>
+# for details, see http://www.debian.org/doc/debian-policy/ or
+# the debian-policy package
+
+set -e
+
+#. /usr/share/debconf/confmodule
+#db_version 2.0
+
+#db_input high wiithon/group-disk || true
+#db_go || true
+
+case "$1" in
+    configure)
+        # fix permises
+        
+        chmod 755 /usr/share/wiithon/wiithon.py
+        chmod 755 /usr/share/wiithon/loading.py
+        chmod 755 /usr/share/wiithon/wiithon_autodetectar*.sh
+        chmod 755 /usr/share/wiithon/wiithon_debug.sh
+        chmod 755 /usr/share/wiithon/wiithon_extract.sh
+        chmod 755 /usr/games/wiithon_wrapper
+        chmod 755 /usr/games/wiithon_unrar
+        chmod 755 /usr/games/wiithon_wbfs_file
+        chmod 755 /usr/games/wiithon_wdf2iso
+        chmod 755 /usr/games/wiithon_iso2wdf
+        chmod 755 /usr/games/wiithon_wwt
+
+        chmod 644 /usr/share/wiithon/recursos/glade/*.ui
+        chmod 644 /usr/share/wiithon/recursos/imagenes/*.png
+        chmod 644 /usr/share/applications/wiithon_usuario.desktop
+         
+        chmod 777 /usr/share/wiithon/recursos/imagenes/caratulas
+        chmod 777 /usr/share/wiithon/recursos/imagenes/discos
+        chmod 777 /usr/share/wiithon/recursos/imagenes/caratulas/3d
+        chmod 777 /usr/share/wiithon/recursos/imagenes/caratulas/total
+        chmod 777 /usr/share/wiithon/recursos/imagenes/discos/custom
+        
+        # linking
+
+        ln -sf /usr/share/wiithon/wiithon.py /usr/games/wiithon
+        ln -sf /usr/games/wiithon_wrapper /usr/share/wiithon/wiithon_wrapper
+        ln -sf /usr/games/wiithon_unrar /usr/share/wiithon/wiithon_unrar
+        ln -sf /usr/games/wiithon_wbfs_file /usr/share/wiithon/wiithon_wbfs_file
+        ln -sf /usr/games/wiithon_wdf2iso /usr/share/wiithon/wiithon_wdf2iso
+        ln -sf /usr/games/wiithon_iso2wdf /usr/share/wiithon/wiithon_iso2wdf
+        ln -sf /usr/games/wiithon_wwt /usr/share/wiithon/wiithon_wwt
+
+        # TODO: Fix for ubuntu 20.04 LTS. Need update code from python/gtk/glade 2 to 3
+        dpkg -i /usr/share/wiithon/recursos/python2_pkgs/multiarch-support_2.27-3ubuntu1.2_amd64.deb
+        dpkg -i /usr/share/wiithon/recursos/python2_pkgs/python-cairo_1.16.2-2ubuntu2_amd64.deb
+        dpkg -i /usr/share/wiithon/recursos/python2_pkgs/python-gobject-2_2.28.6-14ubuntu1_amd64.deb
+        dpkg -i /usr/share/wiithon/recursos/python2_pkgs/python-gtk2_2.24.0-5.1ubuntu2_amd64.deb
+        dpkg -i /usr/share/wiithon/recursos/python2_pkgs/python-glade2_2.24.0-5.1ubuntu2_amd64.deb
+        
+        if [ -x /usr/bin/update-menus ] ; then update-menus ; fi
+
+        echo
+        echo "If you want run wiithon as normal user you must add it to 'disk' group."
+        echo "Type: \"sudo gpasswd -a \$USER disk\" and restart your GNOME/KDE session."
+        exit 0
+    ;;
+
+    abort-upgrade|abort-remove|abort-deconfigure)
+        echo "no action for \`$1'" >&2
+        exit 0
+    ;;
+
+    *)
+        echo "postinst called with unknown argument \`$1'" >&2
+        exit 1
+    ;;
+esac

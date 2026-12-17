@@ -1,0 +1,1957 @@
+# translation of wiithon-eu.po to Euskara
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the PACKAGE package.
+# Piarres Beobide <pi+debian@beobide.net>, 2010.
+# Piarres Beobide <pi@beobide.net>, 2010.
+msgid ""
+msgstr ""
+"Project-Id-Version: wiithon-eu\n"
+"Report-Msgid-Bugs-To: makiolo@gmail.com\n"
+"POT-Creation-Date: \n"
+"PO-Revision-Date: 2010-11-23 23:36+0100\n"
+"Last-Translator: \n"
+"Language-Team: Basque <kde-i18n-doc@kde.org>\n"
+"Language: eu\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"X-Generator: Lokalize 1.0\n"
+
+#: cli.py:44
+#, python-format
+msgid "No se ha encontrado la particion: %s"
+msgstr "Ez da partizioa aurkitu: %s"
+
+#: cli.py:53 gui.py:2154
+msgid "Lista de particiones autodetectadas : "
+msgstr "Atzemandako partizioen zerrenda: "
+
+#: cli.py:60
+#, python-format
+msgid "%d - Salir"
+msgstr "%d - Irten"
+
+#: cli.py:61 gui.py:2154
+msgid "Elige la particion WBFS con la que va a trabajar : "
+msgstr "Hautatu lan egiteko WBFS partizioa:"
+
+#: cli.py:63
+msgid "Saliendo por peticion del usuario."
+msgstr "Erabiltzaileak eskatuta irteten."
+
+#: cli.py:69
+msgid "Fuera de rango"
+msgstr "Eremuz kanpo"
+
+#: cli.py:71
+msgid "Valor incorrecto"
+msgstr "Okerreko balioa"
+
+#: cli.py:157
+#, python-format
+msgid "Extraer Juego %s a ISO"
+msgstr "%s jokoa ISO-ra atertzen"
+
+#: cli.py:159
+#, python-format
+msgid "Juego %s extraido OK"
+msgstr "%s jokoa behar bezala aterata"
+
+#: cli.py:161
+#, python-format
+msgid "ERROR extrayendo la ISO de %s"
+msgstr "Errorea %s-ko ISOa ateratzean"
+
+#: cli.py:163 gui.py:1203
+#, python-format
+msgid "Renombrar el juego %s."
+msgstr "%s jokoa berrizendatu."
+
+#: cli.py:164
+msgid "Escriba el nuevo nombre : "
+msgstr "Idatzi izen berria : "
+
+#: cli.py:167
+#, python-format
+msgid "ISO renombrada correctamente a %s"
+msgstr "ISOa behar bezala berrizendatu da %s-ra"
+
+#: cli.py:169 cli.py:171
+msgid "ERROR al renombrar"
+msgstr "Errorea berrizendatzerakoan"
+
+#: cli.py:173
+#, python-format
+msgid "Borrando juego %s"
+msgstr "%s jokoa ezabatzen"
+
+#: cli.py:175
+#, python-format
+msgid "Juego %s borrado correctamente"
+msgstr "%s jokoa behar bezala ezabatu da"
+
+#: cli.py:177
+msgid "ERROR borrando el juego"
+msgstr "Errorea jokoa ezabatzean"
+
+#: cli.py:179 extraer.py:78 gui.py:655 gui.py:661 gui.py:667 gui.py:673
+#: gui.py:679 gui.py:685 gui.py:691 gui.py:697 gui.py:1794 gui.py:1851
+#: gui.py:1932
+msgid "No has seleccionado ningun juego"
+msgstr "Ez duzu jokorik hautatu"
+
+#: cli.py:181
+#, python-format
+msgid "La particion %s no contiene juegos"
+msgstr "%s partizioak ez du jokorik"
+
+#: cli.py:191
+msgid "Buscando ficheros RAR recursivamente ... "
+msgstr "RAR fitxategiak errekurtsiboki bilatzen ..."
+
+#: cli.py:194
+msgid "Buscando imagenes ISO recursivamente ... "
+msgstr "ISO irudiak errekurtsiboki bilatzen ..."
+
+#: cli.py:197
+msgid "Buscando imagenes WBFS recursivamente ... "
+msgstr "WBFS irudiak errekurtsiboki bilatzen ..."
+
+#: cli.py:200
+msgid "Buscando imagenes WDF recursivamente ... "
+msgstr "WDF irudiak errekurtsiboki bilatzen ..."
+
+#: cli.py:218
+#, python-format
+msgid "No se ha encontrado ningun fichero en los formatos validos: %s"
+msgstr "Ez da fitxategirik topatu formatu erabilgarrietan: %s"
+
+#: cli.py:223
+#, python-format
+msgid "Listando juegos de : %s"
+msgstr "Hemengo jokoak zerrendatzen: %s"
+
+#: cli.py:227
+msgid "Inserte un juego de la Wii en su lector de DVD ..."
+msgstr "Sar ezazu Wii joko bat zure DVD irakurlean ..."
+
+#: cli.py:228
+msgid "Juegos originales, solo con lectores LG."
+msgstr "Joko originalak, bakarrik LG irakurgailuetan."
+
+#: cli.py:229
+msgid "Pulse cualquier tecla para continuar ... "
+msgstr "Sakatu edozein tekla aurrera jarraitzeko ... "
+
+#: cli.py:235
+msgid "OK, todas las caratulas se han descargado"
+msgstr "Ados, karatula guztiak deskargatu dira"
+
+#: cli.py:237
+msgid "ERROR, descargando alguna caratula"
+msgstr "ERROREA, karatula deskargatzean"
+
+#: cli.py:249
+msgid "Tarea finalizada"
+msgstr "Zeregina amaitua"
+
+#: cli.py:251 cli.py:272 gui.py:2152
+msgid "Has conectado el disco duro? No se ha encontrado ninguna particion valida."
+msgstr "Disko gogorra konektatu al duzu? Ez da partizio erabilgarririk topatu."
+
+#: cli.py:259 gui.py:2157
+#, python-format
+msgid "Realmente, desea formatear a WBFS la particion %s? (S/N) "
+msgstr "Benetan %s partizioa WBFS gisa formateatu nahi duzu? (B/E)"
+
+#: cli.py:260 cli.py:424
+msgid "s"
+msgstr "b"
+
+#: cli.py:262 gui.py:2161
+#, python-format
+msgid "%s se ha formateado correctamente"
+msgstr "%s behar bezala formateatu da"
+
+#: cli.py:264 gui.py:2163
+#, python-format
+msgid "Error al formatear %s"
+msgstr "Errorea %s formateatzean"
+
+#: cli.py:266 cli.py:270 gui.py:2165 gui.py:2168
+#, python-format
+msgid "No se ha formateado %s"
+msgstr "Ez da %s formateatu"
+
+#: cli.py:269 gui.py:2168
+msgid "Interrumpido por el usuario."
+msgstr "Erabiltzaileak etenda."
+
+#: cli.py:273 gui.py:2152
+msgid "Comprueba que tienes la particion FAT32 montada."
+msgstr "Egiaztatu FAT32 partizioa muntaturik duzula."
+
+#: cli.py:286
+msgid "Pulse cualquier tecla para continuar ...\n"
+msgstr "Sakatu edozein tekla aurrera jarraitzeko ...\n"
+
+#: cli.py:300 trabajo.py:425
+#, python-format
+msgid "El archivo RAR %s: No existe"
+msgstr "%s RAR fitxategia: Ez dago"
+
+#: cli.py:304 trabajo.py:429
+#, python-format
+msgid "Error al descomprimrir. Ya existe %s. Si desea sobreescribirlo, modifique la opcion en preferencias."
+msgstr "Errorea deskonprimitzean. %s badago dagoeneko. Gainidatzi nahi baduzu aldatu aukera hobespenetan."
+
+#: cli.py:311 trabajo.py:439
+#, python-format
+msgid "Error: El archivo RAR %s no contiene ninguna ISO"
+msgstr "Errorea: %s RAR fitxategiak ez du ISO irudirik"
+
+#: cli.py:317 trabajo.py:445
+#, python-format
+msgid "No hay 4.4GB libres para descomprimir el fichero RAR: %s en la ruta %s. Puede cambiar la ruta en preferencias."
+msgstr "Ez dago 4,4GB libre RAR fitxategia deskonprimitzeko: %s daude %s bidean. Bidea hobespenetan aldatu dezakezu."
+
+#: cli.py:334 trabajo.py:459
+#, python-format
+msgid "Error al descomrpimir el RAR : %s"
+msgstr "Errorea RAR fitxategia deskonprimitzean: %s"
+
+#: cli.py:341
+#, python-format
+msgid "ISO %s aniadida correctamente"
+msgstr "%s ISOa behar bezala gehitu da"
+
+#: cli.py:343
+#, python-format
+msgid "ERROR aniadiendo la ISO : %s (comprueba que sea una ISO de WII)"
+msgstr "Errorea ISOa gehitzean: %s (egiaztatu WII ISO irudi bat dela)"
+
+#: cli.py:362
+#, python-format
+msgid "Copiar .%s: %s a la particion %s"
+msgstr "Kopiatu .%s: %s  %s partiziora"
+
+#: cli.py:370
+#, python-format
+msgid "ERROR %s no es un ningun juego de Wii"
+msgstr "ERROREA %s ez da Wii jokorik"
+
+#: cli.py:381
+msgid "INFORME DE RESULTADOS"
+msgstr "EMAITZA TXOSTENA"
+
+#: cli.py:386
+msgid "Todo metido en el HD correctamente"
+msgstr "Dena behar bezala disko gogorrean ipinia"
+
+#: cli.py:390
+msgid "Juegos correctos"
+msgstr "Jokoak zuzen"
+
+#: cli.py:397
+msgid "Juegos erroneos"
+msgstr "Jokoak erroreekin"
+
+#: cli.py:407
+msgid "Buscando un Disco de Wii ..."
+msgstr "Wii disko bat bilatzen ..."
+
+#: cli.py:413
+msgid "No se ha encontrado ningun disco de la Wii"
+msgstr "Ez da Wii diskorik aurkitu."
+
+#: cli.py:415
+msgid "Hay mas de un juego de la Wii, deja solo 1 para eliminar la ambiguedad"
+msgstr "Wii joko bat baino gehiago daude, bat bakarrik utzi anbiguotasuna kentzeko"
+
+#: cli.py:422
+#, python-format
+msgid "Ya hay una ISO en : %s"
+msgstr "Dagoeneko badago ISO bat hemen: %s"
+
+#: cli.py:423
+msgid "Desea reemplazarla (S/N) : "
+msgstr "Ordeztu nahi duzu (B/E) :"
+
+#: cli.py:428
+#, python-format
+msgid "Dumpeando desde %s a %s utilizando %s temporalmente"
+msgstr "%s-tik %s-ra iraultzen aldi baterako %s erabiliaz"
+
+#: cli.py:429
+msgid "Puede llevar mucho tiempo ..."
+msgstr "Denbora ugari behar dezake .."
+
+#: cli.py:433
+#, python-format
+msgid "OK, el juego se ha pasado a la particion %s"
+msgstr "Ados, jokoa %s partiziora pasa da"
+
+#: cli.py:435
+#, python-format
+msgid "Error al pasar la ISO a la particion %s"
+msgstr "Errorea ISO irudia %s partiziora pasatzean"
+
+#: cli.py:436
+#, python-format
+msgid "wiithon no borra la ISO temporal: %s, puedes borrarla si no la necesitas"
+msgstr "wiithon-ek ez du aldiroko ISOa ezabatuko: %s, zuk ezabatu dezakezu behar ez baduzu"
+
+#: cli.py:438
+msgid "Error al dumpear la ISO"
+msgstr "Errorea ISOa iraultzean"
+
+#: cli.py:452
+#, python-format
+msgid "No se ha encontrado el juego: %s"
+msgstr "Ez da jokoa aurkitu: %s"
+
+#: cli.py:462
+msgid "Indique el NUM del juego : "
+msgstr "Zehaztu joko zenbakia :"
+
+#: cli.py:472
+msgid "Numero fuera de rango"
+msgstr "Zenbakia eremuz kanpo"
+
+#: cli.py:474
+msgid "El numero dado es incorrecto"
+msgstr "Emandako zenbakia okerra da"
+
+#: cli.py:482 cli.py:484
+msgid "Caratula?"
+msgstr "Karatula?"
+
+#: cli.py:482 cli.py:484
+msgid "SIZE"
+msgstr "TAMAINA"
+
+#: cli.py:482 cli.py:484
+msgid "TITULO"
+msgstr "TITULUA"
+
+#: cli.py:490 gui.py:1066
+msgid "SI"
+msgstr "BAI"
+
+#: cli.py:492 gui.py:1066 wiitdb_schema.py:324
+msgid "NO"
+msgstr "EZ"
+
+#: cli.py:500
+#, python-format
+msgid "Presiona cualquier tecla para mostrar %d lineas mas"
+msgstr "Sakatu edozein tekla %d lerro gehiago bistaratzeko"
+
+#: cli.py:504
+msgid "juegos de WII"
+msgstr "WII jokoak"
+
+#: cli.py:508
+msgid "Usado"
+msgstr "Erabilia"
+
+#: cli.py:509
+msgid "Libre"
+msgstr "Libre"
+
+#: cli.py:510 gui.py:709
+msgid "Total"
+msgstr "Guztira"
+
+#: cli.py:514
+msgid "AYUDA_CLI"
+msgstr ""
+"[ERABILERA]\n"
+"wiithon [-p /dev/sXx] [-g IDGAME] [-w /lan/bidea] [--pause] [-h|-l|-f|-a|-e|-r|-d|-i|-m|--covers|--discs]\n"
+"\n"
+"Adibideak:\n"
+"wiithon --ls\n"
+"wiithon -m\n"
+"wiithon -r\n"
+"wiithon -a mario.iso\n"
+"wiithon -a *.iso\n"
+"wiithon -p /dev/sdb1 -l\n"
+"wiithon --partition /dev/sdb2 --game RXG957 --rename\n"
+"\n"
+"[KONFIGURAZIOA]\n"
+"\t-p,--partition:\tLan partizioa ezartzen du. Ezartzen ez bada atzeman edo galdetu egiten da.\n"
+"\t-g,--game:\tLan jokoa ezartzen du. Ezartzen ez bada atzeman edo galdetu egiten da.\n"
+"\t-w,--work:\tLan direktorioa ezartzen du. Ezartzen ez bada atzeman edo galdetu egiten da.\n"
+"\t--pause:\tExekuzio amaieran aplikazioa pausarazten du.\n"
+"\n"
+"[EKINTZAK]\n"
+"\t-l,--ls:\tJokoen zerrenda bat egiten du.\n"
+"\t-f,--format:\tFAT32 partizio bat WBFS bihurtzen du\n"
+"\t-m,--massive:\tLAn direktoriotik hasita errekurtsiboki aurkitzen diren ISO eta RAR guztiak gehitzen ditu.\n"
+"\t-a,--add:\tISO edo RAR bat gehitzen du. Horrelako oinarrizko espresioak onartzen dira : *.iso edo *.rar\n"
+"\t-e,--extract:\tWBFS partiziotik joko bat ISO-ra ateratzen du.\n"
+"\t-r,--rename:\tJoko bat berrizendatzen du.\n"
+"\t-d,--delete:\tJoko bat borratu.\n"
+"\t-i,--install:\tJoko bat DVD irakurgailutik WBFS partizioan instalatzen du. (babeskopiak bakarrik, originalentzat LG irakurgailu bat behar da).\n"
+"\t--covers:\tKaratula guztiak deskargatu eta lan direktorioan kopiatzen ditu.\n"
+"\t--discs:\tDisko-arte guztiak deskargatu eta lan direktorioan kopiatzen ditu."
+
+#: conversor.py:29
+msgid "ISO / WBFS / WDF"
+msgstr "ISO / WBFS / WDF"
+
+#: core.py:207 core.py:223
+msgid "Copiando"
+msgstr "Kopiatzen"
+
+#: core.py:253
+#, python-format
+msgid "Descargando disco de %s ..."
+msgstr "%s-tik diskoa deskargatzen ..."
+
+#: core.py:274
+#, python-format
+msgid "Descargando caratula de %s desde %s ..."
+msgstr "%s-ren karatula %s-tik deskargatzen ..."
+
+#: extraer.py:48
+#, python-format
+msgid "La ISO del juego %s ya existe. ¿Desea reemplazarlo?"
+msgstr ""
+
+#: extraer.py:52
+msgid "Espacio libre insuficiente para extraer la ISO"
+msgstr "Ez dago ISO irudiz ateratzeko behar haina leku librerik"
+
+#: gui.py:96 gui.py:1205 recursos/glade/wiithon.ui.h:86
+msgid "Renombrar"
+msgstr "Berrizendatu"
+
+#: gui.py:99 recursos/glade/wiithon.ui.h:52
+msgid "Extraer"
+msgstr "Atera"
+
+#: gui.py:102
+msgid "Copiar a otra particion"
+msgstr "Kopiatu beste partizio batera"
+
+#: gui.py:108
+msgid "Ver Juego en WiiTDB"
+msgstr "Jokoa WiiTDB-en ikusi"
+
+#: gui.py:111
+msgid "Editar Juego en WiiTDB"
+msgstr "Jokoa WiiTDB-en editatu"
+
+#: gui.py:114 gui.py:117 gui.py:120 gui.py:123 gui.py:126 gui.py:129
+msgid "Buscar en"
+msgstr "Bilatu "
+
+#: gui.py:382
+msgid "Una actualizacion de Wiithon ha cambiado la estructura de la BDD. Se han establecido las preferencias por defecto."
+msgstr "Wiithon bertsio-berritze bat datu-base egitura aldatu du. Lehenetsitako hobespenak ezarri dira."
+
+#: gui.py:422 gui.py:1183 gui.py:1892 gui.py:1935 gui.py:1943 gui.py:1949
+#: gui.py:2051 gui.py:2586
+msgid "No has seleccionado ninguna particion"
+msgstr "Ez duzu partiziorik hautatu"
+
+#: gui.py:503
+msgid "No hay particiones WBFS, se muestran los juegos de la ultima sesion."
+msgstr "Ez dago WBFS partiziorik, azken saioko jokoak erakutsiko dira."
+
+#: gui.py:505
+msgid "No puede acceder a las particiones porque el usuario que se puso en marcha wiithon no pertenecen al grupo \"disk\", se muestran los juegos de la ultima sesion."
+msgstr "Ezin dira partizioak ebatzi wiithon abiarazi duen erabiltzailea ez da \"disk\" taldeko partaide eta, azken saioko jokoak erakutsiko dira."
+
+#: gui.py:520
+msgid "Se ha detectado que ninguno de tus juegos disponen de informacion extra, descargada de Internet."
+msgstr "Zure jokoek Internetetik deskargatutako informazio gehigarririk ez dutela atzeman da."
+
+#: gui.py:521
+msgid "Deseas descargar informacion de los juegos desde WiiTDB?"
+msgstr "Joko argibideak WiiTDB-tik deskargatu nahi dituzu?"
+
+#: gui.py:529
+msgid "No puedes refrescar las particiones mientras hay tareas sin finalizar"
+msgstr "Ezin dira partizioak freskatu amaitzeko zereginak dauden bitartean"
+
+#: gui.py:579
+msgid "Por favor. Informe a los desarrolladores de este error"
+msgstr "Mesedez garatzaileei errore honen berri eman."
+
+#: gui.py:580
+msgid "Indique brevemente que es lo que estaba haciendo, y copie todo este mensaje"
+msgstr "Zehaztu laburki zer egiten ari zinen eta mezu oso hau kopiatu"
+
+#: gui.py:583
+msgid "Utitice la siguiente URL para el reporte de bugs:"
+msgstr "Programa-erroreen berri emateko URL hau erabili:"
+
+#: gui.py:708
+msgid "Dispositivo"
+msgstr "Gailua"
+
+#: gui.py:761
+msgid "BDD"
+msgstr "BDD"
+
+#: gui.py:762
+msgid "WBFS?"
+msgstr "WBFS?"
+
+#: gui.py:764
+msgid "TODOS"
+msgstr "DENAK"
+
+#: gui.py:785
+msgid "IDGAME"
+msgstr "IDGAME"
+
+#: gui.py:786
+msgid "Nombre"
+msgstr "Izena"
+
+#: gui.py:787
+msgid "Size"
+msgstr "Tamaina"
+
+#: gui.py:788
+msgid "Online?"
+msgstr "Sarean?"
+
+#: gui.py:789
+msgid "Local"
+msgstr "Lokala"
+
+#: gui.py:790
+msgid "Fecha"
+msgstr "Data"
+
+#: gui.py:791
+msgid "Rating"
+msgstr "Balorazioa"
+
+#: gui.py:792
+msgid "Particion"
+msgstr "Partizioa"
+
+#: gui.py:934
+msgid "TRADUCIR_ADVERTENCIA_SEGURIDAD_RENAME_IDGAME"
+msgstr ""
+"!!!! KONTUZ !!!!!\n"
+"\n"
+"Hau IDGAME berrizendatzeak eduki ditzaken ondorioez ohartzeko segurtasun ohar bat da.\n"
+"- Nahiko arraroa da benetan IDGAME berrizendatu behar izatea.\n"
+"- IDGMA aldatuaz gero seguruenik ezin izango dituzu karatula eta diskoak behar bezala aurkitu.\n"
+"- Bideojokoen industriak joko bakoitzari identifikatzaile bakan bat jartzen dio, ez legoke elkar-jotzerik egon beharko\n"
+"- IDGAME bat berrizendatzeko arrazoi ulergarri BAKARRA joko berdina IDGAME ezberdinak erabiliaz behin baino gehiago jartzeko aukera da. Honen adibide argiena Guitar Hero eta honen \"pertsonalizazioak\" instalatu nahi izatea da.\n"
+"\n"
+"¿Ziur zaude IDGAME berrizendatu nahi duzula?"
+
+#: gui.py:944 gui.py:969
+msgid "Error renombrando"
+msgstr "Errorea berrizendatzerakoan"
+
+#: gui.py:946
+msgid "Ya hay un juego con ese IDGAME"
+msgstr "Dagoeneko badago IDGAME hori duen joko bat"
+
+#: gui.py:948
+msgid "Error: La longitud del IDGAME debe ser 6, y solo puede contener letras y numeros"
+msgstr "Errorea: IDGAME luzera 6 izan behar da eta letra eta zenbakiak bakarrik eduki ditzake"
+
+#: gui.py:971
+#, python-format
+msgid "Se han detectado caracteres no validos: %s"
+msgstr "Karaktere baliogabeak atzeman dira: %s"
+
+#: gui.py:973
+#, python-format
+msgid "Nuevo nombre es demasiado largo, intente con un texto menor de %d caracteres"
+msgstr "Izen berria luzeegia da, %d karaktere baino gutxiagoko testu batez saiatu"
+
+#: gui.py:1070
+msgid "PREGUNTA:"
+msgstr "GALDERA:"
+
+#: gui.py:1076 wiithon.py:59
+msgid "WARNING:"
+msgstr "KONTUZ:"
+
+#: gui.py:1082
+msgid "ERROR:"
+msgstr "ERROREA:"
+
+#: gui.py:1088
+msgid "AUTENTIFICACION:"
+msgstr "AUTENTIFIKAZIOA:"
+
+#: gui.py:1094
+msgid "INFORMACION:"
+msgstr "ARGIBIDEAK:"
+
+#: gui.py:1197
+msgid "actual"
+msgstr "orain"
+
+#: gui.py:1200 gui.py:1211
+msgid "Personalizable ..."
+msgstr "Pertsonalizagarria ..."
+
+#: gui.py:1204
+msgid "NOTA: Este es el nombre que aparecera en el USB Loader."
+msgstr "OHARRA: Hau da USB kargatzailean agertzen den izena."
+
+#: gui.py:1204
+msgid "Nombres propuestos por la informacion WiiTDB"
+msgstr "WiiTDB argibideak proposaturiko izenak"
+
+#: gui.py:1278
+msgid "+Info"
+msgstr "+Info"
+
+#: gui.py:1280
+msgid "??"
+msgstr "??"
+
+#: gui.py:1627
+msgid "No se ha encontrado synopsis"
+msgstr "Ez da laburpenik topatu"
+
+#: gui.py:1652
+msgid "juegos"
+msgstr "jokoak"
+
+#: gui.py:1654
+msgid "juego"
+msgstr "jokoa"
+
+#: gui.py:1713
+msgid "GENERO: "
+msgstr "GENEROA:"
+
+#: gui.py:1714
+msgid "Desarrolador/Editorial: "
+msgstr "Garatzaile/Editoriala:"
+
+#: gui.py:1715
+msgid "Num. jugadores en off-line: "
+msgstr "Saren kanpoko jokalari kopurua:"
+
+#: gui.py:1716
+msgid "Capacidad On-line: "
+msgstr "Sare bidezko gaitasuna:"
+
+#: gui.py:1717
+msgid "Clasificacion parental: "
+msgstr "Guraso klasifikazioa:"
+
+#: gui.py:1734 gui.py:1750 gui.py:1787
+msgid "DESCRIPCION: "
+msgstr "AZALPENA:"
+
+#: gui.py:1750 gui.py:1787
+msgid "Sin descripcion."
+msgstr "Azalpen gabea."
+
+#: gui.py:1764
+msgid "No hay datos de este juego. Intente actualizar la base de datos de WiiTDB."
+msgstr "Ez dago joko honen daturik. Saiatu WiiTDB datu-basea eguneratzen."
+
+#: gui.py:1819
+msgid "Not implemented yet"
+msgstr "Oraindik inplementatu gabe"
+
+#: gui.py:1848
+#, python-format
+msgid "Desea copiar el juego %s a la particion %s?"
+msgstr "%s jokoa %s partiziora kopiatu nahi duzu?"
+
+#: gui.py:1865
+msgid "Se van a copiar los siguientes juegos a"
+msgstr "Hurrengo jokoak hona kopiatu dira: "
+
+#: gui.py:1872 gui.py:1880
+msgid "juegos mas"
+msgstr "joko gehiago"
+
+#: gui.py:1874
+msgid "A continuacion se listan los juego que NO van a ser copiados por ya estar en la particion de destino"
+msgstr "Jarraian helburu partizioan dagoeneko badaudelako kopiatuko EZ diren jokoak zerrendatzen dira"
+
+#: gui.py:1882
+msgid "Empezar a copiar?"
+msgstr "Kopiatzen hasi?"
+
+#: gui.py:1888
+#, python-format
+msgid "No hay nada que copiar a %s"
+msgstr "Ez dago %s-ra kopiatzeko ezer"
+
+#: gui.py:1890
+msgid "Debes tener al menos 2 particiones WBFS para hacer copias 1:1"
+msgstr "Behintzat 2 WBFS partizio behar dituzu 1:1 kopiak egiteko"
+
+#: gui.py:1900
+#, python-format
+msgid "Quieres borrar el juego: %s?"
+msgstr "Joko hau ezabatu nahi duzu: %s?"
+
+#: gui.py:1929
+#, python-format
+msgid "Error borrando el juego %s"
+msgstr "Errorea %s jokoa borratzean"
+
+#: gui.py:1956
+msgid "Elige una imagen ISO valida para Wii"
+msgstr "Wii-re baliozko ISO bat hautatu"
+
+#: gui.py:1962
+msgid "Elige un directorio"
+msgstr "Hautatu direktorio bat"
+
+#: gui.py:2002
+msgid ""
+"Algunos juegos no se han introducido:\n"
+"\n"
+msgstr ""
+"Zenbait joko ez dira sartu:\n"
+"\n"
+
+#: gui.py:2016
+#, python-format
+msgid "%s ya existe en %s\n"
+msgstr "%s badago dagoeneko %s-n\n"
+
+#: gui.py:2019
+#, python-format
+msgid "%s no es un ISO de Wii.\n"
+msgstr "%s ez da Wii ISO bat.\n"
+
+#: gui.py:2057
+msgid "Paso 1 de 2: Elige un directorio para las CARATULAS"
+msgstr "1 urratsa 2-tik: Hautatu direktorio bat KARATULENTZAT"
+
+#: gui.py:2061
+msgid "Paso 2 de 2: Elige un directorio para los DISCOS"
+msgstr "2 urratsa 2-tik: Hautatu direktorio bat DISKOENTZAT"
+
+#: gui.py:2083
+msgid "No tienes ningun juego"
+msgstr "Ez duzu jokorik"
+
+#: gui.py:2090
+msgid ""
+"Hay una tarea que esta bloqueando las preferencias.\n"
+"\n"
+"Espere a que finalize."
+msgstr ""
+"Hobespenak blokeatzen dituen zeregin bat dago.\n"
+"\n"
+"Itxoin amaitu arte."
+
+#: gui.py:2094
+#, python-format
+msgid "Elige un directorio para copiar el disco de tipo %s"
+msgstr ""
+
+#: gui.py:2113
+#, python-format
+msgid "Elige un directorio para copiar la caratula activa de tipo %s"
+msgstr ""
+
+#: gui.py:2141
+msgid "Estas seguro de querer formatear la BDD? Se borraran tus preferencias y la informacion de los juegos"
+msgstr "Ziur zaude datu-basea formateatu nahi duzula? Zure hobespenak eta jokoen argibideak ezabatuko dira"
+
+#: gui.py:2146
+msgid "Es recomendable que reinicie la aplicacion"
+msgstr "Gomendagarria da aplikazioa berrabiaraztea"
+
+#: gui.py:2146
+msgid "La BDD ha sido formateada."
+msgstr "Datu-basea formateatua izan da."
+
+#: gui.py:2154 recursos/glade/wiithon.ui.h:55
+msgid "Formatear a WBFS"
+msgstr "WBFS gisa formateatu"
+
+#: gui.py:2273
+msgid "Seguro que deseas descargar informacion de los juegos de WiiTDB?"
+msgstr "Ziur joko argibideak WiiTDB-tik deskargatu nahi dituzula?"
+
+#: gui.py:2279
+msgid "Ya estas descargando la informacion WiiTDB ..."
+msgstr "Dagoeneko WiiTDB argibideak deskargatzen ari zara ..."
+
+#: gui.py:2288
+msgid "Empezando a obtener datos de juegos desde WiiTDB"
+msgstr "Jokoen datuak WiiTDB-tik deskargatzen hasten"
+
+#: gui.py:2298
+#, python-format
+msgid "%d%% - %d/%d games - %d descriptions - %d genre - %d accesories - %d companies - %d online features"
+msgstr "%d%% - %d/%d joko - %d azalpen - %d genero - %d gehigarri - %d konpainia - %d sare bidezko ezaugarri"
+
+#: gui.py:2322
+#, python-format
+msgid "Error importando %s: %s"
+msgstr "Errorea %s inportatzean: %s"
+
+#: gui.py:2325
+#, python-format
+msgid "Descargando WiiTDB desde %s, espere unos minutos ..."
+msgstr "WiiTDB %s-tik deskargatzen, itxoin minutu batzuek .."
+
+#: gui.py:2329
+msgid "Empezando a descomprimir la informacion WiiTDB"
+msgstr "WiiTDB-ko informazioa deskonprimitzen hasten"
+
+#: gui.py:2335
+msgid "Finalizada satisfactoriamente la importacion de datos desde WiiTDB"
+msgstr "WiiTDB-ko datu inportatzea behar bezala amaitu da"
+
+#: gui.py:2340
+msgid "Actualizar base de datos"
+msgstr "Datu-basea eguneratu"
+
+#: gui.py:2340 gui.py:2624 gui.py:2630 gui.py:2659
+msgid "Finalizado"
+msgstr "Amaitua"
+
+#: gui.py:2340
+msgid "Se ha actualizado la base de datos de WiiTDB"
+msgstr "WiiTDB datu-basea eguneratu da"
+
+#: gui.py:2345
+#, python-format
+msgid "Deseas borrar el archivo %s?"
+msgstr "%s fitxategia ezabatu nahi duzu?"
+
+#: gui.py:2603
+#, python-format
+msgid "Trabajando con %s, sin estimar el tiempo restante ..."
+msgstr "%s-rekin lanean, falta den denbora kalkulatu gabe ..."
+
+#: gui.py:2607 gui.py:2652
+#, python-format
+msgid "Termina: %s"
+msgstr "Amaiera: %s"
+
+#: gui.py:2624
+msgid "Anadir juego"
+msgstr "Gehitu jokoa"
+
+#: gui.py:2630 recursos/glade/wiithon.ui.h:38
+msgid "Copia directa entre particiones WBFS"
+msgstr "WBFS partizio arteko kopia zuzena"
+
+#: gui.py:2637
+#, python-format
+msgid "Empieza %s"
+msgstr "Hasiera: %s"
+
+#: gui.py:2659 recursos/glade/wiithon.ui.h:53
+msgid "Extraer juegos"
+msgstr "Atera jokoak"
+
+#: gui.py:2671
+#, python-format
+msgid "Falla la descarga de la caratula de %s"
+msgstr "Huts %s karatula deskargatzean"
+
+#: gui.py:2682
+#, python-format
+msgid "Falla la descarga del disco de %s"
+msgstr "Huts %s diskoa deskargatzean"
+
+#: gui.py:2734
+msgid "Finalizando ..."
+msgstr "Amaitzen ..."
+
+#: gui.py:2736
+msgid "ERROR!"
+msgstr "ERROREA!"
+
+#: gui.py:2745
+msgid "quedan"
+msgstr "falta dira"
+
+#: gui.py:2762
+msgid "Error en progreso"
+msgstr "Errorea aurrerapenean"
+
+#: gui.py:2774
+msgid "Empezando ..."
+msgstr "Hasten ..."
+
+#: informacion_gui.py:68
+#, python-format
+msgid "%d juegos"
+msgstr "%d joko"
+
+#: informacion_gui.py:72
+msgid "No hay particiones WBFS"
+msgstr "Ez dago WBFS partiziorik"
+
+#: informacion_gui.py:74
+msgid "1 particion WBFS"
+msgstr "WBFS partizio bat"
+
+#: informacion_gui.py:76
+#, python-format
+msgid "%d particiones WBFS"
+msgstr "%d WBFS partizio"
+
+#: informacion_gui.py:79
+#, python-format
+msgid "Hay %d juegos con informacion WiiTDB"
+msgstr "%d joko daude WiiTDB argibideekin"
+
+#: informacion_gui.py:83
+msgid "No faltan caratulas"
+msgstr "Ez dira karatularik falta"
+
+#: informacion_gui.py:85
+msgid "1 juego sin caratula"
+msgstr "Joko bat karatula gabe"
+
+#: informacion_gui.py:87
+#, python-format
+msgid "%d juegos sin caratula"
+msgstr "%d joko karatula gabe"
+
+#: informacion_gui.py:91
+msgid "No faltan disc-art"
+msgstr "Ez da disko-arterik falta"
+
+#: informacion_gui.py:93
+msgid "1 juego sin disc-art"
+msgstr "Joko bat disko-arterik gabe"
+
+#: informacion_gui.py:95
+#, python-format
+msgid "%d juegos sin disc-art"
+msgstr "%d joko disko-arterik gabe"
+
+#: informacion_gui.py:101
+#, python-format
+msgid "Hay %d tareas"
+msgstr "%d zeregin daude"
+
+#: preferencias.py:64 preferencias.py:101
+msgid "English"
+msgstr "Ingelesa"
+
+#: preferencias.py:65 preferencias.py:105
+msgid "Spanish"
+msgstr "Gaztelera"
+
+#: preferencias.py:66 preferencias.py:106
+msgid "Italian"
+msgstr "Italiera"
+
+#: preferencias.py:67 preferencias.py:103
+msgid "French"
+msgstr "Frantsesa"
+
+#: preferencias.py:68 preferencias.py:104
+msgid "German"
+msgstr "Alemaniera"
+
+#: preferencias.py:69 preferencias.py:107
+msgid "Dutch"
+msgstr "Nederlandera"
+
+#: preferencias.py:70
+msgid "Catalan"
+msgstr "Katalana"
+
+#: preferencias.py:71
+msgid "Brazilian Portuguese"
+msgstr "Brasildar Portugesa"
+
+#: preferencias.py:72 preferencias.py:108
+msgid "Portuguese"
+msgstr "Portugesa"
+
+#: preferencias.py:73
+msgid "Swedish"
+msgstr "Suediera"
+
+#: preferencias.py:74
+msgid "Galician"
+msgstr "Galiziera"
+
+#: preferencias.py:75
+msgid "Euskera"
+msgstr "Euskara"
+
+#: preferencias.py:76
+msgid "Danish"
+msgstr "Daniera"
+
+#: preferencias.py:78
+msgid "Idioma de wiithon"
+msgstr "Wiithon hizkuntza"
+
+#: preferencias.py:79
+msgid "Ruta para extraer ficheros .rar. Para descomprimir junto al .rar escriba ."
+msgstr ".rar fitxategiak ateratzeko bidea. .rar fitxategiaren ondoan ateratzeko . idatzi"
+
+#: preferencias.py:80
+msgid "Num. Hilos para tareas de fondo"
+msgstr "Atzealdeko zereginen hari kopurua"
+
+#: preferencias.py:81
+#, fuzzy
+msgid "Por fecha"
+msgstr "Data formatua"
+
+#: preferencias.py:82
+#, fuzzy
+msgid "Por nombre"
+msgstr "Izena"
+
+#: preferencias.py:83
+msgid "Orden inicial"
+msgstr ""
+
+#: preferencias.py:84
+msgid "Comando para abrir carpetas"
+msgstr "Karpetak irekitzeko komandoa"
+
+#: preferencias.py:85
+msgid "Comando para abrir paginas Web"
+msgstr "Web orrialdeak irekitzeko komandoa"
+
+#: preferencias.py:86
+msgid "Mostrar una advertencia cuando no hay ninguna informacion WiiTDB"
+msgstr "Ohar bat bistarazi WiiTDB argibiderik ez dagoenean"
+
+#: preferencias.py:87
+msgid "Mostrar una advertencia cuando no hay particiones WBFS"
+msgstr "Ohar bat bistarazi WBFS partiziorik ez dagoenean"
+
+#: preferencias.py:88
+msgid "Iniciar maximizado"
+msgstr "Handitua abiarazi"
+
+#: preferencias.py:92
+msgid "Los isos descomprimidos desde el rar remplaza imagenes iso sin preguntar."
+msgstr "rar-etik ateratako iso-ek galdetu gabe ordezten dituzte iso fitxategiak."
+
+#: preferencias.py:93
+msgid "Pregunta borrar el .iso (cuando aniamos un rar)"
+msgstr "Galdetu .iso-a ezabatzea (rar bat gehitzean)"
+
+#: preferencias.py:94
+msgid "Pregunta borrar el .rar (cuando aniamos un rar)"
+msgstr "Galdetu .rar-a ezabatzea (rar bat gehitzean)"
+
+#: preferencias.py:95
+msgid "Proponer un nombre de wiitdb tras anadir el juego"
+msgstr "WiiTDB izen bat proposatu jokoa gehitu ondoren"
+
+#: preferencias.py:96
+msgid "Caratula"
+msgstr "Karatula"
+
+#: preferencias.py:97
+msgid "Disc-art"
+msgstr "Disko-artea"
+
+#: preferencias.py:98
+msgid "Destino del arrastre de una imagen"
+msgstr "Irudi baten arrastatze helburua"
+
+#: preferencias.py:102
+msgid "Japanese"
+msgstr "Japoniera"
+
+#: preferencias.py:109
+msgid "Chinese-Taiwan"
+msgstr "Txinera (Taiwan)"
+
+#: preferencias.py:110
+msgid "Chinese"
+msgstr "Txinera"
+
+#: preferencias.py:111
+msgid "Korean"
+msgstr "Koreera"
+
+#: preferencias.py:121
+#, fuzzy
+msgid "IDGAME.wbfs"
+msgstr "IDGAME"
+
+#: preferencias.py:122
+msgid "IDGAME_TITLE.wbfs"
+msgstr ""
+
+#: preferencias.py:123
+msgid "TITLE [IDGAME].wbfs"
+msgstr ""
+
+#: preferencias.py:124
+msgid "IDGAME/IDGAME.wbfs"
+msgstr ""
+
+#: preferencias.py:125
+msgid "IDGAME_TITLE/IDGAME.wbfs"
+msgstr ""
+
+#: preferencias.py:126
+msgid "TITLE [IDGAME]/IDGAME.wbfs"
+msgstr ""
+
+#: preferencias.py:128
+#, fuzzy
+msgid "Formato de salida de la extraccion WBFS"
+msgstr "Ateratze formatua"
+
+#: preferencias.py:131
+msgid "Dark Red"
+msgstr ""
+
+#: preferencias.py:132
+msgid "Dark Green"
+msgstr ""
+
+#: preferencias.py:133
+msgid "Dark Blue"
+msgstr ""
+
+#: preferencias.py:137
+msgid "Red"
+msgstr ""
+
+#: preferencias.py:138
+msgid "Green"
+msgstr ""
+
+#: preferencias.py:139
+msgid "Blue"
+msgstr ""
+
+#: preferencias.py:140
+msgid "White"
+msgstr ""
+
+#: preferencias.py:141
+msgid "Black"
+msgstr ""
+
+#: preferencias.py:146
+#, fuzzy
+msgid "Color de fondo de la particion 1"
+msgstr "Ez da partizioa aurkitu: %s"
+
+#: preferencias.py:147
+#, fuzzy
+msgid "Color de fondo de la particion 2"
+msgstr "Ez da partizioa aurkitu: %s"
+
+#: preferencias.py:148
+#, fuzzy
+msgid "Color de fondo de la particion 3"
+msgstr "Ez da partizioa aurkitu: %s"
+
+#: preferencias.py:149
+#, fuzzy
+msgid "Color de la letra de la particion 1"
+msgstr "Ez da partizioa aurkitu: %s"
+
+#: preferencias.py:150
+#, fuzzy
+msgid "Color de la letra de la particion 2"
+msgstr "Ez da partizioa aurkitu: %s"
+
+#: preferencias.py:151
+#, fuzzy
+msgid "Color de la letra de la particion 3"
+msgstr "Ez da partizioa aurkitu: %s"
+
+#: preferencias.py:154
+msgid "URL principal para WiiTDB"
+msgstr "WIITDB-ren URL nagusia"
+
+#: preferencias.py:155
+msgid "Formato fecha"
+msgstr "Data formatua"
+
+#: preferencias.py:156
+msgid "Formato fecha corto"
+msgstr "Data formatu laburra"
+
+#: preferencias.py:157
+#, fuzzy
+msgid "Fecha desconocida"
+msgstr "Zeregin ezezaguna"
+
+#: preferencias.py:158
+msgid "Idioma principal para el synopsis"
+msgstr "Laburpenerako hizkuntza nagusia"
+
+#: preferencias.py:159
+msgid "Idioma auxiliar para el synopsis"
+msgstr "Laburpenerako bigarren hizkuntza"
+
+#: preferencias.py:160
+msgid "Usuario (para editar informacion en wiitdb.com)"
+msgstr "Erabiltzailea (wiitdb.com-eko informazioa aldatzeko)"
+
+#: preferencias.py:161
+msgid "Password (para editar informacion en wiitdb.com)"
+msgstr "Pasahitza (wiitdb.com-eko informazioa aldatzeko)"
+
+#: preferencias.py:164
+msgid "Ancho imagen caratula"
+msgstr "Karatula irudi zabalera"
+
+#: preferencias.py:165
+msgid "Altura imagen caratula"
+msgstr "Karatula irudi altuera"
+
+#: preferencias.py:166
+msgid "Ancho imagen disc-art"
+msgstr "Disko-arte irudi zabalera"
+
+#: preferencias.py:167
+msgid "Altura imagen disc-art"
+msgstr "Disko-arte irudi altuera"
+
+#: preferencias.py:238
+msgid "Proveedor de caratulas"
+msgstr "Karatula hornitzailea"
+
+#: preferencias.py:270
+msgid "Proveedor de discos"
+msgstr "Disko hornitzailea"
+
+#: preferencias.py:273
+#, python-format
+msgid "URL de busqueda en Google. (%s es el nombre del juego)"
+msgstr "Google bilaketa URLa. (%s jokoaren izena da)"
+
+#: preferencias.py:274
+#, python-format
+msgid "URL de busqueda en Wikipedia. (%s es el nombre del juego)"
+msgstr "Wikipedia bilaketa URLa. (%s jokoaren izena da)"
+
+#: preferencias.py:275
+#, python-format
+msgid "URL de busqueda en Youtube. (%s es el nombre del juego)"
+msgstr "Youtube bilaketa URLa. (%s jokoaren izena da)"
+
+#: preferencias.py:276
+#, python-format
+msgid "URL de busqueda en IGN. (%s es el nombre del juego)"
+msgstr "IGN bilaketa URLa. (%s jokoaren izena da)"
+
+#: preferencias.py:277
+#, python-format
+msgid "URL de busqueda en GameSpot. (%s es el nombre del juego)"
+msgstr "Gamespot bilaketa URLa. (%s jokoaren izena da)"
+
+#: preferencias.py:278
+#, python-format
+msgid "URL de busqueda en VGChartz. (%s es el nombre del juego)"
+msgstr "VGChartz bilaketa URLa. (%s jokoaren izena da)"
+
+#: preferencias.py:325 preferencias.py:361 preferencias.py:379
+#: preferencias.py:401
+msgid "Por defecto"
+msgstr "Lehenetsia"
+
+#: recursos/glade/wiithon.ui.h:1
+msgid "3D"
+msgstr "3D"
+
+#: recursos/glade/wiithon.ui.h:2
+msgid "<b>Paso 2: Elegir directorio de salida</b>"
+msgstr "<b>2 urratsa: Hautatu irteera direktorioa</b>"
+
+#: recursos/glade/wiithon.ui.h:3
+msgid "<b>Paso 3: Elegir formato de salida</b>"
+msgstr "<b>2 urratsa: Hautatu irteera formatua</b>"
+
+#: recursos/glade/wiithon.ui.h:4
+msgid "<b>Paso1: Elegir archivo de origen</b>"
+msgstr "<b>1 urratsa: Jatorri artxiboa hautatu</b>"
+
+#: recursos/glade/wiithon.ui.h:5
+msgid "<b>Paso1: Elige cuantos juegos quieres extraer</b>"
+msgstr "<b>1 urratsa: Hautatu zenbat joko atera nahi dituzun</b>"
+
+#: recursos/glade/wiithon.ui.h:6
+msgid "<small><i>* = algunas opciones requieren reiniciar.</i></small>"
+msgstr "<small><i>* = zenbait aukerak berrabiaraztea eskatzen dute.</i></small>"
+
+#: recursos/glade/wiithon.ui.h:7
+#, fuzzy
+msgid "Abre la carpeta donde se almacenan las caratulas 3D descargadas"
+msgstr "Karatulak biltzen diren direktorioa ireki"
+
+#: recursos/glade/wiithon.ui.h:8
+#, fuzzy
+msgid "Abre la carpeta donde se almacenan las caratulas completas a doble cara"
+msgstr "Karatulak biltzen diren direktorioa ireki"
+
+#: recursos/glade/wiithon.ui.h:9
+msgid "Abre la carpeta donde se almacenan las caratulas descargadas"
+msgstr "Karatulak biltzen diren direktorioa ireki"
+
+#: recursos/glade/wiithon.ui.h:10
+#, fuzzy
+msgid "Abre la carpeta donde se almacenan las disc-art customizados"
+msgstr "Deskargatutako disko-arteak biltzen diren direktorioa ireki"
+
+#: recursos/glade/wiithon.ui.h:11
+msgid "Abre la carpeta donde se almacenan las disc-art descargadas"
+msgstr "Deskargatutako disko-arteak biltzen diren direktorioa ireki"
+
+#: recursos/glade/wiithon.ui.h:12
+msgid "Abrir carpeta de caratulas"
+msgstr "Ireki karatula karpeta"
+
+#: recursos/glade/wiithon.ui.h:13
+#, fuzzy
+msgid "Abrir carpeta de caratulas 3D"
+msgstr "Ireki karatula karpeta"
+
+#: recursos/glade/wiithon.ui.h:14
+msgid "Abrir carpeta de disc-art"
+msgstr "Ireki disko-arte karpeta"
+
+#: recursos/glade/wiithon.ui.h:15
+#, fuzzy
+msgid "Abrir carpeta de disc-art custom"
+msgstr "Ireki disko-arte karpeta"
+
+#: recursos/glade/wiithon.ui.h:16
+#, fuzzy
+msgid "Abrir carpetas de caratulas completas"
+msgstr "Ireki karatula karpeta"
+
+#: recursos/glade/wiithon.ui.h:17
+msgid "Acerca de ..."
+msgstr "Honi buruz ..."
+
+#: recursos/glade/wiithon.ui.h:18
+msgid "Actualiza la informacion de los juegos con BDD de Internet."
+msgstr "Eguneratu jokoen argibideak Interneteko datu-basearekin."
+
+#: recursos/glade/wiithon.ui.h:19
+msgid "Aniade un nuevo juego de Wii, a partir de una imagen ISO, que opcionalmente puede estar comprimida en RAR."
+msgstr "Gehitu Wii joko berri bat, aukeran RAR bezala konprimiturik egon daitekeen, ISO irudi batetik"
+
+#: recursos/glade/wiithon.ui.h:20
+msgid "Aniadir directorio"
+msgstr "Gehitu direktorioa"
+
+#: recursos/glade/wiithon.ui.h:21
+msgid "Apoya el proyecto con donaciones!"
+msgstr "Dohaintza bidez proiektua lagundu!"
+
+#: recursos/glade/wiithon.ui.h:22
+msgid "Asistente para particiones WBFS. Le aparecera una lista de particiones, (solamente FAT32) de la cual, debera elegir una."
+msgstr "WBFS partizio morroia. PArtizio zerrenda bat bistaraziko zaizu (FAT32 bakarrik), eta horietatik bat hautatu beharko duzu."
+
+#: recursos/glade/wiithon.ui.h:23
+msgid "Borra el juego seleccionado."
+msgstr "Ezabatu hautatutako jokoa."
+
+#: recursos/glade/wiithon.ui.h:24
+msgid "Borrar"
+msgstr "Ezabatu"
+
+#: recursos/glade/wiithon.ui.h:25
+msgid "Busca en todos los discos duros, particiones de tipo WBFS"
+msgstr "Bilatu disko gogor guztietan WBFS motako partizioak"
+
+#: recursos/glade/wiithon.ui.h:26
+msgid "Buscadores"
+msgstr "Bilatzaileak"
+
+#: recursos/glade/wiithon.ui.h:27
+msgid "Cambia el nombre del juego seleccionado. Este es el nombre con el que apareceran en los loaders."
+msgstr "Aldatu hautatutako jokoaren izena. Hau da abiarazleetan agertuko den izena."
+
+#: recursos/glade/wiithon.ui.h:28
+msgid ""
+"Caratula del disco.\n"
+"Por defecto: 160x160"
+msgstr ""
+"Diskoaren karatula.\n"
+"Lehenespena: 160x160"
+
+#: recursos/glade/wiithon.ui.h:30
+msgid ""
+"Caratula del juego.\n"
+"Por defecto: 160x224"
+msgstr ""
+"Jokoaren karatula.\n"
+"Lehenespena: 160x224"
+
+#: recursos/glade/wiithon.ui.h:32
+msgid "Caratulas"
+msgstr "Karatulak"
+
+#: recursos/glade/wiithon.ui.h:33
+msgid "Clasificar"
+msgstr "Sailkatu"
+
+#: recursos/glade/wiithon.ui.h:34
+msgid "Configura las preferencias."
+msgstr "Konfiguratu hobespenak."
+
+#: recursos/glade/wiithon.ui.h:35
+msgid "Conversor"
+msgstr "Bihurtzailea"
+
+#: recursos/glade/wiithon.ui.h:36
+msgid "Conversor de imagenes"
+msgstr "Irudi bihurtzailea"
+
+#: recursos/glade/wiithon.ui.h:37
+msgid "Copia directa de particion a particion"
+msgstr "Partiziotik partiziora kopia zuzena"
+
+#: recursos/glade/wiithon.ui.h:39
+msgid "Copia disco a disco"
+msgstr "Diskotik diskora kopia"
+
+#: recursos/glade/wiithon.ui.h:40
+msgid "Copia en 2 carpetas de destino, todo el conjunto de caratulas y de disc-art que esta siendo amacenado en los directorios de trabajo de wiithon."
+msgstr "Kopiatu 2 helburu karpetatan wiithon lan direktorioan biltegiratzen ari diren karatula eta disko-arte bilduma osoa."
+
+#: recursos/glade/wiithon.ui.h:41
+msgid "Copiar el juego seleccionado*"
+msgstr "Kopiatu hautatutako jokoa*"
+
+#: recursos/glade/wiithon.ui.h:42
+msgid "Copiar todos los juegos*"
+msgstr "Kopiatu joko guztiak*"
+
+#: recursos/glade/wiithon.ui.h:43
+#, fuzzy
+msgid "Covers to Folder"
+msgstr "Bihurtzailea"
+
+#: recursos/glade/wiithon.ui.h:44
+msgid "Custom"
+msgstr "Pertsonalizatua"
+
+#: recursos/glade/wiithon.ui.h:45
+#, fuzzy
+msgid "Disc-art to Folder"
+msgstr "Disko-artea"
+
+#: recursos/glade/wiithon.ui.h:46
+msgid "Donate"
+msgstr "Dohaintza egin"
+
+#: recursos/glade/wiithon.ui.h:47
+msgid "El juego seleccionado"
+msgstr "Hautatutako jokoa."
+
+#: recursos/glade/wiithon.ui.h:48
+msgid "Elegir archivo de origen"
+msgstr "Hautatu jatorri artxiboa"
+
+#: recursos/glade/wiithon.ui.h:49
+msgid "Elegir directorio de salida"
+msgstr "Hautatu irteera direktorio bat"
+
+#: recursos/glade/wiithon.ui.h:50
+msgid "Empezar"
+msgstr "Hasi"
+
+#: recursos/glade/wiithon.ui.h:51
+msgid "Extrae de la particion WBFS el juego seleccionado a una imagen ISO."
+msgstr "Atera WBFS partiziotik hautatutako jokoa ISO irudi batera."
+
+#: recursos/glade/wiithon.ui.h:54
+msgid "Formatear BDD"
+msgstr "Datu-basea formateatu"
+
+#: recursos/glade/wiithon.ui.h:56
+msgid "Formatear la BDD de Wiithon. Cuidado, poque se borraran todas las preferencias y toda la informacion de los juegos."
+msgstr "Wiithon datu-basea formateatu. Kontuz, hobespen guztiak eta jokoetako informazio guztia ezabatuko da."
+
+#: recursos/glade/wiithon.ui.h:57
+msgid "Full"
+msgstr "Osoa"
+
+#: recursos/glade/wiithon.ui.h:58
+msgid "General"
+msgstr "Orokorra"
+
+#: recursos/glade/wiithon.ui.h:59
+msgid "Hace copias directas de juegos entre particiones WBFS."
+msgstr "WBFS partizioen artean kopia zuzenak egiten ditu."
+
+#: recursos/glade/wiithon.ui.h:60
+msgid "Herramientas y utilidades"
+msgstr "Lanabes eta tresnak"
+
+#: recursos/glade/wiithon.ui.h:61
+msgid "ISO - Formato para grabacion. Ocupa mucho innecesariamente."
+msgstr "ISO - Grabaketa formatua. Behar gabe asko okupatzen du."
+
+#: recursos/glade/wiithon.ui.h:62
+msgid "Informacion WiiTDB"
+msgstr "WiiTDB argibideak"
+
+#: recursos/glade/wiithon.ui.h:63
+msgid "Informacion sobre Wiithon"
+msgstr "Wiithon buruz argibideak"
+
+#: recursos/glade/wiithon.ui.h:64
+msgid "Lista de juegos de la particion seleccionada."
+msgstr "Hautatutako partizioko jokoen zerrenda."
+
+#: recursos/glade/wiithon.ui.h:65
+msgid "Mostrar caratula a doble cara."
+msgstr "Bistarazi karatula orri bikoitzean"
+
+#: recursos/glade/wiithon.ui.h:66
+msgid "Mostrar caratula en 3D"
+msgstr "Bistarazi karatula 3D-n"
+
+#: recursos/glade/wiithon.ui.h:67
+msgid "Mostrar caratula plana"
+msgstr "Bistarazi karatula laua"
+
+#: recursos/glade/wiithon.ui.h:68
+msgid "Mostrar disco customizado"
+msgstr "Bistarazi pertsonalizatutako diskoa"
+
+#: recursos/glade/wiithon.ui.h:69
+msgid "Mostrar disco original"
+msgstr "Bistarazi jatorrizko diskoa"
+
+#: recursos/glade/wiithon.ui.h:70
+msgid "No cierre wiithon mientras esta animacion indique actividad"
+msgstr "Ez wiithon itxi animazio hau mugitzen den bitartean"
+
+#: recursos/glade/wiithon.ui.h:71
+msgid "Normal"
+msgstr "Normala"
+
+#: recursos/glade/wiithon.ui.h:72
+msgid "Nota, la copia no sobreescribire nada, solo copia juegos que no tenga el destino"
+msgstr "Oharra, kopiak ez du ezer gainidazten, helburuan ez dauden jokoak bakarrik kopiatzen ditu"
+
+#: recursos/glade/wiithon.ui.h:73
+msgid "Nuevo"
+msgstr "Berria"
+
+#: recursos/glade/wiithon.ui.h:74
+msgid "Numero de juegos con alguna informacion obtenida de internet"
+msgstr "Internetetik jasotako argibideak dituzten joko kopurua."
+
+#: recursos/glade/wiithon.ui.h:75
+msgid "Numero de juegos que no tienen caratula."
+msgstr "Karatularik ez duen joko kopurua."
+
+#: recursos/glade/wiithon.ui.h:76
+msgid "Numero de juegos sin caratula del disco."
+msgstr "Disko karatularik ez duen joko kopurua."
+
+#: recursos/glade/wiithon.ui.h:77
+msgid "Numero de particiones WBFS detectado"
+msgstr "Atzemandako WBFS partizio kopurua"
+
+#: recursos/glade/wiithon.ui.h:78
+msgid "Original"
+msgstr "Jatorrizkoa"
+
+#: recursos/glade/wiithon.ui.h:79
+msgid "Particiones autodetectadas como de tipo WBFS"
+msgstr "WBFS motakoak bezala atzemandako partizioak"
+
+#: recursos/glade/wiithon.ui.h:80
+msgid "Permite seleccionar un directorio del cual se aniadiran todos los juegos de Wii que se encuentren recursivamente."
+msgstr "Aurkitzen diren Wii joko guztiak errekurtsiboki ipiniko diren direktorioa hautatzeko aukera ematen du."
+
+#: recursos/glade/wiithon.ui.h:81
+msgid "Preferencias"
+msgstr "Hobespenak"
+
+#: recursos/glade/wiithon.ui.h:82
+msgid "Realiza conversiones de los archivos soportados por Wiithon."
+msgstr "Wiithon-ek onartzen dituen artxibo bihurketak egiten ditu."
+
+#: recursos/glade/wiithon.ui.h:83
+msgid "Refrescar WBFS"
+msgstr "WBFS freskatu"
+
+#: recursos/glade/wiithon.ui.h:84
+msgid "Renombra todos los juegos de la particion seleccionada en funcion del idioma principal y auxiliar seleccionado en preferencias. Los nombres son obtenidos de la informacion WiiTDB."
+msgstr "Hautatutako direktorioko joko guztiak hobespenetako lehenengo hizkuntza eta gehigarrian oinarritua. Izenak WiiTDB argibideetatik eskuratzen dira."
+
+#: recursos/glade/wiithon.ui.h:85
+msgid "Renombrado masivo"
+msgstr "Berrizendatze masiboa"
+
+#: recursos/glade/wiithon.ui.h:87
+msgid "Selecciona la particion de destino:"
+msgstr "Hautatu helburu partizioa:"
+
+#: recursos/glade/wiithon.ui.h:88
+msgid "TEXTO_LICENCIA"
+msgstr ""
+"Wiithon software librea da; zabaldu eta eraldatu dezakezu Free Software \n"
+"Foundation-ek argitaratzen duen lizentzia publiko orokorrak ezartzen dituen \n"
+"baldintzetan; Bai lizentziaren 2. bertsioan, edo (Zure aukeran) edozein bertsio \n"
+"berriagoetan. Wiithon erabilgarri egingo zaizun  esperantzan zabaltzen da, \n"
+"baina INOLAKO BERMERIK GABE;  ez du ere xede bereizi baterako egokitasuna \n"
+"ez eta merkataritza berme inpliziturik. Xehetasun gehiagorako ikusi GNU \n"
+"lizentzia publiko orokorra. Wiithon-ekin batera GNU lizentzia publiko orokorraren \n"
+" kopia bat jaso izen beharko zenuke; hala ez balitz idatz ezazu honen berri emanez:Free Software Foundation, Inc.,51 Franklin St, Fifth Floor, Boston, MA 02110-1301  USA "
+
+#: recursos/glade/wiithon.ui.h:89
+msgid "Todos los juegos"
+msgstr "Joko guztiak"
+
+#: recursos/glade/wiithon.ui.h:90
+msgid "Un gestor de particiones WBFS facil de usar"
+msgstr "Erabiltzeko erraza den WBFS partizio kudeatzaile bat"
+
+#: recursos/glade/wiithon.ui.h:91
+msgid "WBFS - Loaders que usan FAT. (basado en wbfs_file). No mantiene la integridad"
+msgstr "WBFS - FAT erabiltzen duten abiarazleak. (wbfs_file-n oinarritua). Ez du integritatea mantentzen"
+
+#: recursos/glade/wiithon.ui.h:93
+msgid "WDF - Buena compresion (por Dirk Clemens). 100% Fiable"
+msgstr "WDF - Konpresio hona (Dirk Clemens-ek eginda). 100% Fidagarria"
+
+#: recursos/glade/wiithon.ui.h:94
+msgid "WiiTDB"
+msgstr "WiiTDB"
+
+#: recursos/glade/wiithon.ui.h:95
+msgid "caratulas a SD"
+msgstr "karatulak SD-ra"
+
+#: selector_ficheros.py:32
+msgid "Todos los formatos"
+msgstr "Formatu guztiak"
+
+#: selector_ficheros.py:40
+msgid "Imagen Wii en formato ISO"
+msgstr "ISO formatuko Wii irudia"
+
+#: selector_ficheros.py:45
+msgid "Imagen Wii comprimida en RAR"
+msgstr "RAR gisa konprimitutako Wii irudia"
+
+#: selector_ficheros.py:50
+msgid "Imagen Wii en formato WBFS para FAT32"
+msgstr "FAT32-rako WBFS formatua duen Wii Irudia"
+
+#: selector_ficheros.py:55
+msgid "Imagen Wii en formato WDF"
+msgstr "WDF formatuko Wii irudia"
+
+#: textview_custom.py:74
+#, python-format
+msgid "Falta la imagen %s"
+msgstr "%s irudia falta da"
+
+#: trabajo.py:261 trabajo.py:345 trabajo.py:422
+#, python-format
+msgid "La particion %s: Ya no existe"
+msgstr "%s partizioa: ez dago dagoeneko"
+
+#: trabajo.py:264
+#, python-format
+msgid "El archivo ISO %s: No existe"
+msgstr "%s ISO artxiboa: ez dago"
+
+#: trabajo.py:267
+#, python-format
+msgid "El archivo ISO %s: No es un juego de Wii"
+msgstr "%s ISO artxiboa: ez da Wii joko bat"
+
+#: trabajo.py:295
+#, python-format
+msgid "%s no es un ningun juego de Wii"
+msgstr "%s ez da Wii joko bat"
+
+#: trabajo.py:348
+#, python-format
+msgid "El directorio %s: No existe"
+msgstr "%s direktorioa: Ez dago"
+
+#: trabajo.py:401
+#, python-format
+msgid "No se ha encontrado ningun ISO/RAR en el directorio %s"
+msgstr "Ez da ISO/RAR fitxategirik aurkitu %s partizioan"
+
+#: trabajo.py:404
+#, python-format
+msgid "%s no es un directorio"
+msgstr "%s ez da direktorio bat"
+
+#: trabajo.py:436
+#, python-format
+msgid "%s no es un archivo RAR"
+msgstr "%s ez da RAR artxibo bat"
+
+#: trabajo.py:489
+#, python-format
+msgid "Error: Al descargar la bdd wiitdb de: %s"
+msgstr "Errorea: wiitdb datu-basea hemendik deskargatzean: %s"
+
+#: trabajo.py:491
+msgid "Error: Ocurrio un error al introducir la informacion de juegos de WiiTDB"
+msgstr "Errorea: Errore bat gertatu da WiiTDB-ko joko informazioa sartzerakoan"
+
+#: trabajo.py:504
+msgid "Error: Al intentar identificarse en WiiTDB para editar el juego."
+msgstr "Errorea: WiiTDB-n  jokoa editatzeko identifikatzen saiatzerakoan."
+
+#: trabajo.py:506
+#, python-format
+msgid "Escriba su login y password en las preferencias. Si no dispone de uno, registrese en %s"
+msgstr "Idatzi zure saio-izena eta pasahitza hobespenetan. Oraindik ez baduzu sortu %s helbidean"
+
+#: trabajo.py:520
+#, python-format
+msgid "Error en la conversion de %s a WBFS"
+msgstr "Errorea %s-tik WBFS-ra bihurtzean"
+
+#: trabajo.py:534
+#, python-format
+msgid "Error en la conversion de %s a WDF"
+msgstr "Errorea %s-tik WDF-ra bihurtzean"
+
+#: trabajo.py:548 trabajo.py:562
+#, python-format
+msgid "Error en la conversion de %s a ISO"
+msgstr "Errorea %s-tik ISO-ra bihurtzean"
+
+#: trabajo.py:677
+msgid "Error al finalizar la siguiente tarea:"
+msgstr "Errorea hurrengo zeregina amaitzean:"
+
+#: trabajo.py:681
+#, python-format
+msgid "Anadir %s a la particion %s"
+msgstr "%s gehitu %s partiziora"
+
+#: trabajo.py:684
+#, python-format
+msgid "Extraer %s a la ruta %s como WBFS"
+msgstr "%s atera %s bidera WBFS gisa"
+
+#: trabajo.py:686
+#, python-format
+msgid "Extraer %s a la ruta %s como WDF"
+msgstr "%s atera %s bidera WDF gisa"
+
+#: trabajo.py:688
+#, python-format
+msgid "Extraer %s a la ruta %s como ISO"
+msgstr "%s atera %s bidera ISO gisa"
+
+#: trabajo.py:690
+#, python-format
+msgid "Copiando el juego %s desde %s a la particion %s"
+msgstr "%s jokoa %s-tik %s partiziora kopiatzen"
+
+#: trabajo.py:692
+#, python-format
+msgid "Descargando caratula de %s"
+msgstr "%s karatula deskargatzen"
+
+#: trabajo.py:694
+#, python-format
+msgid "Descargando disco de %s"
+msgstr "%s-tik diskoa deskargatzen"
+
+#: trabajo.py:696
+#, python-format
+msgid "Copiando la caratula %s a la ruta %s"
+msgstr "%s karatula %s bidera kopiatzen"
+
+#: trabajo.py:698
+#, python-format
+msgid "Copiando el disco %s a la ruta %s"
+msgstr "%s diskoa %s bidera kopiatzen"
+
+#: trabajo.py:700
+#, python-format
+msgid "Recorrer directorio %s"
+msgstr "%s direktorioa aztertu"
+
+#: trabajo.py:702
+#, python-format
+msgid "Descomprimir RAR %s"
+msgstr "%s RAR artxiboa atera"
+
+#: trabajo.py:704
+#, python-format
+msgid "Actualizar WiiTDB desde %s ..."
+msgstr "WiiTDB %s-tik eguneratu..."
+
+#: trabajo.py:706
+#, python-format
+msgid "Editar Juego WiiTDB: %s"
+msgstr "WiiTDB jokoa editatu: %s"
+
+#: trabajo.py:708
+#, python-format
+msgid "Abrir pagina: %s"
+msgstr "Ireki orrialdea: %s"
+
+#: trabajo.py:710
+#, python-format
+msgid "Convirtiendo ISO -> WBFS: (%s -> %s)"
+msgstr "ISO -> WBFS bihurtzen: (%s -> %s)"
+
+#: trabajo.py:712
+#, python-format
+msgid "Convirtiendo ISO -> WDF: (%s -> %s)"
+msgstr "ISO -> WDF bihurtzen: (%s -> %s)"
+
+#: trabajo.py:714
+#, python-format
+msgid "Convirtiendo WBFS -> ISO: (%s -> %s)"
+msgstr "WBFS -> ISO bihurtzen: (%s -> %s)"
+
+#: trabajo.py:716
+#, python-format
+msgid "Convirtiendo WDF -> ISO: (%s -> %s)"
+msgstr "WDF -> ISO bihurtzen: (%s -> %s)"
+
+#: trabajo.py:718
+msgid "Trabajo desconocido"
+msgstr "Zeregin ezezaguna"
+
+#: util.py:802
+msgid "3D cover"
+msgstr ""
+
+#: util.py:804
+msgid "Full cover"
+msgstr ""
+
+#: util.py:806
+#, fuzzy
+msgid "Normal cover"
+msgstr "Normala"
+
+#: util.py:810
+#, fuzzy
+msgid "Custom disc"
+msgstr "Pertsonalizatua"
+
+#: util.py:812
+#, fuzzy
+msgid "Original disc"
+msgstr "Jatorrizkoa"
+
+#: wiitdb_schema.py:326
+msgid "No"
+msgstr "Ez"
+
+#: wiitdb_schema.py:334
+msgid "SI, 1j."
+msgstr "Bai, 1j."
+
+#: wiitdb_schema.py:336
+#, python-format
+msgid "Si, 1 jugador (%s)"
+msgstr "Bai, 1 jokalaria (%s)"
+
+#: wiitdb_schema.py:339
+#, python-format
+msgid "SI, %djs."
+msgstr "Bai, %dj."
+
+#: wiitdb_schema.py:341
+#, python-format
+msgid "Si, %d jugadores (%s)"
+msgstr "Bai, %d jokalari (%s"
+
+#: wiitdb_schema.py:348
+msgid "1j."
+msgstr "1j."
+
+#: wiitdb_schema.py:350
+msgid "1 jugador"
+msgstr "Jokalari bat"
+
+#: wiitdb_schema.py:353
+#, python-format
+msgid "%djs."
+msgstr "%djs."
+
+#: wiitdb_schema.py:355
+#, python-format
+msgid "%d jugadores"
+msgstr "%d jokalari"
+
+#: wiitdb_xml.py:98
+#, python-format
+msgid "Error descargando la informacion WiiTDB desde %s"
+msgstr "Errorea WiiTDB informazioa %s-tik deskargatzean"
+
+#: wiitdb_xml.py:147 wiitdb_xml.py:373 wiitdb_xml.py:376 wiitdb_xml.py:415
+msgid "XML invalido"
+msgstr "XML baliogabea"
+
+#: wiitdb_xml.py:431
+msgid "No existe el XML"
+msgstr "Ez dago XML"
+
+#: wiithon.py:39
+msgid "Necesitas tener instalado pyGTK o GTKv2"
+msgstr "pyGTK edo GTKv2 instalaturik izan behar duzu"
+
+#: wiithon.py:64
+msgid "Ya tienes Wiithon abierto"
+msgstr "Dagoeneko Wiithon irekia dago"
+
+#: wiithon.py:75
+msgid "Instala wiithon, no lo ejecute desde ./wiithon.py"
+msgstr "Wiithon instalatu, ez ./wiithon.py abiarazi"
+
+#: wiithon.py:129
+msgid "Programa ejecutado con las opciones incorrectas."
+msgstr "Programa okerreko aukerekin exekutatu da."
+
+#: wiithon.py:133
+msgid "Interrumpido por el usuario"
+msgstr "Erabiltzaileak etenda."
+
+#~ msgid "Permitir establecer caratulas locales por arrastre"
+#~ msgstr "Onartu karatula lokalak arrastatzen ezartzea"
+
+#~ msgid "Permitir establecer caratulas desde http por arrastre"
+#~ msgstr "Onartu http karatulak arrastatzen ezartzea"
+
+#~ msgid "Permitir arrastrar juegos en ISO, RAR o directorios."
+#~ msgstr "Onartu ISO jokoak, RAR edo direktorioak arrastatzea."
+
+#~ msgid "Formato WDF - para Almacenamiento"
+#~ msgstr "WDF formatua - Biltegiratzeko"
+
+#~ msgid "Formato WBFS - para USBLoader-FAT32"
+#~ msgstr "WBFS formatua - USBLoader-FAT32"
+
+#~ msgid "Formato ISO - para Grabacion DVD"
+#~ msgstr "ISO formatua - DVD grabaketarako"
+
+#~ msgid "URL secundaria para WiiTDB"
+#~ msgstr "WIITDB-ren bigarren URLa"
+
+#~ msgid "Desea reemplazar la iso del juego %s?"
+#~ msgstr "%s jokoaren ISOa ordeztu nahi duzu?"

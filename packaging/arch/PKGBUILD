@@ -1,0 +1,122 @@
+# Maintainer: Wiithon packaging
+pkgname=wiithon
+pkgver=1.31.r514
+pkgrel=1
+pkgdesc="Gestor de particiones WBFS y copias de seguridad de Wii (GTK3)"
+arch=('x86_64')
+url="https://github.com/makiolo/wiithon"
+license=('GPL3')
+depends=('python' 'python-gobject' 'gtk3' 'python-cairo' 'python-sqlalchemy'
+         'libxml2' 'imagemagick' 'wget' 'unzip' 'file' 'util-linux'
+         'xdg-utils' 'udev')
+makedepends=('gcc' 'make' 'gettext')
+install="${pkgname}.install"
+options=('!debug')
+source=()
+sha256sums=()
+
+# Arbol de fuentes: este PKGBUILD vive en packaging/arch
+prepare() {
+	local srcroot src
+	srcroot="$(cd "${startdir}/../.." && pwd)"
+	src="${srcdir}/${pkgname}-${pkgver}"
+
+	rm -rf "${src}"
+	mkdir -p "${src}"
+	tar -C "${srcroot}" --exclude=./.bzr --exclude=./.trae \
+		--exclude=./python2_pkgs --exclude=./packaging -cf - . | tar -C "${src}" -xf -
+
+	# metadatos y material que no forma parte del paquete
+	rm -rf "${src}/.bzr" "${src}/.trae" "${src}/packaging" "${src}/python2_pkgs"
+	find "${src}" -name '__pycache__' -type d -prune -exec rm -rf {} +
+
+	# binarios y objetos de compilaciones anteriores
+	make -C "${src}/libwbfs_binding" clean >/dev/null 2>&1 || true
+	make -C "${src}/wbfs_file_2.9" clean >/dev/null 2>&1 || true
+	make -C "${src}/unrar-nonfree" clean >/dev/null 2>&1 || true
+}
+
+build() {
+	cd "${srcdir}/${pkgname}-${pkgver}"
+
+	make -C libwbfs_binding
+	make -C wbfs_file_2.9
+	make -C unrar-nonfree
+
+	pushd wiimms-wbfs-tool >/dev/null
+	bash ./setup.sh
+	make clean >/dev/null 2>&1 || true
+	make wwt wdf2iso iso2wdf
+	popd >/dev/null
+}
+
+package() {
+	cd "${srcdir}/${pkgname}-${pkgver}"
+
+	install -dm755 "${pkgdir}/usr/bin"
+	install -dm755 "${pkgdir}/usr/share/${pkgname}"
+	install -dm755 "${pkgdir}/usr/share/applications"
+	install -dm755 "${pkgdir}/usr/share/pixmaps"
+	install -dm755 "${pkgdir}/usr/share/licenses/${pkgname}"
+	install -dm755 "${pkgdir}/usr/share/doc/${pkgname}"
+	install -dm755 "${pkgdir}/usr/share/man/man1"
+
+	# lanzador
+	cat > "${pkgdir}/usr/bin/${pkgname}" <<'EOF'
+#!/bin/sh
+exec python3 /usr/share/wiithon/wiithon.py "$@"
+EOF
+	chmod 755 "${pkgdir}/usr/bin/${pkgname}"
+
+	# codigo python
+	install -m644 ./*.py "${pkgdir}/usr/share/${pkgname}/"
+	chmod 755 "${pkgdir}/usr/share/${pkgname}/wiithon.py"
+	chmod 755 "${pkgdir}/usr/share/${pkgname}/loading.py"
+
+	# herramientas C que usa la aplicacion
+	install -m755 libwbfs_binding/wiithon_wrapper "${pkgdir}/usr/share/${pkgname}/wiithon_wrapper"
+	install -m755 unrar-nonfree/wiithon_unrar "${pkgdir}/usr/share/${pkgname}/wiithon_unrar"
+	install -m755 wbfs_file_2.9/wiithon_wbfs_file "${pkgdir}/usr/share/${pkgname}/wiithon_wbfs_file"
+	install -m755 wiimms-wbfs-tool/wdf2iso "${pkgdir}/usr/share/${pkgname}/wiithon_wdf2iso"
+	install -m755 wiimms-wbfs-tool/iso2wdf "${pkgdir}/usr/share/${pkgname}/wiithon_iso2wdf"
+	install -m755 wiimms-wbfs-tool/wwt "${pkgdir}/usr/share/${pkgname}/wiithon_wwt"
+
+	# scripts de autodeteccion y depuracion
+	install -m755 wiithon_autodetectar.sh wiithon_autodetectar_lector.sh \
+		wiithon_autodetectar_fat32.sh wiithon_debug.sh wiithon_extract.sh \
+		"${pkgdir}/usr/share/${pkgname}/"
+
+	# recursos (interfaz glade, imagenes, iconos)
+	cp -a recursos "${pkgdir}/usr/share/${pkgname}/"
+	find "${pkgdir}/usr/share/${pkgname}/recursos" -type d -exec chmod 755 {} +
+	find "${pkgdir}/usr/share/${pkgname}/recursos" -type f -exec chmod 644 {} +
+
+	# documentacion y datos de version (los usa la propia aplicacion)
+	cp -a doc "${pkgdir}/usr/share/${pkgname}/"
+	install -m644 doc/LICENCIA "${pkgdir}/usr/share/licenses/${pkgname}/LICENCIA"
+	install -m644 doc/VERSION doc/REVISION "${pkgdir}/usr/share/doc/${pkgname}/"
+	chmod 755 "${pkgdir}/usr/share/${pkgname}/doc/VERSION"
+	install -m644 doc/TRANSLATORS "${pkgdir}/usr/share/doc/${pkgname}/"
+
+	# iconos y acceso directo
+	install -m644 recursos/icons/wiithon.png "${pkgdir}/usr/share/pixmaps/wiithon.png"
+	install -m644 recursos/icons/wiithon.svg "${pkgdir}/usr/share/pixmaps/wiithon.svg"
+	install -m644 recursos/icons/wiithon.xpm "${pkgdir}/usr/share/pixmaps/wiithon.xpm"
+	install -m644 wiithon_usuario.desktop "${pkgdir}/usr/share/applications/wiithon.desktop"
+
+	# traducciones
+	local po lang
+	for po in po/*.po; do
+		[ -e "${po}" ] || continue
+		lang="$(basename "${po}" .po)"
+		install -dm755 "${pkgdir}/usr/share/locale/${lang}/LC_MESSAGES"
+		msgfmt -o "${pkgdir}/usr/share/locale/${lang}/LC_MESSAGES/wiithon.mo" "${po}"
+	done
+
+	# paginas man
+	install -m644 po/man/man1/wiithon.1.gz "${pkgdir}/usr/share/man/man1/wiithon.1.gz"
+	if [ -e po/man/es/man1/wiithon.1.gz ]; then
+		install -Dm644 po/man/es/man1/wiithon.1.gz \
+			"${pkgdir}/usr/share/man/es/man1/wiithon.1.gz"
+	fi
+}
