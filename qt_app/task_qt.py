@@ -10,12 +10,15 @@ needs a ``TaskBridge`` instance: ``submit()`` starts work, ``taskProgress``
 updates a bar and ``idle`` tells it to refresh.
 '''
 
+from typing import Optional
+
 from PySide6.QtCore import QObject, Signal
 
-from qt_app.tasks import TaskEventType, TaskManager, Toolchain
+from qt_app.tasks import Task, TaskEvent, TaskEventType, TaskManager, Toolchain
 
 
 class TaskBridge(QObject):
+    '''Re-emit task queue callbacks as Qt signals from the GUI thread.'''
 
     taskQueued = Signal(object)
     taskStarted = Signal(object)
@@ -24,22 +27,27 @@ class TaskBridge(QObject):
     taskCancelled = Signal(object)
     idle = Signal()
 
-    def __init__(self, manager=None, parent=None):
+    def __init__(self, manager: Optional[TaskManager] = None,
+                 parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
         self.manager = (manager if manager is not None
                         else TaskManager(Toolchain.from_config()))
         self.manager.add_listener(self._dispatch)
 
-    def submit(self, task):
+    def submit(self, task: Task) -> Task:
+        '''Queue *task* and return it.'''
         return self.manager.submit(task)
 
-    def cancel(self, task_id):
+    def cancel(self, task_id: int) -> bool:
+        '''Cancel one task; False when it already finished.'''
         return self.manager.cancel(task_id)
 
-    def shutdown(self, timeout=30):
+    def shutdown(self, timeout: float = 30) -> None:
+        '''Cancel pending work and stop the manager threads.'''
         self.manager.shutdown(timeout=timeout)
 
-    def _dispatch(self, event):
+    def _dispatch(self, event: TaskEvent) -> None:
+        '''Forward one task event to its matching signal.'''
         if event.type is TaskEventType.QUEUED:
             self.taskQueued.emit(event.task)
         elif event.type is TaskEventType.STARTED:
