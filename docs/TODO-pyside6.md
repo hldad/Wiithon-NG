@@ -29,6 +29,8 @@
 | `qt_app/app.py` | `QApplication` 启动、主题、主窗口 |
 | `qt_app/main_window.py` | 主窗口：工具栏/菜单、分区栏、列表、详情、状态栏、刷新线程 |
 | `qt_app/models.py` | `GameTableModel`：内存过滤（分区 + 搜索）、封面图标缓存 |
+| `qt_app/covers.py` | 封面/光盘图缓存：URL 构建、PNG/JPEG 校验、原子写入、过期与批量下载 |
+| `qt_app/cover_ui.py` | 封面设置映射（provider/语言/尺寸/类型/缓存目录）与后台加载服务 |
 | `qt_app/repository.py` | 数据访问：分区/游戏/WIITDB 元数据读取，检测与同步，事务化写操作，返回 dataclass |
 | `qt_app/tasks.py` | 后台任务队列：命令构建、优先级、分区锁、进度解析与取消 |
 | `qt_app/task_qt.py` | 任务队列 → Qt 信号桥（`TaskBridge`） |
@@ -96,7 +98,7 @@
 - [x] 列排序、列宽持久化、按分区过滤的状态记忆
 - [x] 列表多选（Ctrl/Shift）与批量删除/提取：一次确认、逐条执行、
       当前/总数进度、整体取消与成功/失败/取消汇总
-- [ ] 列表封面缩略图占位图与加载失败降级
+- [x] 列表封面缩略图占位图与加载失败降级
 - [x] 添加 ISO/WBFS/WDF（文件选择 + 任务进度）
 - [x] 分区格式化（二次确认，默认禁用）
 - [x] 设置对话框覆盖 `preferencias.py` 常用项
@@ -109,7 +111,7 @@
 
 ### P2 — 增强（可延后）
 
-- [ ] 批量封面/磁盘图下载与自定义封面管理
+- [x] 批量封面/磁盘图下载与自定义封面管理
 - [ ] WIITDB XML 导入界面与进度
 - [x] Qt 界面简体中文翻译：`qt_app/translations/` 下 `.ts` 源与 `.qm` 运行时，
       `QTranslator` 装载（跟随系统 / English / 简体中文），改语言后提示重启生效
@@ -336,6 +338,24 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   刷新并切到新的 WBFS 分区。新增 `tests/test_fat32_ui.py`（8 项），既有 FAT32
   测试夹具补 `mount_point`/`has_wbfs_library`；zh_CN 新增 6 条文案；当前
   `QT_QPA_PLATFORM=offscreen python -m pytest -q` 356 项通过、1 项跳过
+  （无 `makepkg`）。
+
+- 封面接线（`rewrite/covers-ui`）：`qt_app/covers.py` 增加 3D 封面与自定义
+  光盘图两种 kind、`CoverCache.store()`（本地替换复用同一套签名校验与原子
+  写入），并保持旧的 front/back/disc 自定义 provider 映射兼容。新增
+  `qt_app/cover_ui.py`：把 `preferencias` 的 `COVER_PROVIDER`、`IDIOMA_CARATULAS`、
+  `WIDTH/HEIGHT_COVERS/DISCS`、`tipo_caratula`、`tipo_disc_art`、
+  `mostrar_caratulas` 与 `ruta_cache_caratulas` 映射为 `CoverRequest`；列表
+  优先读缓存，缺失时画占位图并由 `QThreadPool` 后台加载（不阻塞 UI），
+  关闭缩略图开关后不再自动请求；详情面板显示封面/光盘图并标注
+  已缓存/缺失/加载失败，提供下载、替换（本地 PNG/JPEG）、删除缓存按钮；
+  右键菜单新增下载封面/光盘图与删除本地封面。批量下载（选中/全部）走
+  `TaskManager` 的新 `JobKind.COVER` 与 `Task.handler`，按条计数进度、
+  支持整批取消并汇总成功/失败/取消；失败项在状态栏与错误框中列出
+  IDGAME 与图片类型。新增 `tests/test_covers_ui.py`（缓存命中、占位图后
+  台加载、开关、失败状态、下载/替换/删除、批量部分失败、取消、设置生效、
+  自定义 provider 与右键菜单）。zh_CN 同步新增 36 条文案；当前
+  `QT_QPA_PLATFORM=offscreen python -m pytest -q` 371 项通过、1 项跳过
   （无 `makepkg`）。
 
 ## 9. 已知风险

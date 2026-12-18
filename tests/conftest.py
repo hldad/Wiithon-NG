@@ -33,6 +33,9 @@ os.environ['HOME'] = _HOME
 os.environ['WIITHON_TEST_HOME'] = _HOME
 os.environ.setdefault('XDG_RUNTIME_DIR', _RUNTIME)
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+# Tests must never touch the real cover providers.  Cover UI tests inject an
+# explicit service with ``autofetch=True`` and a fake fetcher instead.
+os.environ.setdefault('WIITHON_COVER_AUTOFETCH', '0')
 
 
 @pytest.fixture(scope='session', autouse=True)
