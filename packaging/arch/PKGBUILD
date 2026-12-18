@@ -2,13 +2,13 @@
 pkgname=wiithon
 pkgver=1.31.r514
 pkgrel=1
-pkgdesc="Gestor de particiones WBFS y copias de seguridad de Wii (GTK3)"
+pkgdesc="Gestor de particiones WBFS y copias de seguridad de Wii (GTK3 y PySide6)"
 arch=('x86_64')
 url="https://github.com/makiolo/wiithon"
 license=('GPL3')
-depends=('python' 'python-gobject' 'gtk3' 'python-cairo' 'python-sqlalchemy'
-         'libxml2' 'imagemagick' 'wget' 'unzip' 'file' 'util-linux'
-         'xdg-utils' 'udev')
+depends=('python' 'python-pyside6' 'python-gobject' 'gtk3' 'python-cairo'
+         'python-sqlalchemy' 'libxml2' 'imagemagick' 'wget' 'unzip' 'file'
+         'util-linux' 'xdg-utils' 'udev')
 makedepends=('gcc' 'make' 'gettext')
 install="${pkgname}.install"
 options=('!debug')
@@ -23,11 +23,13 @@ prepare() {
 
 	rm -rf "${src}"
 	mkdir -p "${src}"
-	tar -C "${srcroot}" --exclude=./.bzr --exclude=./.trae \
-		--exclude=./python2_pkgs --exclude=./packaging -cf - . | tar -C "${src}" -xf -
+	tar -C "${srcroot}" --exclude=./.bzr --exclude=./.trae --exclude=./.venv \
+		--exclude=./.pytest_cache --exclude=./python2_pkgs --exclude=./packaging \
+		-cf - . | tar -C "${src}" -xf -
 
 	# metadatos y material que no forma parte del paquete
-	rm -rf "${src}/.bzr" "${src}/.trae" "${src}/packaging" "${src}/python2_pkgs"
+	rm -rf "${src}/.bzr" "${src}/.trae" "${src}/.venv" "${src}/.pytest_cache" \
+		"${src}/packaging" "${src}/python2_pkgs"
 	find "${src}" -name '__pycache__' -type d -prune -exec rm -rf {} +
 
 	# binarios y objetos de compilaciones anteriores
@@ -68,10 +70,22 @@ exec python3 /usr/share/wiithon/wiithon.py "$@"
 EOF
 	chmod 755 "${pkgdir}/usr/bin/${pkgname}"
 
+	# lanzador de la interfaz PySide6
+	cat > "${pkgdir}/usr/bin/${pkgname}-qt" <<'EOF'
+#!/bin/sh
+exec python3 /usr/share/wiithon/wiithon_qt.py "$@"
+EOF
+	chmod 755 "${pkgdir}/usr/bin/${pkgname}-qt"
+
 	# codigo python
 	install -m644 ./*.py "${pkgdir}/usr/share/${pkgname}/"
 	chmod 755 "${pkgdir}/usr/share/${pkgname}/wiithon.py"
 	chmod 755 "${pkgdir}/usr/share/${pkgname}/loading.py"
+	chmod 755 "${pkgdir}/usr/share/${pkgname}/wiithon_qt.py"
+
+	# interfaz PySide6 (wiithon_qt.py importa este paquete)
+	install -dm755 "${pkgdir}/usr/share/${pkgname}/qt_app"
+	install -m644 qt_app/*.py "${pkgdir}/usr/share/${pkgname}/qt_app/"
 
 	# herramientas C que usa la aplicacion
 	install -m755 libwbfs_binding/wiithon_wrapper "${pkgdir}/usr/share/${pkgname}/wiithon_wrapper"

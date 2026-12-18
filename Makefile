@@ -1,5 +1,6 @@
 EMAIL="makiolo@gmail.com"
 PREFIX=/usr
+PYTHON ?= python3
 REV_ACTUAL=${shell bzr revno}
 REV_NEXT=$(shell python -c "print $(REV_ACTUAL)+1")
 VERSION_ACTUAL=${shell python doc/VERSION $(REV_ACTUAL)}
@@ -21,10 +22,36 @@ help:
 	@echo ""
 	@echo "Type: \"sudo make uninstall\" for uninstall"
 	@echo "Type: \"sudo make purge\" for full uninstall (covers, disc-art ...)"
+	@echo ""
+	@echo "PySide6 front-end (needs PySide6 + SQLAlchemy, see docs/TESTING.md):"
+	@echo "  \"make run-qt\"    start the Qt interface (wiithon_qt.py)"
+	@echo "  \"make qt-check\"  compileall + headless smoke tests"
+	@echo "  \"make test\"      run the pytest suite"
 	@echo ==================================================================
 
 runEN:
 	LANGUAGE=en wiithon
+
+# --- PySide6 front-end ------------------------------------------------------
+# The Qt shell only needs PySide6, SQLAlchemy and the GTK-free modules; the
+# legacy GTK entry point above is left untouched until feature parity.
+
+run-qt:
+	$(PYTHON) wiithon_qt.py
+
+qt-compile:
+	$(PYTHON) -m compileall -q qt_app wiithon_qt.py
+
+qt-smoke:
+	QT_QPA_PLATFORM=offscreen $(PYTHON) -m pytest -q tests/test_smoke_offscreen.py
+
+qt-check: qt-compile qt-smoke
+	@echo "=================================================================="
+	@echo "Qt front-end checks OK"
+	@echo "=================================================================="
+
+test:
+	$(PYTHON) -m pytest -q
 
 install_auto: dependencies compile install permisos
 
