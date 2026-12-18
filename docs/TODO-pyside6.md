@@ -82,6 +82,11 @@
       `qt_app/translations/*.qm` 安装规则并模拟安装布局
 - [x] 发布前真机验收清单：`docs/ACCEPTANCE-hardware.md`（WBFS/FAT32 写操作、
       取消/失败/空间不足）
+- [x] 空 FAT32 分区识别（数据层）：`repository.detect_fat32_partitions()` 合并
+      `wiithon_autodetectar_fat32.sh` 与挂载表，返回 `kind='fat32'`、设备、
+      挂载点、已用/剩余/总量与 `has_wbfs_library`；`tests/test_fat32_detect.py`
+      覆盖空盘、已有 `wbfs/`、WBFS、非 FAT32、脚本失败/工具缺失、系统盘过滤
+- [ ] 空 FAT32 分区接线到界面（分区栏与格式化入口），单独一步完成
 
 ### P1 — 重要（体验与完整性）
 
@@ -299,6 +304,25 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   时按 pacman 字段顺序生成）与 `tests/test_srcinfo.py`（PKGBUILD 漂移校验、
   依赖断言、`makepkg` 可用时的真实输出比对）。
 
+- 空 FAT32 识别（`rewrite/fat32-detect`）：`detect_partitions()` 在原有 WBFS
+  检测与 `wbfs/` 目录扫描之后，追加 `detect_fat32_partitions()`，把所有可移动
+  FAT32 分区（包括没有 `wbfs/` 的空盘）作为 `kind='fat32'` 返回，带
+  `mount_point`、已用/剩余/总量和 `has_wbfs_library`；同一设备按 device 去重，
+  已有 `wbfs/` 库的记录只出现一次。数据来源为
+  `wiithon_autodetectar_fat32.sh`（设备与 udev 厂商名）与 `/proc/mounts`
+  （挂载点、文件系统、`shutil.disk_usage` 空间）的并集，脚本失败或
+  `blkid`/`file`/`df` 缺失时回退到挂载表，不再误判为“无分区”。过滤规则：
+  `/`、`/boot*` 一律排除（EFI 分区是 FAT32）；`/run/media`、`/media`、`/mnt`
+  下的挂载视为可移动介质（即使 USB-SATA 桥报 `removable=0`）；其他位置仅接受
+  sysfs `removable=1` 的设备；未挂载设备仅在 sysfs 标记为可移动时列出。
+  `load_partitions()` 会从挂载表补回 `mount_point`/`has_wbfs_library`（旧
+  `particion` 表无这两列）。脚本侧改为 FAT 判定时依次尝试 blkid、file、
+  挂载表，`df` 使用 `LC_ALL=C df -P --` 并精确匹配设备名，跳过 loop/ram，
+  `/proc` 路径可用 `WIITHON_PROC_PARTITIONS`/`WIITHON_PROC_MOUNTS` 覆盖以便
+  无硬件测试。新增 `tests/test_fat32_detect.py`（17 项）；`qt_app/main_window.py`
+  未改动，界面接线留待下一步；GTK-free 测试子集 199 项通过（本沙箱缺
+  `libEGL.so.1`，Qt 用例无法收集）。
+
 ## 9. 已知风险
 
 - `config` 导入副作用已由 `WIITHON_CONFIG_AUTOINIT` 开关收敛：Qt 入口设为 0，
@@ -316,6 +340,10 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   风格）由 `repository.detect_wbfs_folders()` 走挂载表识别并扫描目录入库，不经过
   shell，空格/中文/单引号/括号都安全；该布局目前只读（增删改仍走 WBFS wrapper，
   不可用）。
+- 空 FAT32 识别只覆盖 FAT12/16/32（Linux 的 `vfat`/`msdos`/`fat`）；exFAT、NTFS
+  不算 FAT32，不会作为格式化目标列出。`wiithon_autodetectar_fat32.sh` 只按
+  `/proc/partitions` 枚举，容器/无 `/proc/partitions` 时依赖挂载表回退；未挂载且
+  sysfs 不可用（无 `removable` 标志）的设备无法确认是否可移动，会被跳过。
 - `Juego`/`Particion` 构造器依赖 `;@;` 分隔的 3/7 字段，字段缺失靠异常兜底；
   上游工具输出格式变化会静默跳过。
 - `wiitdb_schema` 使用 SQLAlchemy 2.0 的 legacy `session.query` API；升级需评估。
