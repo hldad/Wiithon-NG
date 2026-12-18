@@ -4,11 +4,11 @@ pkgver=1.31.r514
 pkgrel=1
 pkgdesc="Gestor de particiones WBFS y copias de seguridad de Wii (GTK3 y PySide6)"
 arch=('x86_64')
-url="https://github.com/makiolo/wiithon"
+url="https://github.com/hldad/wiithon"
 license=('GPL3')
-depends=('python' 'python-pyside6' 'python-gobject' 'gtk3' 'python-cairo'
+depends=('python' 'pyside6' 'python-gobject' 'gtk3' 'python-cairo'
          'python-sqlalchemy' 'libxml2' 'imagemagick' 'wget' 'unzip' 'file'
-         'util-linux' 'xdg-utils' 'udev')
+         'util-linux' 'xdg-utils' 'systemd')
 makedepends=('gcc' 'make' 'gettext')
 install="${pkgname}.install"
 options=('!debug')
@@ -23,12 +23,13 @@ prepare() {
 
 	rm -rf "${src}"
 	mkdir -p "${src}"
-	tar -C "${srcroot}" --exclude=./.bzr --exclude=./.trae --exclude=./.venv \
-		--exclude=./.pytest_cache --exclude=./python2_pkgs --exclude=./packaging \
-		-cf - . | tar -C "${src}" -xf -
+	tar -C "${srcroot}" --exclude=./.bzr --exclude=./.git --exclude=./.github \
+		--exclude=./.trae --exclude=./.venv --exclude=./.pytest_cache \
+		--exclude=./python2_pkgs --exclude=./packaging -cf - . | tar -C "${src}" -xf -
 
 	# metadatos y material que no forma parte del paquete
-	rm -rf "${src}/.bzr" "${src}/.trae" "${src}/.venv" "${src}/.pytest_cache" \
+	rm -rf "${src}/.bzr" "${src}/.git" "${src}/.github" "${src}/.trae" \
+		"${src}/.venv" "${src}/.pytest_cache" \
 		"${src}/packaging" "${src}/python2_pkgs"
 	find "${src}" -name '__pycache__' -type d -prune -exec rm -rf {} +
 
@@ -63,10 +64,11 @@ package() {
 	install -dm755 "${pkgdir}/usr/share/doc/${pkgname}"
 	install -dm755 "${pkgdir}/usr/share/man/man1"
 
-	# lanzador
+	# lanzadores: la interfaz PySide6 es la entrada principal, la GTK sigue
+	# disponible hasta alcanzar la paridad funcional
 	cat > "${pkgdir}/usr/bin/${pkgname}" <<'EOF'
 #!/bin/sh
-exec python3 /usr/share/wiithon/wiithon.py "$@"
+exec python3 /usr/share/wiithon/wiithon_qt.py "$@"
 EOF
 	chmod 755 "${pkgdir}/usr/bin/${pkgname}"
 
@@ -77,11 +79,18 @@ exec python3 /usr/share/wiithon/wiithon_qt.py "$@"
 EOF
 	chmod 755 "${pkgdir}/usr/bin/${pkgname}-qt"
 
+	# compatibilidad: entrada GTK de la version anterior
+	cat > "${pkgdir}/usr/bin/${pkgname}-gtk" <<'EOF'
+#!/bin/sh
+exec python3 /usr/share/wiithon/wiithon.py "$@"
+EOF
+	chmod 755 "${pkgdir}/usr/bin/${pkgname}-gtk"
+
 	# codigo python
 	install -m644 ./*.py "${pkgdir}/usr/share/${pkgname}/"
 	chmod 755 "${pkgdir}/usr/share/${pkgname}/wiithon.py"
-	chmod 755 "${pkgdir}/usr/share/${pkgname}/loading.py"
 	chmod 755 "${pkgdir}/usr/share/${pkgname}/wiithon_qt.py"
+	chmod 755 "${pkgdir}/usr/share/${pkgname}/loading.py"
 
 	# interfaz PySide6 (wiithon_qt.py importa este paquete)
 	install -dm755 "${pkgdir}/usr/share/${pkgname}/qt_app"
