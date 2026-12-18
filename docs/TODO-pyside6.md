@@ -10,9 +10,9 @@
 > `wiithon_ng.py` is the default entry point and the main flow does not depend
 > on GTK.
 
-## 0. Current status (0.3)
+## 0. Current status (0.4)
 
-- Version `0.3` (`doc/REVISION` 2); public documentation is bilingual with
+- Version `0.4` (`doc/REVISION` 3); public documentation is bilingual with
   English first: `README.md` (English) and `README_CN.md` (Chinese),
   `CHANGELOG.md` with `### English` / `### 中文` subsections per version, and
   complete English versions ahead of the Chinese text in the `docs/` files.
@@ -392,9 +392,9 @@ GTK 主机上的人工启动仍待执行，因为 CI 没有 PyGObject/libxml2。
 > 旧 GTK3 界面（`gui.py`）保留作行为参考，不再新增功能。
 > `wiithon_ng.py` 是默认入口，主流程不依赖 GTK。
 
-## 0. 当前状态（0.3）
+## 0. 当前状态（0.4）
 
-- 版本 `0.3`（`doc/REVISION` 2）；对外文档双语、英语为主：`README.md`（英文）与
+- 版本 `0.4`（`doc/REVISION` 3）；对外文档双语、英语为主：`README.md`（英文）与
   `README_CN.md`（中文），`CHANGELOG.md` 每个版本分 `### English` / `### 中文`，
   `docs/` 下文档在中文正文前提供英文摘要。
 - 测试：`QT_QPA_PLATFORM=offscreen python3 -m pytest -q`

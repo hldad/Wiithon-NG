@@ -1,3 +1,105 @@
+## [0.4] - 2026-12-18
+
+### English
+
+#### Changed
+
+- Root directory layout (`docs/REFACTOR-PLAN.md` phases 1-3). The legacy GTK3
+  cluster moved into `legacy/` (`gui.py`, `cli.py`, `core.py`, `trabajo.py`,
+  `preferencias.py`, `wiitdb_xml.py`, `gi_compat.py` and the ten GTK helpers);
+  sibling imports are now `legacy.<module>` and `config.LOADING_APP` points to
+  `legacy/loading.py`. `wiithon_ng_gtk.py` stays at the root as the thin
+  launcher for `/usr/bin/wiithon-ng-gtk`, so the desktop entry and the launchers
+  are unchanged.
+- The detection/debug shell scripts moved into `scripts/` and `config` resolves
+  them through `WIITHON_NG_SCRIPTS_DIR` → `<root>/scripts` → `<root>`
+  (`config.SCRIPTS_DIR`); installed path is now
+  `/usr/share/wiithon-ng/scripts/`. `wiithon_debug.sh` points at the new
+  location and `wiithon_autodetectar.sh` also looks one directory up for
+  `wiithon_wrapper`, so running it from a source checkout keeps working.
+  `wiithon_extract.sh` is unchanged and still installed at
+  `/usr/share/wiithon-ng/` pending maintainer confirmation.
+- `Makefile`, `packaging/arch/PKGBUILD`, `packaging/debian/build-deb.sh` and
+  `po/plantilla.pot` prerequisites now ship `legacy/` and `scripts/`; the
+  `loading.py` executable bit follows the new path. The shared layer
+  (`config.py`, `util.py`, `wiitdb_schema.py`, `xdg_paths.py`) stays at the root
+  until phase 4.
+- Tests: `tests/test_packaging_layout.py` now pins the `legacy/`+`scripts/` layout
+  and the `config.DETECTOR_*`/`LOADING_APP` paths for all three packagers, and
+  `tests/test_no_gtk_in_qt.py` forbids the Qt sources from importing `legacy`.
+  `tests/test_fat32_detect.py` reads the detector from `scripts/`.
+- Documentation: `README.md` / `README_CN.md` directory tables, `AGENTS.md`
+  (repository map, shell checks, architecture rules, boundaries),
+  `docs/TODO-pyside6.md` (§10 phase status, §9 script resolution, test count),
+  `docs/TESTING.md` and `docs/REFACTOR-PLAN.md` (status markers) are updated.
+- Version bumped to `0.4` (`doc/VERSION` maps revision `3` to `0.4`,
+  `doc/REVISION` is `3`); `packaging/arch/PKGBUILD` and
+  `packaging/arch/.SRCINFO` are synchronised.
+
+#### Removed
+
+- Proven-dead files (`docs/REFACTOR-PLAN.md` §7.1): `test.py` (uncollected
+  scratchpad that shadowed the standard-library `test` package), `publish.sh`
+  (Bazaar push helper; `.bzr` no longer exists), `recursos/bazaar-plugins/` and
+  the root `TODO` scratch list. No code, packaging or workflow referenced them.
+
+#### Verification
+
+- `QT_QPA_PLATFORM=offscreen pytest -q` → `552 passed, 1 skipped` (the skip
+  needs `makepkg`), `compileall` clean, `make-srcinfo.py --check` passes,
+  `bash -n` passes for `scripts/*.sh`, `wiithon_extract.sh` and
+  `packaging/debian/build-deb.sh`, the packaging layout simulation passes, the
+  headless startup smoke succeeds and the documentation links resolve.
+- Not verified here: the GTK window and CLI still need a manual start on a GTK
+  host (CI has no PyGObject/`libxml2` binding); real WBFS/FAT32 media still needs
+  `docs/ACCEPTANCE-hardware.md`.
+
+### 中文
+
+#### 变更
+
+- 根目录结构调整（`docs/REFACTOR-PLAN.md` 阶段 1-3）。旧 GTK3 簇迁入
+  `legacy/`（`gui.py`、`cli.py`、`core.py`、`trabajo.py`、`preferencias.py`、
+  `wiitdb_xml.py`、`gi_compat.py` 与 10 个 GTK 辅助模块）；同级导入改为
+  `legacy.<模块>`，`config.LOADING_APP` 指向 `legacy/loading.py`。
+  `wiithon_ng_gtk.py` 仍留在根目录作为 `/usr/bin/wiithon-ng-gtk` 的薄启动器，
+  桌面入口与启动器无需改动。
+- 检测/调试 Shell 脚本迁入 `scripts/`，`config` 通过 `WIITHON_NG_SCRIPTS_DIR`
+  → `<root>/scripts` → `<root>` 解析（`config.SCRIPTS_DIR`）；安装路径变为
+  `/usr/share/wiithon-ng/scripts/`。`wiithon_debug.sh` 指向新位置，
+  `wiithon_autodetectar.sh` 额外向上层目录查找 `wiithon_wrapper`，因此源码树内
+  直接运行仍然可用。`wiithon_extract.sh` 未移动，仍安装到
+  `/usr/share/wiithon-ng/`，去留待维护者确认。
+- `Makefile`、`packaging/arch/PKGBUILD`、`packaging/debian/build-deb.sh` 与
+  `po/plantilla.pot` 依赖同步打包 `legacy/` 与 `scripts/`；`loading.py` 的可执行
+  权限跟到新路径。共享层（`config.py`、`util.py`、`wiitdb_schema.py`、
+  `xdg_paths.py`）在阶段 4 之前仍留在根目录。
+- 测试：`tests/test_packaging_layout.py` 固定 `legacy/`+`scripts/` 布局以及三个
+  打包入口的 `config.DETECTOR_*`/`LOADING_APP` 路径，
+  `tests/test_no_gtk_in_qt.py` 禁止 Qt 源码导入 `legacy`，
+  `tests/test_fat32_detect.py` 改从 `scripts/` 读取检测脚本。
+- 文档：`README.md` / `README_CN.md` 目录表、`AGENTS.md`（仓库地图、Shell 检查、
+  架构规则、边界）、`docs/TODO-pyside6.md`（§10 阶段状态、§9 脚本解析、用例数）、
+  `docs/TESTING.md` 与 `docs/REFACTOR-PLAN.md`（进度标记）全部更新。
+- 版本提升到 `0.4`（`doc/VERSION` 将修订号 `3` 映射为 `0.4`，`doc/REVISION`
+  为 `3`）；`packaging/arch/PKGBUILD` 与 `packaging/arch/.SRCINFO` 同步。
+
+#### 删除
+
+- 已证实的死文件（`docs/REFACTOR-PLAN.md` §7.1）：`test.py`（不会被收集的草稿，
+  且会遮蔽标准库 `test` 包）、`publish.sh`（Bazaar 推送脚本，`.bzr` 已不存在）、
+  `recursos/bazaar-plugins/`、根 `TODO` 草稿清单。代码、打包与工作流均未引用。
+
+#### 验证
+
+- `QT_QPA_PLATFORM=offscreen pytest -q` → `552 passed, 1 skipped`（跳过项需
+  `makepkg`），`compileall` 无输出，`make-srcinfo.py --check` 通过，
+  `scripts/*.sh`、`wiithon_extract.sh` 与 `packaging/debian/build-deb.sh` 的
+  `bash -n` 通过，打包布局模拟通过，无头启动冒烟成功，文档相对链接全部可解析。
+- 本环境未验证：GTK 窗口与 CLI 仍需在 GTK 主机人工启动（CI 无 PyGObject/
+  `libxml2` 绑定）；真实 WBFS/FAT32 介质仍需按 `docs/ACCEPTANCE-hardware.md`
+  验收。
+
 ## [0.3] - 2026-12-18
 
 ### English

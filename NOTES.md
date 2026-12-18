@@ -205,3 +205,19 @@
   `QT_QPA_PLATFORM=offscreen pytest -q` → 552 passed, 1 skipped；
   `git diff --check` 通过。
 - **未解决：** 无。
+
+### `chore(release): bump version to 0.4` 审查
+
+- **范围：** 版本与发布记录：`CHANGELOG.md` 新增 `## [0.4] - 2026-12-18`
+  （English / 中文，含变更、删除与验证），`doc/VERSION` 增加 `("0.4", 3)`，
+  `doc/REVISION` 提升到 `3`，`packaging/arch/PKGBUILD` 的 `pkgver=0.4` 与
+  `packaging/arch/.SRCINFO` 同步，`AGENTS.md` 的版本段与
+  `docs/TODO-pyside6.md` §0 的版本/状态同步。未创建 tag、未推送。
+- **结果：** 未发现代码问题。核对项：`python3 doc/VERSION 2` → `0.3`、
+  `python3 doc/VERSION 3` → `0.4`（旧映射保持可读）；`make-srcinfo.py --check`
+  与 `--write` 结果一致；CHANGELOG 0.4 与 0.3 段落格式一致且英文/中文内容对应；
+  0.3 段落与其历史验证数据未被改写（仅追加新版本段）。
+- **验证：** `python3 packaging/arch/make-srcinfo.py --check` → 通过；
+  `python3 doc/VERSION 3` → `0.4`；`git diff --check` 通过；
+  完整 `pytest`/`compileall`/无头冒烟结果见上一节与提交说明。
+- **未解决：** 未按发布流程创建 `v0.4` tag 与推送（任务要求不推送、不改 `main`）。

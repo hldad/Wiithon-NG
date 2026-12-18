@@ -158,8 +158,8 @@ done
 
 ## Version and release
 
-- Current version: `0.3` (`doc/VERSION` maps revision `2` to `0.3`; see
-  `doc/REVISION`). Next release: `0.4` (increment by `0.1`).
+- Current version: `0.4` (`doc/VERSION` maps revision `3` to `0.4`; see
+  `doc/REVISION`). Next release: `0.5` (increment by `0.1`).
 - Every push to `main` must ship a release. On top of the latest `main`:
   1. Add the new `## [X] - YYYY-MM-DD` section at the top of `CHANGELOG.md`.
   2. Update the revision mapping in `doc/VERSION` and bump `doc/REVISION`.
