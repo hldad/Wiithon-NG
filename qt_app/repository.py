@@ -22,10 +22,14 @@ from sqlalchemy.orm import sessionmaker
 
 import config
 import util
-from qt_app.progress import parse_progress
+from qt_app import archive
+from qt_app.progress import Progress, parse_progress
 from qt_app.tasks import (
-    CommandError, ToolUnavailable, require_tool, run_command, tool_available,
+    CommandError, Priority, ToolUnavailable, require_tool, run_command,
+    tool_available,
 )
+from qt_app.tasks import clone_all_task as _clone_all_task
+from qt_app.tasks import rar_add_task as _rar_add_task
 from wiitdb_schema import (
     Juego, JuegoDescripcion, JuegoWIITDB, Particion, Preferencia,
 )
@@ -292,6 +296,40 @@ class CloneResult:
     target_device: str
     refresh_device: str
     warnings: tuple = ()
+
+
+@dataclass(frozen=True)
+class ArchiveAddResult:
+    '''Outcome of unpacking one RAR/7z archive into a partition.
+
+    `images` are the ISO/WBFS/WDF files found in the archive (recursively),
+    `added` the games the existing add flow stored, `skipped` the images that
+    were not added because the same game was already there, and `errors` the
+    messages that blocked an image or the unpack itself.  `cancelled` is True
+    when the caller stopped the job: whatever was added before that stays
+    added, and the temporary folder has already been removed.
+    '''
+    archive: str
+    tool: str = ''
+    images: tuple = ()
+    added: tuple = ()
+    skipped: tuple = ()
+    errors: tuple = ()
+    cancelled: bool = False
+    refresh_device: str = ''
+
+    @property
+    def ok(self):
+        return not self.errors and not self.cancelled
+
+    @property
+    def message(self):
+        return '\n'.join(self.errors)
+
+    @property
+    def error(self):
+        '''Failure text for the task queue's handler protocol.'''
+        return self.message
 
 
 @contextmanager
@@ -1505,6 +1543,152 @@ def add_game(device, image_path):
         return _game_info(juego)
 
 
+# ------------------------------------------------------------------- archives
+#
+# RAR/7z add = unpack the archive into a throw-away folder, hand every
+# ISO/WBFS/WDF found there (recursively) to the same pre-checks and write path
+# a manual add uses, then delete the folder.  The extractor is discovered at
+# run time (`qt_app.archive`), so the caller only has to report a missing
+# unrar/7z as a normal error.  A cancelled or failed unpack never leaves the
+# temporary folder behind; a cancelled batch keeps whatever was already added,
+# which is why the result names the target partition for a library refresh.
+
+def archive_tools(preferred=None):
+    '''Every RAR/7z extractor usable on this machine, *preferred* first.'''
+    return archive.available_tools(preferred)
+
+
+def archive_images(archive_path, tool=None, cancel_event=None):
+    '''List the image members of *archive_path* without unpacking it.
+
+    Returns the ISO/WBFS/WDF member names (nested folders included).  A
+    missing/encrypted/damaged archive or a missing extractor raises
+    `RepositoryError`; a cancelled listing raises `RepositoryCancelled`.
+    '''
+    try:
+        nombres = archive.list_members(archive_path, tool=tool,
+                                       cancel_event=cancel_event)
+    except archive.ArchiveCancelled as error:
+        raise RepositoryCancelled(str(error)) from error
+    except archive.ArchiveError as error:
+        raise RepositoryError(str(error)) from error
+    return tuple(
+        nombre for nombre in nombres
+        if os.path.splitext(nombre)[1].lower() in archive.IMAGE_EXTENSIONS)
+
+
+def add_archive(device, archive_path, cancel_event=None, on_progress=None,
+                tool=None, temp_parent=None):
+    '''Unpack one RAR/7z archive and add its images to *device*.
+
+    The archive is unpacked into a temporary folder (removed in every case),
+    and each image goes through `check_add_image()`/`add_game()`, so the usual
+    duplicate, bad-image and unsupported-format rules apply.  Images whose
+    game already exists are reported in `skipped` instead of failing the
+    archive; per-image problems and unpack errors are collected in `errors`.
+
+    *on_progress* receives `Progress` values: the extractor percentages, then
+    one "Adding <file>" step per image and a final summary.  *cancel_event*
+    stops the extractor (child terminated and reaped) or the loop between
+    images; the returned `ArchiveAddResult` then has ``cancelled=True``.  A
+    cancellation requested before anything starts raises
+    `RepositoryCancelled`, like the other write helpers.
+    '''
+    if not device:
+        raise RepositoryError('A target partition is required')
+    ruta = os.path.abspath(archive_path or '')
+    if not ruta:
+        raise RepositoryError('An archive path is required')
+    if not os.path.isfile(ruta):
+        raise RepositoryError('Archive not found: %s' % archive_path)
+    if cancel_event is not None and cancel_event.is_set():
+        raise RepositoryCancelled('%s was cancelled before it started' % ruta)
+    try:
+        herramienta = archive.resolve_tool(tool)
+    except archive.ArchiveToolUnavailable as error:
+        raise RepositoryError(str(error)) from error
+
+    agregados = []
+    omitidos = []
+    errores = []
+    imagenes = ()
+    cancelado = False
+
+    def _reportar(progreso):
+        if on_progress is not None:
+            on_progress(progreso)
+
+    try:
+        with archive.unpacked(ruta, tool=herramienta,
+                              cancel_event=cancel_event,
+                              on_progress=on_progress,
+                              temp_parent=temp_parent) as encontradas:
+            imagenes = tuple(encontradas)
+            if not imagenes:
+                raise archive.ArchiveError(
+                    'The archive %s does not contain any ISO/WBFS/WDF image'
+                    % os.path.basename(ruta))
+            for indice, imagen in enumerate(imagenes):
+                if cancel_event is not None and cancel_event.is_set():
+                    cancelado = True
+                    break
+                _reportar(Progress(
+                    percent=100.0 * indice / len(imagenes),
+                    message='Adding %s' % os.path.basename(imagen)))
+                comprobacion = check_add_image(device, imagen)
+                if not comprobacion.ok:
+                    if comprobacion.duplicate:
+                        omitidos.append((imagen, comprobacion.message))
+                    else:
+                        errores.append(comprobacion.message)
+                    continue
+                try:
+                    juego = add_game(device, imagen)
+                except RepositoryError as error:
+                    errores.append(str(error))
+                    continue
+                if juego is not None:
+                    agregados.append(juego)
+    except archive.ArchiveCancelled:
+        cancelado = True
+    except archive.ArchiveError as error:
+        errores.append(str(error))
+
+    if on_progress is not None and imagenes:
+        _reportar(Progress(
+            percent=100.0,
+            message='Added %d of %d image(s)'
+                    % (len(agregados), len(imagenes))))
+
+    return ArchiveAddResult(
+        archive=ruta,
+        tool=herramienta.name,
+        images=imagenes,
+        added=tuple(agregados),
+        skipped=tuple(omitidos),
+        errors=tuple(errores),
+        cancelled=cancelado,
+        refresh_device=device if imagenes else '',
+    )
+
+
+def rar_add_task(device, archive_path, priority=None, tool=None,
+                 temp_parent=None):
+    '''Queueable `Task` that runs `add_archive()` in the task queue.
+
+    The job locks *device* and its `refresh_devices` names it, exactly like
+    the command-based add; progress and cancellation flow through the queue.
+    '''
+    def _handler(cancel_event, on_progress):
+        return add_archive(device, archive_path, cancel_event=cancel_event,
+                           on_progress=on_progress, tool=tool,
+                           temp_parent=temp_parent)
+
+    return _rar_add_task(
+        device, archive_path, _handler,
+        priority=Priority.LOW if priority is None else priority)
+
+
 def _extraction_outputs(destination, parent, extension):
     '''Files with *extension* in *parent* (and one level below *destination*).
 
@@ -1656,6 +1840,100 @@ def _gb_to_bytes(gb):
     return int(round(valor * 1024 ** 3))
 
 
+@dataclass(frozen=True)
+class CloneAllTarget:
+    '''Read-only plan for cloning every game of one partition into another.
+
+    `games` is the source snapshot ordered by IDGAME, `skip_idgames` the games
+    the target already stores (they are skipped, not treated as errors), and
+    `required_bytes` the space needed for the remaining ones.  `errors` block
+    the batch, `warnings` cover values that could not be checked (unknown
+    sizes/free space or nothing to do).
+    '''
+    source: str
+    target: str
+    games: tuple = ()
+    skip_idgames: tuple = ()
+    required_bytes: int = 0
+    free_bytes: int = -1
+    errors: tuple = ()
+    warnings: tuple = ()
+
+    @property
+    def total_games(self):
+        return len(self.games)
+
+    @property
+    def to_clone(self):
+        return tuple(juego for juego in self.games
+                     if juego.idgame not in self.skip_idgames)
+
+    @property
+    def ok(self):
+        return not self.errors
+
+    @property
+    def message(self):
+        return '\n'.join(self.errors)
+
+
+@dataclass(frozen=True)
+class CloneAllProgress:
+    '''One "current / total" step of a clone-all batch.
+
+    `stage` is ``clone`` while a game is being copied, ``skipped`` when the
+    target already had it and ``failed`` when its copy failed; `percent` is the
+    helper percentage for the current game (0 when the helper prints none).
+    '''
+    index: int
+    total: int
+    idgame: str
+    title: str = ''
+    percent: float = 0.0
+    stage: str = 'clone'
+    message: str = ''
+
+
+@dataclass(frozen=True)
+class CloneAllResult:
+    '''Outcome of a clone-all batch, including what was skipped and failed.
+
+    `cloned` holds the `GameInfo` of the games copied in this run, `skipped`
+    pairs of ``(idgame, reason)`` for the ones the target already had and
+    `failures` pairs of ``(idgame, message)`` for the ones that could not be
+    copied.  `cancelled` marks a batch stopped by the caller: the games copied
+    before that stay copied, and `refresh_device` (the target) must be
+    refreshed because a cancelled copy may have left a partial disc.
+    '''
+    source_device: str
+    target_device: str
+    total: int = 0
+    cloned: tuple = ()
+    skipped: tuple = ()
+    failures: tuple = ()
+    cancelled: bool = False
+    refresh_device: str = ''
+    warnings: tuple = ()
+
+    @property
+    def cloned_count(self):
+        return len(self.cloned)
+
+    @property
+    def ok(self):
+        return not self.cancelled and not self.failures
+
+    @property
+    def message(self):
+        return '\n'.join('%s: %s' % (idgame, detalle)
+                         for idgame, detalle in self.failures)
+
+    @property
+    def error(self):
+        '''Failure text for the task queue's handler protocol.'''
+        return self.message
+
+
 def clone_target(game, target):
     '''Validate a 1:1 clone of *game* into the *target* partition.
 
@@ -1790,6 +2068,208 @@ def clone_game(game, target, cancel_event=None, on_progress=None):
             refresh_device=destino.device,
             warnings=objetivo.warnings,
         )
+
+
+def clone_all_target(source, target):
+    '''Validate "clone every game of *source* into *target*" without writing.
+
+    Reuses the 1:1 rules: both partitions must be WBFS and different.  A game
+    already stored in the target is not an error; it goes to `skip_idgames`
+    and only the remaining games count against the free-space pre-check.
+    '''
+    origen_device = _as_device(source)
+    destino_device = _as_device(target)
+    if not origen_device or not destino_device:
+        return CloneAllTarget(
+            source=origen_device, target=destino_device,
+            errors=('A source and a target partition are required',))
+
+    with _session() as session:
+        try:
+            origen = _require_partition(session, origen_device)
+            destino = _require_partition(session, destino_device)
+        except RepositoryError as error:
+            return CloneAllTarget(origen_device, destino_device,
+                                  errors=(str(error),))
+
+        errores = []
+        avisos = []
+
+        if origen.device == destino.device:
+            errores.append(
+                'The source and target partitions are the same: %s'
+                % origen.device)
+        if (origen.tipo or '') != 'wbfs':
+            errores.append(
+                'The source partition %s is %s; cloning needs a WBFS partition '
+                '(the FAT32 wbfs/ folder layout cannot be read by the wrapper)'
+                % (origen.device, origen.tipo or 'not WBFS'))
+        if (destino.tipo or '') != 'wbfs':
+            errores.append(
+                'The target partition %s is %s; format it as WBFS first, the '
+                'wrapper cannot clone into a FAT32 wbfs/ folder'
+                % (destino.device, destino.tipo or 'not WBFS'))
+
+        juegos = tuple(
+            _game_info(juego) for juego in
+            session.query(Juego)
+            .filter(Juego.idParticion == origen.idParticion)
+            .order_by(Juego.idgame).all())
+        existentes = {
+            juego.idgame for juego in
+            session.query(Juego)
+            .filter(Juego.idParticion == destino.idParticion).all()
+            if juego.idgame}
+        omitidos = tuple(juego.idgame for juego in juegos
+                         if juego.idgame in existentes)
+        pendientes = [juego for juego in juegos
+                      if juego.idgame not in existentes]
+
+        requerido = sum(_gb_to_bytes(juego.size_gb) for juego in pendientes)
+        libre = _gb_to_bytes(destino.libre)
+        if not juegos:
+            avisos.append(
+                'The source partition %s has no games to clone' % origen.device)
+        elif not pendientes:
+            avisos.append(
+                'Every game of %s is already in %s'
+                % (origen.device, destino.device))
+        elif any(_gb_to_bytes(juego.size_gb) <= 0 for juego in pendientes):
+            avisos.append(
+                'The size of some games is unknown; free space was not fully '
+                'verified')
+        elif float(destino.total or 0.0) <= 0:
+            avisos.append(
+                'The free space of %s is unknown; it was not verified'
+                % destino.device)
+        elif libre < requerido:
+            errores.append(
+                'Not enough free space to clone %d game(s): %.2f GiB '
+                'required, %.2f GiB available'
+                % (len(pendientes), requerido / 1024 ** 3,
+                   libre / 1024 ** 3))
+
+        return CloneAllTarget(
+            source=origen.device,
+            target=destino.device,
+            games=juegos,
+            skip_idgames=omitidos,
+            required_bytes=requerido,
+            free_bytes=libre,
+            errors=tuple(errores),
+            warnings=tuple(avisos),
+        )
+
+
+def clone_all(source, target, cancel_event=None, on_progress=None):
+    '''Clone every game of *source* into the WBFS *target* partition.
+
+    `clone_all_target()` is checked first (partition types, free space), then
+    each game is cloned with the same `clone_game()` used by the single-game
+    action, so a game already present in the target is skipped and each copy
+    refreshes the target library.  One failed game does not stop the batch: it
+    is added to `failures` and the next game runs.  *cancel_event* stops the
+    current helper and the batch; the games copied before that stay copied.
+
+    *on_progress* receives a `CloneAllProgress` per game (``index``/``total``,
+    the helper percentage and a ``clone``/``skipped``/``failed`` stage), which
+    is what a UI needs for a "3 of 12" progress bar.  A blocking pre-check
+    failure raises `RepositoryError`; a cancellation requested before the
+    batch starts raises `RepositoryCancelled`.  Otherwise the returned
+    `CloneAllResult` carries `cancelled` and `refresh_device` (the target).
+    '''
+    plan = clone_all_target(source, target)
+    if not plan.ok:
+        raise RepositoryError(plan.message)
+
+    if cancel_event is not None and cancel_event.is_set():
+        raise RepositoryCancelled(
+            'Cloning %s to %s was cancelled before it started'
+            % (plan.source, plan.target))
+
+    total = plan.total_games
+    omitidos = set(plan.skip_idgames)
+    clonados = []
+    saltados = []
+    fallos = []
+    cancelado = False
+
+    for indice, juego in enumerate(plan.games, start=1):
+        if cancel_event is not None and cancel_event.is_set():
+            cancelado = True
+            break
+        if juego.idgame in omitidos:
+            saltados.append((
+                juego.idgame,
+                'Game %s is already in %s' % (juego.idgame, plan.target)))
+            if on_progress is not None:
+                on_progress(CloneAllProgress(
+                    index=indice, total=total, idgame=juego.idgame,
+                    title=juego.title, percent=100.0, stage='skipped',
+                    message='Skipped %s' % juego.idgame))
+            continue
+
+        if on_progress is not None:
+            on_progress(CloneAllProgress(
+                index=indice, total=total, idgame=juego.idgame,
+                title=juego.title, percent=0.0, stage='clone',
+                message='Cloning %s' % juego.idgame))
+
+        def _progreso(progreso, _indice=indice, _juego=juego):
+            if on_progress is None:
+                return
+            on_progress(CloneAllProgress(
+                index=_indice, total=total, idgame=_juego.idgame,
+                title=_juego.title, percent=progreso.percent,
+                stage='clone', message=progreso.message))
+
+        try:
+            resultado = clone_game(juego, target, cancel_event=cancel_event,
+                                   on_progress=_progreso)
+        except RepositoryCancelled:
+            cancelado = True
+            fallos.append((juego.idgame, 'cancelled'))
+            break
+        except RepositoryError as error:
+            fallos.append((juego.idgame, str(error)))
+            if on_progress is not None:
+                on_progress(CloneAllProgress(
+                    index=indice, total=total, idgame=juego.idgame,
+                    title=juego.title, percent=0.0, stage='failed',
+                    message=str(error)))
+            continue
+        clonados.append(resultado.game)
+
+    return CloneAllResult(
+        source_device=plan.source,
+        target_device=plan.target,
+        total=total,
+        cloned=tuple(clonados),
+        skipped=tuple(saltados),
+        failures=tuple(fallos),
+        cancelled=cancelado,
+        refresh_device=plan.target,
+        warnings=plan.warnings,
+    )
+
+
+def clone_all_task(source_device, target_device, priority=None):
+    '''Queueable `Task` that runs `clone_all()` in the task queue.
+
+    The job locks both partitions (source for reading, target for writing) and
+    its `refresh_devices` names the target, so the UI can refresh that
+    partition when the batch ends.
+    '''
+    origen = _as_device(source_device)
+    destino = _as_device(target_device)
+
+    def _handler(cancel_event, on_progress):
+        return clone_all(origen, destino, cancel_event=cancel_event,
+                         on_progress=on_progress)
+
+    return _clone_all_task(
+        origen, destino, _handler,
+        priority=Priority.LOW if priority is None else priority)
 
 
 # ---------------------------------------------------------------- conversions

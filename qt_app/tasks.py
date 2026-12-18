@@ -42,8 +42,14 @@ class JobKind(str, Enum):
     '''Job types, named after the pseudo-enum in ``trabajo.py``.'''
 
     ADD = 'add'
+    # Unpack a RAR/7z archive and add its images through the normal add flow.
+    # Runs an in-process handler (repository.add_archive), not a command.
+    RAR_ADD = 'rar_add'
     EXTRACT = 'extract'
     CLONE = 'clone'
+    # Clone every game of the source partition into the target one, one job
+    # per game inside a single in-process handler (repository.clone_all).
+    CLONE_ALL = 'clone_all'
     RENAME_TITLE = 'rename'
     RENAME_IDGAME = 'rename_idgame'
     DELETE = 'delete'
@@ -199,7 +205,8 @@ class Task:
             indice = _DEVICE_ARG.get(self.kind)
             if indice is not None and len(self.args) > indice:
                 self.device = str(self.args[indice])
-        if self.kind is JobKind.CLONE and len(self.args) >= 1:
+        if self.kind in (JobKind.CLONE, JobKind.CLONE_ALL) \
+                and len(self.args) >= 1:
             origen = str(self.args[0])
             if origen and origen not in self.extra_devices:
                 self.extra_devices = (origen,) + self.extra_devices
@@ -225,8 +232,13 @@ class Task:
             if len(self.args) > 2 and self.args[2]:
                 return (str(self.args[2]),)
             return ()
-        if self.kind in (JobKind.ADD, JobKind.DELETE, JobKind.RENAME_TITLE,
-                         JobKind.RENAME_IDGAME, JobKind.FORMAT):
+        if self.kind is JobKind.CLONE_ALL:
+            if len(self.args) > 1 and self.args[1]:
+                return (str(self.args[1]),)
+            return ()
+        if self.kind in (JobKind.ADD, JobKind.RAR_ADD, JobKind.DELETE,
+                         JobKind.RENAME_TITLE, JobKind.RENAME_IDGAME,
+                         JobKind.FORMAT):
             return (self.device,) if self.device else ()
         return ()
 
@@ -262,9 +274,11 @@ _DEVICE_ARG = {
     JobKind.RENAME_IDGAME: 0,
     JobKind.DELETE: 0,
     JobKind.ADD: 0,
+    JobKind.RAR_ADD: 0,
     JobKind.EXTRACT: 0,
     JobKind.FORMAT: 0,
     JobKind.CLONE: 2,
+    JobKind.CLONE_ALL: 1,
 }
 
 
@@ -294,8 +308,15 @@ def build_invocation(toolchain, kind, args):
     ``EXTRACT``                ``(device, idgame, formato, destination, out_fmt)``
     ``CLONE``                  ``(source_device, idgame, target_device)``
     ``CONVERT``                ``(origin, target_format, output_dir[, overwrite])``
+
+    ``COVER``, ``RAR_ADD`` and ``CLONE_ALL`` are in-process handler jobs, not
+    commands; building an invocation for them is a programming error.
     '''
     kind = JobKind(kind)
+
+    if kind in (JobKind.COVER, JobKind.RAR_ADD, JobKind.CLONE_ALL):
+        raise UnsupportedOperation(
+            '%s jobs need an in-process handler, not a command' % kind.value)
 
     if kind is JobKind.LIST:
         device, = args
@@ -400,6 +421,46 @@ def clone_task(source_device, idgame, target_device, priority=Priority.LOW):
     '''
     return Task(JobKind.CLONE, (source_device, idgame, target_device),
                 priority=priority)
+
+
+def rar_add_task(device, archive, handler, priority=Priority.LOW):
+    '''Build an "unpack this archive and add its images" job.
+
+    The archive is unpacked by *handler* (``repository.add_archive`` in the
+    real app) inside the task queue, so progress/cancel follow the same rules
+    as the command jobs.  The job locks the target partition and reports it
+    through ``Task.refresh_devices``, because the add may create library rows.
+    '''
+    if not device:
+        raise UnsupportedOperation('a target partition is required')
+    if not archive:
+        raise UnsupportedOperation('an archive path is required')
+    if handler is None:
+        raise UnsupportedOperation('a handler is required')
+    return Task(JobKind.RAR_ADD, (device, archive), device=device,
+                handler=handler, priority=priority)
+
+
+def clone_all_task(source_device, target_device, handler,
+                   priority=Priority.LOW):
+    '''Build a "clone every game of the source partition" job.
+
+    Only the target library changes, so the job locks both partitions while it
+    runs and reports the target through ``Task.refresh_devices``.  The
+    per-game pre-checks, skip and failure summary live in
+    `repository.clone_all_target()`/`repository.clone_all()`, which *handler*
+    is expected to call.
+    '''
+    if not source_device or not target_device:
+        raise UnsupportedOperation(
+            'a source and a target partition are required')
+    if source_device == target_device:
+        raise UnsupportedOperation(
+            'the source and target partitions are the same')
+    if handler is None:
+        raise UnsupportedOperation('a handler is required')
+    return Task(JobKind.CLONE_ALL, (source_device, target_device),
+                device=target_device, handler=handler, priority=priority)
 
 
 def convert_task(origin, target_format, output_dir, overwrite=False,
