@@ -295,7 +295,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   `idgame_seleccionado` 供下次启动恢复选择。新增
   `tests/test_status_bar.py`、`tests/test_context_menu.py`、
   `tests/test_settings_p1.py`、`tests/test_startup_order.py`；zh_CN 同步新增
-  46 条文案；当前 `python -m pytest -q` 331 项通过、1 项跳过（无 `makepkg`）。
+  46 条文案；当前 `python -m pytest -q` 348 项通过、1 项跳过（无 `makepkg`）。
 
 - AUR 元数据同步（`rewrite/packaging-srcinfo`）：`packaging/arch/.SRCINFO`
   按当前 PKGBUILD 重新生成，补上 `pyside6`、`systemd` 依赖，去掉已不存在的
