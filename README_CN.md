@@ -32,8 +32,10 @@ FAT32 分区的 `wbfs/` 目录，并管理其中的游戏（重命名、删除�
 | --- | --- |
 | `wiithon_ng.py` | PySide6 入口（开发期直接运行） |
 | `wiithon_ng/` | Qt 外壳：主窗口、模型、数据访问、任务队列、封面、WIITDB、设置、主题、翻译 |
-| `wiithon_ng_gtk.py`、`gui.py`、`cli.py` | 旧 GTK3 界面与命令行入口 |
-| `config.py`、`util.py`、`core.py`、`trabajo.py`、`wiitdb_schema.py` | 复用的业务层 |
+| `wiithon_ng_gtk.py` | 旧 GTK3/命令行入口（薄启动器，`/usr/bin/wiithon-ng-gtk`） |
+| `legacy/` | 旧 GTK3 窗口、命令行与辅助模块；仅作参考，Qt 侧不导入 |
+| `scripts/` | 由 `config.DETECTOR_*` 解析的检测/调试脚本（`wiithon_extract.sh` 仍在根目录） |
+| `config.py`、`util.py`、`wiitdb_schema.py`、`xdg_paths.py` | 两个前端共用的无 GTK 业务层 |
 | `libwbfs_binding/`、`wbfs_file_2.9/`、`unrar-nonfree/`、`wiimms-wbfs-tool/` | 随源码附带的 C 辅助工具 |
 | `tests/` | pytest 套件（数据层、任务层、无头 UI） |
 | `packaging/arch/` | Arch `PKGBUILD` 与 `.SRCINFO` |

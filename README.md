@@ -40,8 +40,10 @@ The roadmap and remaining work are tracked in
 | --- | --- |
 | `wiithon_ng.py` | PySide6 entry point (run directly during development) |
 | `wiithon_ng/` | Qt shell: main window, models, data access, task queue, covers, WIITDB, settings, theme, translations |
-| `wiithon_ng_gtk.py`, `gui.py`, `cli.py` | Legacy GTK3 interface and command-line entry points |
-| `config.py`, `util.py`, `core.py`, `trabajo.py`, `wiitdb_schema.py` | Reused business layer |
+| `wiithon_ng_gtk.py` | Legacy GTK3/CLI entry point (thin launcher, `/usr/bin/wiithon-ng-gtk`) |
+| `legacy/` | Legacy GTK3 window, CLI and helpers; reference only, never imported by the Qt shell |
+| `scripts/` | Detection/debug scripts resolved by `config.DETECTOR_*` (`wiithon_extract.sh` is still at the root) |
+| `config.py`, `util.py`, `wiitdb_schema.py`, `xdg_paths.py` | Shared, GTK-free business layer reused by both front-ends |
 | `libwbfs_binding/`, `wbfs_file_2.9/`, `unrar-nonfree/`, `wiimms-wbfs-tool/` | C helper tools shipped with the source |
 | `tests/` | pytest suite (data layer, task layer, headless UI) |
 | `packaging/arch/` | Arch `PKGBUILD` and `.SRCINFO` |

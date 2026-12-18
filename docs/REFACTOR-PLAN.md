@@ -1,8 +1,10 @@
 # Root directory refactor plan (Python modules, shell scripts, Makefile)
 
-> Status: **proposal only**. This file is the deliverable; it changes no code,
-> no packaging file and no other document. Baseline: `main`
-> `5e055a693bcae9ad2e37d5e4a83fcf166d834842` (`v0.2`).
+> Status: **proposal, partially applied**. This file was the deliverable of the
+> planning round and changed no code. Phases 1-3 (dead-file removal, `legacy/`,
+> `scripts/`) were applied on branch `refactor/layout-phase1` on top of `main`
+> `0ab3895e1953f267e751143e9b4f9a38c05765d8` (`v0.3`); each phase section below
+> records its status. Phases 4-6 are still proposals.
 > Chinese translation follows the English part: see [§11](#11-中文版).
 
 **Part I — English**
@@ -263,6 +265,10 @@ before the previous phase's row in [§8](#8-verification-matrix) is green on
 
 ### Phase 1 — remove proven-dead files (0.3)
 
+**Status: done** (0.4, `refactor/layout-phase1`): `test.py`, `publish.sh`,
+`recursos/bazaar-plugins/gnulog.py` and root `TODO` are deleted; no build edit
+was needed.
+
 - Scope: delete `test.py`, `publish.sh`, `recursos/bazaar-plugins/`, root
   `TODO`. No build edit is required: none of them is referenced by code, tests,
   `Makefile` or the release workflows (they are only swept into packages by
@@ -275,6 +281,12 @@ before the previous phase's row in [§8](#8-verification-matrix) is green on
   prints nothing; `make-srcinfo.py --check` still exit 0.
 
 ### Phase 2 — `legacy/` for the GTK cluster (0.3)
+
+**Status: done** (0.4, `refactor/layout-phase1`): the 18 modules moved and every
+sibling import is now `legacy.<module>`; `config.LOADING_APP`,
+`util._GtkLazy`, `legacy/loading.py`'s `recursos/` path, the three packagers and
+the `po/plantilla.pot` prerequisites were updated. The manual GTK start is still
+required on a GTK host (CI has no PyGObject).
 
 - Scope: add `legacy/__init__.py`, move the 18 modules listed in §4. Keep
   `wiithon_ng_gtk.py` at the root as the launcher contract
@@ -295,6 +307,12 @@ before the previous phase's row in [§8](#8-verification-matrix) is green on
   `python3 wiithon_ng_gtk.py -h` and the GTK window still start (CI cannot).
 
 ### Phase 3 — `scripts/` + explicit path resolution (0.3)
+
+**Status: done** (0.4, `refactor/layout-phase1`): the four detection/debug
+scripts moved, `config.SCRIPTS_DIR` resolves `WIITHON_NG_SCRIPTS_DIR` →
+`<root>/scripts` → `<root>`, `wiithon_debug.sh` points at the new installed
+path, and `tests/test_packaging_layout.py` asserts the packager layout against
+`config.DETECTOR_*`. `wiithon_extract.sh` stays at the root (needs confirmation).
 
 - Scope: create `scripts/`, move the four detection/debug scripts (and
   `wiithon_extract.sh` if approved). Add script-directory resolution to
@@ -418,6 +436,11 @@ in which case the new number must be recorded in `docs/TESTING.md`).
 | 4 (`wiithon_ng/core/`) | Suite; `compileall`; `$QT python3 -m pytest -q tests/test_no_gtk_in_qt.py`; `make-srcinfo.py --check`; packaging layout simulation; `python3 wiithon_ng.py` offscreen smoke; manual GTK start incl. old-DB migration |
 | 5 (retire GTK) | Suite after removal; `compileall`; `make-srcinfo.py --check`; both package builds (`makepkg` on Arch, `build-deb.sh` on Debian); desktop entry launches the Qt UI; `docs/ACCEPTANCE-hardware.md` sign-off |
 | Every phase | Documentation link check: every Markdown link in `README.md` and `docs/*.md` whose target ends in `.md` must resolve to an existing file; `docs/TODO-pyside6.md` phase status must be updated by the integrator |
+
+Applied result: after phases 1-3 the suite reports **552 passed, 1 skipped**
+(the new cases pin the `legacy/`+`scripts/` packaging layout, the
+`config.SCRIPTS_DIR` resolution and the "Qt sources never import `legacy`"
+rule); `docs/TESTING.md` records the new number.
 
 Additional commands used above:
 
@@ -742,6 +765,9 @@ doc/ docs/ packaging/ tests/ po/ Makefile
 审查记录。
 
 **阶段 1 — 删除已证实死文件（0.3）**
+
+**状态：已完成**（0.4，分支 `refactor/layout-phase1`）：`test.py`、`publish.sh`、
+`recursos/bazaar-plugins/gnulog.py` 与根 `TODO` 已删除，无需改动构建。
 - 范围：删除 `test.py`、`publish.sh`、`recursos/bazaar-plugins/`、根 `TODO`。
   不需要改构建：它们没有被代码、测试、`Makefile` 或发布工作流引用，只是通过
   `./*.py` 与 `cp -a recursos` 被顺手打进包里。
@@ -754,6 +780,12 @@ doc/ docs/ packaging/ tests/ po/ Makefile
   无输出；`make-srcinfo.py --check` 仍为 0。
 
 **阶段 2 — 旧 GTK 簇迁入 `legacy/`（0.3）**
+
+**状态：已完成**（0.4，分支 `refactor/layout-phase1`）：18 个模块已迁移，同级
+导入全部改为 `legacy.<模块>`；`config.LOADING_APP`、`util._GtkLazy`、
+`legacy/loading.py` 的 `recursos/` 相对路径、三个打包入口与
+`po/plantilla.pot` 依赖均已同步。GTK 主机上的人工启动仍需执行（CI 无
+PyGObject）。
 - 范围：新增 `legacy/__init__.py`，移动 §11.4 的 18 个模块；`wiithon_ng_gtk.py`
   留在根目录作为启动器契约（`/usr/bin/wiithon-ng-gtk`）。
 - 导入调整：`legacy/*.py` 内 15 行同级导入（如
@@ -772,6 +804,12 @@ doc/ docs/ packaging/ tests/ po/ Makefile
   （CI 做不到）。
 
 **阶段 3 — `scripts/` 与显式路径解析（0.3）**
+
+**状态：已完成**（0.4，分支 `refactor/layout-phase1`）：4 个检测/调试脚本已迁移，
+`config.SCRIPTS_DIR` 按 `WIITHON_NG_SCRIPTS_DIR` → `<root>/scripts` → `<root>`
+解析，`wiithon_debug.sh` 指向新的安装路径，
+`tests/test_packaging_layout.py` 用 `config.DETECTOR_*` 校验打包布局。
+`wiithon_extract.sh` 仍留在根目录（需维护者确认）。
 - 范围：新建 `scripts/`，移动 4 个检测/调试脚本（`wiithon_extract.sh` 视批准
   情况）；在 `config.py` 增加脚本目录解析
   （`WIITHON_NG_SCRIPTS_DIR` → `<root>/scripts` → `<root>` 兜底）并让

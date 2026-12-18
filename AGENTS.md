@@ -15,8 +15,8 @@ there (rename, delete, extract, clone, covers, metadata).
 
 - License: GNU General Public License v3 (GPLv3); see [`LICENSE`](LICENSE).
 - Default entry point: `wiithon_ng.py` (PySide6, GTK-free main flow).
-- Legacy entry point: `wiithon_ng_gtk.py` (GTK3 UI and CLI, kept as a behavior
-  reference until feature parity).
+- Legacy entry point: `wiithon_ng_gtk.py` (thin launcher for the GTK3 UI and
+  CLI in `legacy/`, kept as a behavior reference until feature parity).
 - User directories follow the XDG Base Directory specification: config in
   `$XDG_CONFIG_HOME/wiithon-ng` (default `~/.config/wiithon-ng`), data/DB in
   `$XDG_DATA_HOME/wiithon-ng` (default `~/.local/share/wiithon-ng`), cache/covers
@@ -32,13 +32,16 @@ there (rename, delete, extract, clone, covers, metadata).
 | --- | --- |
 | `wiithon_ng.py` | PySide6 entry point; calls `wiithon_ng.app.main()`. |
 | `wiithon_ng/` | Qt shell: `app.py`, `main_window.py`, `models.py`, `repository.py`, `tasks.py`, `task_qt.py`, `device.py`, `progress.py`, `covers.py`, `cover_ui.py`, `archive.py`, `wiitdb_import.py`, `wiitdb_ui.py`, `settings_dialog.py`, `theme.py`, `i18n.py`, `translations/`. |
-| `config.py`, `xdg_paths.py`, `util.py`, `wiitdb_schema.py` | Shared business layer reused by the Qt shell (XDG settings paths, helpers, WIITDB schema). `preferencias.py`, `wiitdb_xml.py`, `core.py`, `trabajo.py`, and `cli.py` are legacy/shared modules; see architecture rules before importing them. |
+| `config.py`, `xdg_paths.py`, `util.py`, `wiitdb_schema.py` | Shared, GTK-free business layer reused by both front-ends (XDG settings paths, helpers, WIITDB schema). |
+| `wiithon_ng_gtk.py` | Legacy entry point: starts the GTK3 UI or the CLI from `legacy/` (`/usr/bin/wiithon-ng-gtk`). |
+| `legacy/` | Legacy GTK3 window, CLI and GTK helpers (`gui.py`, `cli.py`, `core.py`, `gi_compat.py`, …); reference only, never imported by the Qt shell. |
+| `scripts/` | Detection/debug shell scripts resolved by `config.SCRIPTS_DIR` (`DETECTOR_*`); `wiithon_extract.sh` is still at the root pending maintainer confirmation. |
 | `docs/` | Rewrite TODO (`TODO-pyside6.md`), test guide (`TESTING.md`), hardware acceptance checklist (`ACCEPTANCE-hardware.md`), directory refactor plan (`REFACTOR-PLAN.md`). |
 | `tests/` | Unified pytest suite: data layer, task queue, models, settings, headless UI. |
 | `packaging/` | `arch/PKGBUILD`, `.SRCINFO`, `make-srcinfo.py`; `debian/build-deb.sh`. |
 | `Makefile`, `.github/workflows/` | Build helpers (`run-qt`, `qt-check`, `test`) and CI/release workflows. |
 | `CHANGELOG.md`, `doc/VERSION`, `doc/REVISION`, `NOTES.md` | Release notes, version mapping, and the append-only code review log. |
-| `wiithon_ng_gtk.py`, `gui.py`, `recursos/glade/` | Legacy GTK3 UI, reference only; do not add features. |
+| `legacy/`, `wiithon_ng_gtk.py`, `recursos/glade/` | Legacy GTK3 UI, reference only; do not add features. |
 | `libwbfs_binding/`, `wbfs_file_2.9/`, `unrar-nonfree/`, `wiimms-wbfs-tool/`, `python2_pkgs/` | Bundled C/C++ helper sources and legacy Python 2 packages; reference/build inputs only unless a task explicitly targets them. |
 
 ## Environment
@@ -96,11 +99,12 @@ make qt-check    # qt-compile + qt-smoke
 python3 packaging/arch/make-srcinfo.py --check
 
 # Shell syntax check for maintained scripts
-for f in wiithon_autodetectar*.sh wiithon_debug.sh wiithon_extract.sh \
-         packaging/debian/build-deb.sh; do bash -n "$f"; done
+for f in scripts/*.sh wiithon_extract.sh packaging/debian/build-deb.sh; do
+  bash -n "$f"
+done
 ```
 
-- Expected 0.3 result: `531 passed, 1 skipped` (the skip is the real
+- Expected result (0.4): `552 passed, 1 skipped` (the skip is the real
   `.SRCINFO` check when `makepkg` is unavailable).
 - Known flaky test: `tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   may fail under heavy load; rerun in isolation before investigating.
@@ -112,13 +116,13 @@ for f in wiithon_autodetectar*.sh wiithon_debug.sh wiithon_extract.sh \
 ## Architecture rules
 
 - **No GTK in Qt.** Code under `wiithon_ng/` and `wiithon_ng.py` must never
-  import `gi`, `gtk`, `gobject`, `pango`, or `gi_compat`. This is enforced by
-  `tests/test_no_gtk_in_qt.py`.
+  import `gi`, `gtk`, `gobject`, `pango`, or `gi_compat`, and must never import
+  the `legacy` package. This is enforced by `tests/test_no_gtk_in_qt.py`.
 - **GTK-free data layer.** `wiithon_ng/repository.py` may reuse `config`,
-  `util`, and `wiitdb_schema`, but must not import `core.py` (its top-level
-  `gi_compat` import pulls GTK into the Qt process). Do not copy GTK-dependent
-  logic from `core.py` into the UI; implement Qt-safe behavior in the data/task
-  layer instead.
+  `util`, and `wiitdb_schema`, but must not import `legacy/core.py` (its
+  top-level `gi_compat` import pulls GTK into the Qt process). Do not copy
+  GTK-dependent logic from `legacy/core.py` into the UI; implement Qt-safe
+  behavior in the data/task layer instead.
 - **Writes go through the repository.** Database and filesystem mutations are
   wrapped in repository transactions and per-partition locks
   (`wiithon_ng/device.py`, `PartitionLocks`). The UI must never write the
@@ -137,7 +141,7 @@ for f in wiithon_autodetectar*.sh wiithon_debug.sh wiithon_extract.sh \
 
 ## Boundaries
 
-- Do not modify the legacy GTK UI (`gui.py`, `wiithon_ng_gtk.py`),
+- Do not modify the legacy GTK UI (`legacy/`, `wiithon_ng_gtk.py`),
   `recursos/glade/`, the C source directories, or `python2_pkgs/` unless the task
   explicitly asks for it.
 - Do not delete user data: never remove the XDG user directories (`~/.config`,

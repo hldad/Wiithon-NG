@@ -49,10 +49,10 @@ make test        # full suite
 make qt-check    # compileall + headless smoke test
 ```
 
-Expected result for 0.3:
+Expected result for 0.4:
 
 ```text
-531 passed, 1 skipped
+552 passed, 1 skipped
 ```
 
 - `tests/conftest.py` redirects `HOME`, `WIITHON_NG_HOME` and all XDG variables
@@ -182,11 +182,14 @@ make qt-compile  # python3 -m compileall -q wiithon_ng wiithon_ng.py
 ```
 
 - Arch: `packaging/arch/PKGBUILD` depends on `pyside6` and installs
-  `wiithon_ng/`, `wiithon_ng.py` and `wiithon_ng/translations/*.qm`, plus a
+  `wiithon_ng/`, `wiithon_ng.py`, `wiithon_ng/translations/*.qm`, `legacy/` (the
+  legacy GTK modules) and `scripts/` (`/usr/share/wiithon-ng/scripts/`), plus a
   `/usr/bin/wiithon-ng` launcher (legacy GTK entry point:
   `/usr/bin/wiithon-ng-gtk`). `tests/test_packaging_layout.py` parses the
-  install rules and simulates the `install` layout to prevent the "the source
-  has `.qm` files but the package does not" regression.
+  install rules, simulates the `install` layout and checks that `Makefile`,
+  `build-deb.sh` and `config.DETECTOR_*`/`config.LOADING_APP` agree, so neither
+  the "the source has `.qm` files but the package does not" regression nor a
+  silently dropped `legacy/`/`scripts/` path can come back.
 - Debian: `debian/control` only keeps the legacy GTK3 entry point and is marked
   as not actively maintained; ship the Qt work through Arch packaging or run
   `python3 wiithon_ng.py` directly.
@@ -247,10 +250,10 @@ make test        # 全量
 make qt-check    # compileall + 无头冒烟
 ```
 
-当前 0.3 的预期结果：
+当前 0.4 的预期结果：
 
 ```text
-531 passed, 1 skipped
+552 passed, 1 skipped
 ```
 
 - `tests/conftest.py` 会把 `HOME` 与 `WIITHON_NG_HOME` 重定向到独立临时目录，
@@ -362,10 +365,13 @@ make qt-compile  # python3 -m compileall -q wiithon_ng wiithon_ng.py
 ```
 
 - Arch：`packaging/arch/PKGBUILD` 依赖已加 `pyside6`，会安装 `wiithon_ng/`、
-  `wiithon_ng.py` 与 `wiithon_ng/translations/*.qm`，并提供 `/usr/bin/wiithon-ng`
+  `wiithon_ng.py`、`wiithon_ng/translations/*.qm`、`legacy/`（旧 GTK 模块）与
+  `scripts/`（`/usr/share/wiithon-ng/scripts/`），并提供 `/usr/bin/wiithon-ng`
   启动器（旧 GTK 入口为 `/usr/bin/wiithon-ng-gtk`）。
-  `tests/test_packaging_layout.py` 解析安装规则并模拟 `install` 布局，
-  防止“源码有 `.qm`、装好的包却没有”的回归。
+  `tests/test_packaging_layout.py` 解析安装规则、模拟 `install` 布局，并校验
+  `Makefile`、`build-deb.sh` 与 `config.DETECTOR_*`/`config.LOADING_APP` 一致，
+  既防止“源码有 `.qm`、装好的包却没有”的回归，也防止 `legacy/`、`scripts/`
+  路径被静默漏装。
 - Debian：`debian/control` 仅保留旧的 GTK3 入口，已标注不再积极维护；
   Qt 成果请走 Arch 打包或直接 `python3 wiithon_ng.py`。
 

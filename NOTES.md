@@ -187,3 +187,21 @@
     退出码 0（本沙箱无 FAT 分区，故无 `;@;` 记录输出）；
   - `compileall` 与 `make-srcinfo.py --check` 通过。
 - **未解决：** `wiithon_extract.sh` 的去留仍待维护者确认（未移动）。
+
+### `docs: document the phase-1 layout` 审查
+
+- **范围：** 目录整理第一阶段的文档同步：`README.md` / `README_CN.md` 的目录表
+  增加 `legacy/`、`scripts/` 并修正共享层与旧入口行；`AGENTS.md` 的仓库地图、
+  脚本语法检查命令、架构规则（Qt 源码不得导入 `legacy`）与边界段；
+  `docs/REFACTOR-PLAN.md` 顶部状态与阶段 1-3 的完成标记（英文 + 中文）；
+  `docs/TODO-pyside6.md` §10 阶段状态、§9 脚本路径说明与测试数；
+  `docs/TESTING.md` 的预期用例数与打包布局说明。仅文档变更。
+- **结果：** 未发现文档事实错误。核对项：两篇 README 的目录行一一对应；
+  `AGENTS.md` 的命令与仓库实际路径一致（`scripts/*.sh`、`wiithon_extract.sh`
+  仍在根目录）；`REFACTOR-PLAN.md` 的英文/中文状态段内容一致，且与
+  `git log`/`git diff --stat` 的实际变更相符；`docs/TODO-pyside6.md` 的状态段
+  明确标注阶段 4、5 未开始与待确认项；文档内相对链接全部可解析。
+- **验证：** 文档链接检查脚本（`docs/REFACTOR-PLAN.md` §8）→ `doc links ok`；
+  `QT_QPA_PLATFORM=offscreen pytest -q` → 552 passed, 1 skipped；
+  `git diff --check` 通过。
+- **未解决：** 无。

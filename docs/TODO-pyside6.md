@@ -17,7 +17,7 @@
   `CHANGELOG.md` with `### English` / `### 中文` subsections per version, and
   complete English versions ahead of the Chinese text in the `docs/` files.
 - Tests: `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` →
-  **531 passed, 1 skipped** (the skip is `makepkg` being unavailable).
+  **552 passed, 1 skipped** (the skip is `makepkg` being unavailable).
 - All P0 items are complete; P1 only lacks the FAT32 `wbfs/` library UI wiring;
   P2 still has GTK gettext translations, CLI parity and dark theme / keyboard
   navigation / drag-and-drop.
@@ -238,7 +238,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   derived locations. `util.py` loads GTK lazily, so the tests need neither a
   `gi` stub nor system GTK3. When `libEGL.so.1` is missing install `libegl1
   libgl1` (Arch: `mesa`).
-- Current expectation: **531 passed, 1 skipped** (no `makepkg`). The skip in
+- Current expectation: **552 passed, 1 skipped** (no `makepkg`). The skip in
   `tests/test_srcinfo.py` really runs on an Arch host with `makepkg`.
 - Known flake: `tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   occasionally fails on loaded/slow machines (race between cancellation and
@@ -301,9 +301,12 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   detected; if the partition exists but `wiithon_wrapper ls` fails, games are
   not wiped and only space data is updated — covered by the `ls` failure case
   in `tests/test_repository_sync.py`.
-- The detection scripts `wiithon_autodetectar*.sh` prefer
-  `WIITHON_NG_WRAPPER` (the Qt side passes `config.WBFS_APP`), then the script
-  directory, then the system install path; when `df` fails the space fields
+- The detection scripts `wiithon_autodetectar*.sh` live in `scripts/` and are
+  resolved through `config.SCRIPTS_DIR` (`WIITHON_NG_SCRIPTS_DIR` →
+  `<root>/scripts` → `<root>`; installed as
+  `/usr/share/wiithon-ng/scripts/`). They prefer `WIITHON_NG_WRAPPER` (the Qt
+  side passes `config.WBFS_APP`), then the script directory or its parent, then
+  the system install path; when `df` fails the space fields
   are `0.0;@;0.0;@;0.0` and the Qt side accepts records with missing fields.
 - The FAT32 `wbfs/` layout (`<mountpoint>/wbfs/<game>/*.wbfs`) is detected by
   `repository.detect_wbfs_folders()` from the mount table and scanned into the
@@ -348,6 +351,15 @@ Each phase must keep `QT_QPA_PLATFORM=offscreen pytest -q`, `compileall`,
 `make-srcinfo.py --check`, `bash -n` and the headless smoke green; see
 REFACTOR-PLAN.md §6-§8 for the gates and rollback per phase.
 
+**Status (0.4, branch `refactor/layout-phase1`):** phases 1-3 are applied — the
+proven-dead files are gone, the 18 GTK/CLI/demo modules live in `legacy/` and the
+detection/debug scripts in `scripts/` (`config.SCRIPTS_DIR`, installed as
+`/usr/share/wiithon-ng/scripts/`). The shared layer still sits at the root and
+`wiithon_ng_gtk.py` still launches the legacy UI; phase 4 (`wiithon_ng/core/`)
+and phase 5 (GTK retirement) are not started. `wiithon_extract.sh` stays at the
+root pending maintainer confirmation, and the manual GTK start on a GTK host is
+still outstanding because CI has no PyGObject/libxml2.
+
 **中文 —** 根目录 Python 模块、Shell 脚本与 Makefile 目标的盘点与分阶段方案见
 [REFACTOR-PLAN.md](REFACTOR-PLAN.md)。0.3 内共享层（`config`、`util`、
 `wiitdb_schema`）暂留根目录；GTK/CLI/演示模块迁入 `legacy/`，检测与调试脚本迁入
@@ -361,6 +373,13 @@ REFACTOR-PLAN.md §6-§8 for the gates and rollback per phase.
 每阶段都必须保持 `QT_QPA_PLATFORM=offscreen pytest -q`、`compileall`、
 `make-srcinfo.py --check`、`bash -n` 与无头冒烟为绿；各阶段的验收门槛与回滚方式见
 REFACTOR-PLAN.md §6-§8。
+
+**状态（0.4，分支 `refactor/layout-phase1`）：** 阶段 1-3 已完成——已证实的
+死文件删除，18 个 GTK/CLI/演示模块进入 `legacy/`，检测/调试脚本进入 `scripts/`
+（`config.SCRIPTS_DIR`，安装到 `/usr/share/wiithon-ng/scripts/`）。共享层仍在
+根目录，`wiithon_ng_gtk.py` 仍是旧界面启动器；阶段 4（`wiithon_ng/core/`）与
+阶段 5（GTK 退役）尚未开始。`wiithon_extract.sh` 留在根目录待维护者确认；
+GTK 主机上的人工启动仍待执行，因为 CI 没有 PyGObject/libxml2。
 
 ---
 
@@ -379,7 +398,7 @@ REFACTOR-PLAN.md §6-§8。
   `README_CN.md`（中文），`CHANGELOG.md` 每个版本分 `### English` / `### 中文`，
   `docs/` 下文档在中文正文前提供英文摘要。
 - 测试：`QT_QPA_PLATFORM=offscreen python3 -m pytest -q`
-  → **531 passed, 1 skipped**（跳过项为环境无 `makepkg`）。
+  → **552 passed, 1 skipped**（跳过项为环境无 `makepkg`）。
 - P0 已全部完成；P1 只剩 FAT32 `wbfs/` 库的界面接线；P2 剩 GTK 翻译、
   CLI 对齐、深色主题/键盘导航/拖放。
 - 发布前仍需真机验收与 PKGBUILD 实体安装验证，见 §8、§9。
@@ -565,7 +584,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   `~/.config`/`~/.local`；`tests/test_config_paths.py` 覆盖路径优先级与派生
   落点。`util.py` 懒加载 GTK，因此测试不需要 `gi` stub，也不依赖系统 GTK3。
   缺 `libEGL.so.1` 时安装 `libegl1 libgl1`（Arch：`mesa`）。
-- 当前预期：**531 passed, 1 skipped**（无 `makepkg`）。`tests/test_srcinfo.py`
+- 当前预期：**552 passed, 1 skipped**（无 `makepkg`）。`tests/test_srcinfo.py`
   的跳过项在有 `makepkg` 的 Arch 环境会真正执行。
 - 已知偶发：`tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   在满载/慢机器上偶发失败（取消与 worker 出队的竞争），单独运行稳定；
@@ -614,8 +633,11 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
 - `repository.sync_library()` 只在检测到分区时裁剪数据库；分区存在而
   `wiithon_wrapper ls` 失败时不会清空游戏，只更新空间数据——已由
   `tests/test_repository_sync.py` 的 `ls` 失败用例覆盖。
-- 检测脚本 `wiithon_autodetectar*.sh` 优先用 `WIITHON_NG_WRAPPER`（Qt 侧传
-  `config.WBFS_APP`），其次脚本同目录，最后才是系统安装路径；`df` 失败时空间
+- 检测脚本 `wiithon_autodetectar*.sh` 位于 `scripts/`，由
+  `config.SCRIPTS_DIR` 解析（`WIITHON_NG_SCRIPTS_DIR` → `<root>/scripts` →
+  `<root>`；安装到 `/usr/share/wiithon-ng/scripts/`）。脚本优先用
+  `WIITHON_NG_WRAPPER`（Qt 侧传 `config.WBFS_APP`），其次脚本目录或其父目录，
+  最后才是系统安装路径；`df` 失败时空间
   字段输出 `0.0;@;0.0;@;0.0`，Qt 侧接受缺字段记录。
 - FAT32 `wbfs/` 布局（`<挂载点>/wbfs/<游戏>/*.wbfs`）由
   `repository.detect_wbfs_folders()` 走挂载表识别并扫描入库；数据层写操作已支持
