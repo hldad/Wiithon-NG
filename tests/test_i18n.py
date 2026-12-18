@@ -51,6 +51,13 @@ class CatalogueTest(unittest.TestCase):
                 'MainWindow',
                 'Batch extraction: %d succeeded, %d failed, %d cancelled'),
             '批量提取：成功 %d，失败 %d，取消 %d')
+        self.assertEqual(
+            traductor.translate('MainWindow', 'No partition detected'),
+            '未检测到分区')
+        self.assertEqual(
+            traductor.translate('MainWindow', 'Copy title'), '复制标题')
+        self.assertEqual(
+            traductor.translate('SettingsDialog', 'Cover width'), '封面宽度')
 
     def test_source_catalogue_has_no_unfinished_message(self):
         arbol = ET.parse(TS_PATH)

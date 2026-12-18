@@ -92,7 +92,12 @@
 - [x] 添加 ISO/WBFS/WDF（文件选择 + 任务进度）
 - [x] 分区格式化（二次确认，默认禁用）
 - [x] 设置对话框覆盖 `preferencias.py` 常用项
-- [ ] 状态栏显示空间占用与最近同步时间
+- [x] 状态栏显示空间占用与最近同步时间
+- [x] 游戏列表右键菜单：复制标题/IDGAME、打开所在分区、WiiTDB 查看与
+      常用搜索跳转（URL 走设置模板）
+- [x] 设置补齐封面/磁盘图尺寸与 provider、WiiTDB 语言/URL/账号、
+      搜索引擎 URL、颜色、RAR 选项与默认封面类型
+- [x] 启动应用 `ORDEN_INICIAL` 排序并记住 `idgame_seleccionado`
 
 ### P2 — 增强（可延后）
 
@@ -269,8 +274,23 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   其他写操作互斥，FAT32 只读 `wbfs/` 分区仍禁用。新增
   `tests/test_clone_convert_ui.py` 覆盖动作启用规则、目标/格式选择、
   确认与取消、覆盖确认、进度与取消、目标分区刷新、预检/执行失败提示与成功
-  路径回显；zh_CN 同步新增 20 条文案；当前 `python -m pytest -q` 274 项
+  路径回显；zh_CN 同步新增 20 条文案；当时 `python -m pytest -q` 274 项
   全部通过。
+
+- P1 界面补齐（`rewrite/ui-p1`）：状态栏新增当前分区/全部分区的已用、总量、
+  剩余空间，`qt_last_sync` 记录并显示最近同步时间，多选时显示游戏数量与总
+  大小，空状态显示“未检测到分区”；游戏列表右键菜单提供复制标题/IDGAME、
+  打开所在分区（FAT32 的 `wbfs/` 挂载点或 `/proc/mounts` 中的挂载点，未挂载
+  时禁用）、WiiTDB 查看（仅本地有元数据时启用）以及 Google/Wikipedia/
+  YouTube/IGN/GameSpot/VGChartz 搜索（模板与打开命令走 `preferencias`）；
+  设置对话框新增封面/磁盘图尺寸与 provider、默认封面/光盘类型、WIITDB
+  语言/URL/账号、六个搜索模板、分区颜色与 RAR 选项，全部沿用
+  `get_preference`/`set_preference`，`qt_app/repository.py` 未改动；启动时按
+  `ORDEN_INICIAL` 排序（`F` 按 WiiTDB 最新发售日、`N` 按标题），并记住
+  `idgame_seleccionado` 供下次启动恢复选择。新增
+  `tests/test_status_bar.py`、`tests/test_context_menu.py`、
+  `tests/test_settings_p1.py`、`tests/test_startup_order.py`；zh_CN 同步新增
+  46 条文案；当前 `python -m pytest -q` 301 项全部通过。
 
 ## 9. 已知风险
 
