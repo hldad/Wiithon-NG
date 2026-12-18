@@ -319,3 +319,51 @@
   `compileall` 退出码 0；无头启动冒烟通过；`make-srcinfo.py --check` 通过；
   `bash -n` 通过；`git diff --check` 通过。
 - **未解决：** 未创建 `v0.5` tag、未推送、未改 `main`（任务要求）。
+
+### `refactor(core): move shared modules into wiithon_ng.core` 审查
+
+- **范围：** 基线 `63070d6`（0.5）；将 `config.py`、`util.py`、
+  `wiitdb_schema.py`、`xdg_paths.py` 移入 `wiithon_ng/core/`，新增 `paths.py`
+  与包初始化，更新 Qt/测试导入、资源根与版本解析、Makefile、Arch/deb 安装规则。
+- **发现并修复：**
+  - **Important**：独立审查发现 `wiithon_ng/__init__.py` 使用 `setdefault`，
+    外部预置 `WIITHON_NG_CONFIG_AUTOINIT=1` 时仍会触发旧库删除。先新增
+    `preset=1` 回归并复现失败，再改为强制 `0`；`tests/test_core_paths.py`
+    同时验证预置 unset/1 时旧 `db_ver-6` 文件均保留。
+  - **Minor**：`Makefile` 卸载只删除新入口，会遗留 0.5 安装在应用根的四个共享
+    模块；已定向删除这四个历史文件，并由 `tests/test_packaging_layout.py`
+    固定规则。
+  - **Minor**：`core/__init__.py` 对“导入 `core.paths` 不建目录”的说明忽略了父包
+    `wiithon_ng` 初始化；已改为说明父包只显式创建 Qt 目录、不迁移/复制旧数据。
+  - **路径审查**：`config.py` 原以自身目录为 `WIITHON_FILES`，移动后会错误指向
+    `core/`；已由 `paths.resolve_resource_root()` 处理环境覆盖、源码/应用安装根
+    与 site-packages 的 `sys.prefix` 回退。版本读取改为资源根 `doc/` 优先，
+    `sys.prefix/share/doc` 与 `/usr/share/doc` 回退，避免源码树误读系统旧版本。
+    原 `config` ↔ `util` 循环通过下沉版本原语及直接 `os.makedirs` 消除。
+- **验证：** 迁移后全量 `QT_QPA_PLATFORM=offscreen pytest -q` 为
+  `676 passed, 1 skipped`；审查修复后定向测试 `26 passed`，最终全量结果见紧随
+  其后的发布提交记录。`compileall`、AST 全仓旧导入扫描（70 个 Python 文件）、
+  `git diff --check`、`make-srcinfo.py --check`、`bash -n scripts/*.sh
+  packaging/debian/build-deb.sh` 通过。真实 Arch `package()` 在临时 pkgdir 执行、
+  `build-deb.sh` 实际构建并解包 `.deb`，两者均从暂存应用根解析资源/脚本/版本；
+  原生工具为占位文件，仅验证布局。真实 `wiithon_ng.py` 入口在 offscreen 下完成
+  首次刷新并以退出码 0 关闭，输出 `0 partitions · 0 games · DB v7`。
+- **未解决/未验证：** 环境无 `makepkg`，`.SRCINFO` 的真实 makepkg 比对仍 skip；
+  无 `make`，未执行 `make install/uninstall` 实体或 dry-run；未做系统级安装、
+  完整 C 编译、真实助手操作及 WBFS/FAT32 硬件验收。未推送、未改 `main`、未打 tag。
+
+### `chore(release): bump version to 0.6` 审查
+
+- **范围：** `README.md`/`README_CN.md`、`AGENTS.md`、`docs/TODO-pyside6.md`、
+  `docs/REFACTOR-PLAN.md`、`docs/TESTING.md`、`docs/ACCEPTANCE-hardware.md`、
+  `CHANGELOG.md` 的 0.6 路径/状态/测试数量；`doc/VERSION` 增加 `("0.6", 5)`，
+  `doc/REVISION` 提升到 `5`；`packaging/arch/PKGBUILD` 与 `.SRCINFO` 同步 0.6。
+- **结果：** 文档中的当前模块表、导入约定、资源根优先级、XDG 路径、安装布局与
+  版本号一致；历史方案盘点和旧 CHANGELOG/NOTES 中的根文件名作为当时记录保留，
+  未改写历史。阶段 4 标记为按纯 Qt 修订范围完成，旧 GTK/shim 方案明确标为过时；
+  HW-00 保持未勾选，未虚构真机结果。
+- **验证：** `python3 doc/VERSION 5` → `0.6`；`make-srcinfo.py --check` 通过；
+  最终全量 `QT_QPA_PLATFORM=offscreen pytest -q` → **677 passed, 1 skipped**；
+  `compileall`、`git diff --check` 通过；shell 语法检查通过；入口冒烟通过。
+- **未解决：** 未创建 `v0.6` tag、未推送、未改 `main`（任务要求）；真机、
+  `makepkg`、完整原生构建与系统级安装仍按上一条记录为未验证。

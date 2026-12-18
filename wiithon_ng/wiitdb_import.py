@@ -46,8 +46,8 @@ from dataclasses import dataclass
 
 from sqlalchemy.orm import sessionmaker
 
-import wiitdb_schema
-from wiitdb_schema import (
+from wiithon_ng.core import wiitdb_schema
+from wiithon_ng.core.wiitdb_schema import (
     Accesorio, Companie, Genero, JuegoDescripcion, JuegoWIITDB,
     OnlineFeatures, RatingContent, RatingType, RatingValue, Rom,
 )

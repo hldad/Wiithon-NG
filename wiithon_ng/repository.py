@@ -21,15 +21,14 @@ from dataclasses import dataclass
 
 from sqlalchemy.orm import sessionmaker
 
-import config
-import util
+from wiithon_ng.core import config, util
 from wiithon_ng import archive
 from wiithon_ng.progress import Progress, parse_progress
 from wiithon_ng.tasks import (
     CommandError, Priority, ToolUnavailable, clone_all_task as _clone_all_task,
     rar_add_task as _rar_add_task, require_tool, run_command,
 )
-from wiitdb_schema import (
+from wiithon_ng.core.wiitdb_schema import (
     Juego, JuegoDescripcion, JuegoWIITDB, Particion, Preferencia,
 )
 

@@ -13,7 +13,7 @@ import os
 import subprocess
 from pathlib import Path
 
-import config
+from wiithon_ng.core import config
 
 ROOT = Path(__file__).resolve().parents[1]
 PKGBUILD = ROOT / 'packaging' / 'arch' / 'PKGBUILD'
@@ -67,7 +67,10 @@ def test_package_layout_keeps_catalogues_below_wiithon_ng(tmp_path):
 def test_pkgbuild_ships_the_qt_entry_point_and_the_scripts():
     source = PKGBUILD.read_text(encoding='utf-8')
     assert 'exec python3 /usr/share/wiithon-ng/wiithon_ng.py' in source
-    assert 'chmod 755 "${pkgdir}/usr/share/${pkgname}/wiithon_ng.py"' in source
+    assert ('install -m755 wiithon_ng.py '
+            '"${pkgdir}/usr/share/${pkgname}/"') in source
+    assert 'install -m644 wiithon_ng/core/*.py' in source
+    assert 'install -dm755 "${pkgdir}/usr/share/${pkgname}/wiithon_ng/core"' in source
     assert 'install -dm755 "${pkgdir}/usr/share/${pkgname}/scripts"' in source
     assert 'scripts/wiithon_autodetectar.sh' in source
     for retired in ('legacy', 'wiithon_ng_gtk', 'wiithon_extract.sh',
@@ -91,6 +94,10 @@ def test_pkgbuild_metadata_matches_the_qt_only_layout():
 def test_makefile_and_deb_layout_match_the_pkgbuild():
     makefile = MAKEFILE.read_text(encoding='utf-8')
     assert 'cp -a wiithon_ng $(DESTDIR)$(PREFIX)/share/wiithon-ng/' in makefile
+    assert 'install -m755 wiithon_ng.py $(DESTDIR)$(PREFIX)/share/wiithon-ng/' in makefile
+    assert 'cp *.py $(DESTDIR)$(PREFIX)/share/wiithon-ng' not in makefile
+    for name in ('config.py', 'util.py', 'wiitdb_schema.py', 'xdg_paths.py'):
+        assert '$(PREFIX)/share/wiithon-ng/%s' % name in makefile
     assert 'cp -a scripts $(DESTDIR)$(PREFIX)/share/wiithon-ng/' in makefile
     assert 'scripts/wiithon_autodetectar*.sh' in makefile
     assert '$(PYTHON) wiithon_ng.py' in makefile
@@ -100,6 +107,8 @@ def test_makefile_and_deb_layout_match_the_pkgbuild():
 
     deb = DEB_SCRIPT.read_text(encoding='utf-8')
     assert 'cp -a "$REPO_ROOT/wiithon_ng" "$ROOT/usr/share/wiithon-ng/"' in deb
+    assert 'install -m755 "$REPO_ROOT/wiithon_ng.py" "$ROOT/usr/share/wiithon-ng/"' in deb
+    assert 'cp -a "$REPO_ROOT"/*.py' not in deb
     assert '"$REPO_ROOT"/scripts/wiithon_autodetectar*.sh' in deb
     assert 'exec python3 /usr/share/wiithon-ng/wiithon_ng.py' in deb
     for retired in ('legacy', 'wiithon_ng_gtk', 'wiithon-ng-gtk',

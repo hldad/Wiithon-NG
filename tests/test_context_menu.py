@@ -19,7 +19,7 @@ from PySide6.QtGui import QAction, QGuiApplication  # noqa: E402
 from wiithon_ng import repository  # noqa: E402
 from wiithon_ng.main_window import MainWindow  # noqa: E402
 from wiithon_ng.settings_dialog import SEARCH_ENGINES  # noqa: E402
-from wiitdb_schema import Juego, Particion  # noqa: E402
+from wiithon_ng.core.wiitdb_schema import Juego, Particion  # noqa: E402
 
 pytestmark = pytest.mark.smoke
 

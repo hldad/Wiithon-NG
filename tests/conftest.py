@@ -62,7 +62,7 @@ def qapp():
 def empty_library():
     '''Reset the SQLite library and return the repository module.'''
     from wiithon_ng import repository
-    from wiitdb_schema import Base
+    from wiithon_ng.core.wiitdb_schema import Base
     Base.metadata.drop_all(repository._engine)
     Base.metadata.create_all(repository._engine)
     return repository

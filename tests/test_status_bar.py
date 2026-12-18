@@ -18,7 +18,7 @@ from wiithon_ng import repository  # noqa: E402
 from wiithon_ng.main_window import (  # noqa: E402
     LAST_SYNC_PREF, MainWindow,
 )
-from wiitdb_schema import Juego, Particion  # noqa: E402
+from wiithon_ng.core.wiitdb_schema import Juego, Particion  # noqa: E402
 
 pytestmark = pytest.mark.smoke
 

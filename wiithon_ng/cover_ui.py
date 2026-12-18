@@ -14,7 +14,7 @@ import os
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 
-import config
+from wiithon_ng.core import config
 from wiithon_ng import covers
 from wiithon_ng.covers import (
     STATUS_ERROR, STATUS_NOT_FOUND, CoverCache, CoverRequest, CoverResult,

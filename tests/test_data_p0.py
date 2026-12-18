@@ -16,9 +16,9 @@ import os
 
 import pytest
 
-import config
+from wiithon_ng.core import config
 from wiithon_ng import repository
-from wiitdb_schema import Juego, Particion
+from wiithon_ng.core.wiitdb_schema import Juego, Particion
 
 DEVICE = '/dev/fake1'
 OTHER_DEVICE = '/dev/fake2'

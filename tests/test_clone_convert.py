@@ -16,7 +16,7 @@ import time
 
 import pytest
 
-import config
+from wiithon_ng.core import config
 from wiithon_ng import repository, tasks
 from wiithon_ng.progress import parse_progress
 from wiithon_ng.tasks import (
@@ -24,7 +24,7 @@ from wiithon_ng.tasks import (
     ToolUnavailable, build_invocation, clone_task, convert_task, require_tool,
     tool_available,
 )
-from wiitdb_schema import Juego, Particion
+from wiithon_ng.core.wiitdb_schema import Juego, Particion
 
 SOURCE = '/dev/source1'
 TARGET = '/dev/target1'

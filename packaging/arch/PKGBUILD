@@ -68,13 +68,13 @@ exec python3 /usr/share/wiithon-ng/wiithon_ng.py "$@"
 EOF
 	chmod 755 "${pkgdir}/usr/bin/${pkgname}"
 
-	# codigo python (entrada Qt + capa compartida)
-	install -m644 ./*.py "${pkgdir}/usr/share/${pkgname}/"
-	chmod 755 "${pkgdir}/usr/share/${pkgname}/wiithon_ng.py"
+	# codigo python (unica entrada Qt; el resto vive en el paquete)
+	install -m755 wiithon_ng.py "${pkgdir}/usr/share/${pkgname}/"
 
-	# interfaz PySide6 (wiithon_ng.py importa este paquete)
-	install -dm755 "${pkgdir}/usr/share/${pkgname}/wiithon_ng"
+	# interfaz PySide6 y capa compartida wiithon_ng/core/
+	install -dm755 "${pkgdir}/usr/share/${pkgname}/wiithon_ng/core"
 	install -m644 wiithon_ng/*.py "${pkgdir}/usr/share/${pkgname}/wiithon_ng/"
+	install -m644 wiithon_ng/core/*.py "${pkgdir}/usr/share/${pkgname}/wiithon_ng/core/"
 
 	# catalogos de traduccion (.qm) que carga wiithon_ng/app.py
 	install -dm755 "${pkgdir}/usr/share/${pkgname}/wiithon_ng/translations"

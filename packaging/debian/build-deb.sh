@@ -98,9 +98,9 @@ install -d "$ROOT/DEBIAN" \
 	"$ROOT/usr/share/pixmaps" \
 	"$ROOT/usr/share/doc/wiithon-ng"
 
-# Python application: the Qt entry point plus the shared business modules and
-# the wiithon_ng package it imports.
-cp -a "$REPO_ROOT"/*.py "$ROOT/usr/share/wiithon-ng/"
+# Python application: the Qt entry point and the wiithon_ng package, including
+# the shared business modules in wiithon_ng/core/.
+install -m755 "$REPO_ROOT/wiithon_ng.py" "$ROOT/usr/share/wiithon-ng/"
 cp -a "$REPO_ROOT/wiithon_ng" "$ROOT/usr/share/wiithon-ng/"
 find "$ROOT/usr/share/wiithon-ng" -name '__pycache__' -type d -prune -exec rm -rf {} +
 find "$ROOT/usr/share/wiithon-ng" -type d -exec chmod 755 {} +

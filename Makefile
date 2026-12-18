@@ -23,7 +23,7 @@ help:
 
 # --- PySide6 front-end ------------------------------------------------------
 # Wiithon-NG ships a single front-end: the Qt shell in wiithon_ng/ plus the
-# shared, GTK-free modules at the repository root.
+# shared, GTK-free modules in wiithon_ng/core/.
 
 run-qt:
 	$(PYTHON) wiithon_ng.py
@@ -69,7 +69,7 @@ copy_archives: making_directories
 	cp wiimms-wbfs-tool/iso2wdf $(DESTDIR)$(PREFIX)/games/wiithon_iso2wdf
 	cp wiimms-wbfs-tool/wwt $(DESTDIR)$(PREFIX)/games/wiithon_wwt
 
-	cp *.py $(DESTDIR)$(PREFIX)/share/wiithon-ng
+	install -m755 wiithon_ng.py $(DESTDIR)$(PREFIX)/share/wiithon-ng/
 	cp -a wiithon_ng $(DESTDIR)$(PREFIX)/share/wiithon-ng/
 	cp -a scripts $(DESTDIR)$(PREFIX)/share/wiithon-ng/
 
@@ -161,7 +161,11 @@ delete_archives_installation:
 	-$(RM) $(PREFIX)/games/wiithon_iso2wdf
 	-$(RM) $(PREFIX)/games/wiithon_wwt
 
-	-$(RM) $(PREFIX)/share/wiithon-ng/*.py
+	-$(RM) $(PREFIX)/share/wiithon-ng/wiithon_ng.py
+	-$(RM) $(PREFIX)/share/wiithon-ng/config.py
+	-$(RM) $(PREFIX)/share/wiithon-ng/util.py
+	-$(RM) $(PREFIX)/share/wiithon-ng/wiitdb_schema.py
+	-$(RM) $(PREFIX)/share/wiithon-ng/xdg_paths.py
 	-$(RM) $(PREFIX)/share/wiithon-ng/*.pyc
 	-$(RM) -R $(PREFIX)/share/wiithon-ng/wiithon_ng
 	-$(RM) -R $(PREFIX)/share/wiithon-ng/scripts
@@ -195,7 +199,7 @@ uninstall: delete_archives_installation postrm
 	@echo "=================================================================="
 
 purge: uninstall
-	@$(PYTHON) -c 'import shutil; import xdg_paths as paths; [shutil.rmtree(paths.resolve_xdg_dir(kind), ignore_errors=True) for kind in ("config", "data", "cache", "state", "runtime")]'
+	@WIITHON_NG_CONFIG_AUTOINIT=0 $(PYTHON) -c 'import shutil; from wiithon_ng.core import xdg_paths as paths; [shutil.rmtree(paths.resolve_xdg_dir(kind), ignore_errors=True) for kind in ("config", "data", "cache", "state", "runtime")]'
 	-$(RM) $(PREFIX)/share/wiithon-ng/recursos/imagenes/caratulas/*.png
 	-$(RM) $(PREFIX)/share/wiithon-ng/recursos/imagenes/discos/*.png
 	-$(RM) $(PREFIX)/share/wiithon-ng/recursos/imagenes/caratulas/3d/*.png

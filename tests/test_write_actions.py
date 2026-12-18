@@ -19,7 +19,7 @@ import pytest
 
 pytest.importorskip('PySide6', reason='PySide6 is not installed')
 
-import config  # noqa: E402
+from wiithon_ng.core import config  # noqa: E402
 from PySide6.QtWidgets import (  # noqa: E402
     QFileDialog, QInputDialog, QMessageBox,
 )
@@ -29,7 +29,7 @@ from wiithon_ng.main_window import MainWindow, RenameDialog  # noqa: E402
 from wiithon_ng.progress import Progress  # noqa: E402
 from wiithon_ng.tasks import JobKind, Task  # noqa: E402
 from wiithon_ng.theme import apply_theme  # noqa: E402
-from wiitdb_schema import Juego, Particion  # noqa: E402
+from wiithon_ng.core.wiitdb_schema import Juego, Particion  # noqa: E402
 
 pytestmark = pytest.mark.smoke
 

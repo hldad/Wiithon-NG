@@ -29,9 +29,9 @@ import time
 
 import pytest
 
-import config
+from wiithon_ng.core import config
 from wiithon_ng import repository
-from wiitdb_schema import Juego, Particion
+from wiithon_ng.core.wiitdb_schema import Juego, Particion
 
 DEVICE = '/dev/sdf1'
 GAME_ID = 'RABC12'
@@ -664,7 +664,7 @@ def test_extract_target_flags_wdf_from_a_fat32_library(drive, tmp_path):
 # -------------------------------------------------------------- dispatch
 
 def test_a_wbfs_partition_keeps_using_the_wrapper(tmp_path, tools):
-    from wiitdb_schema import Particion as FilaParticion
+    from wiithon_ng.core.wiitdb_schema import Particion as FilaParticion
     with repository._session() as session:
         particion = FilaParticion(['/dev/sdg1', 'wbfs', '1G', '7G', '8G',
                                    'USB', ''])

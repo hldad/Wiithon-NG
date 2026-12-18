@@ -145,9 +145,9 @@ class Toolchain:
     @classmethod
     def from_config(cls) -> 'Toolchain':
         '''Read the helper paths from ``config`` (GTK-free, lazily).'''
-        # Imported lazily: config imports util, which imports GTK through
-        # gi_compat.  The task layer itself must stay usable without GTK.
-        import config
+        # Imported lazily so using the task queue alone does not initialise
+        # the config/profile paths or SQLAlchemy.
+        from wiithon_ng.core import config
         return cls(
             wbfs_app=config.WBFS_APP,
             wbfs_file=config.WBFS_FILE,

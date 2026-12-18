@@ -16,7 +16,6 @@ import os
 import re
 import struct
 import subprocess
-import sys
 import time
 import urllib.error
 import urllib.parse
@@ -28,7 +27,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import scoped_session, sessionmaker
 from sqlalchemy.pool import QueuePool
 
-import config
+from . import config
 
 
 BLACK_LIST = "/\"$|[]"
@@ -516,22 +515,9 @@ def check_gids():
 
 
 def getVersionRevision():
-    '''``(VERSION, REVISION)`` from the installed docs or ``('?', '')``.'''
-    for directorio in ('/usr/share/doc/wiithon-ng', os.path.join(config.WIITHON_FILES, 'doc')):
-        fichero_revision = os.path.join(directorio, 'REVISION')
-        fichero_version = os.path.join(directorio, 'VERSION')
-        if os.path.exists(fichero_revision) and os.path.exists(fichero_version):
-            revision = getSTDOUT('cat "%s"' % fichero_revision)
-            version = getSTDOUT('%s "%s" %s' % (sys.executable, fichero_version, revision))
-            cachos = version.split("-")
-            if len(cachos) > 1:
-                version = cachos[0]
-                revision = cachos[1]
-            else:
-                version = cachos[0]
-                revision = ''
-            return version, revision
-    return '?', ''
+    '''``(VERSION, REVISION)`` from this resource root or system docs.'''
+    from .paths import read_version_revision
+    return read_version_revision(config.WIITHON_FILES)
 
 
 class SesionWiiTDB:

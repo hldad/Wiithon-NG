@@ -18,7 +18,7 @@ import os
 
 import pytest
 
-import config
+from wiithon_ng.core import config
 from wiithon_ng import repository
 
 DEVICE = '/dev/sdb1'

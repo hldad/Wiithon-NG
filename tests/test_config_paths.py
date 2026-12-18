@@ -20,7 +20,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import config
+from wiithon_ng.core import config
 from wiithon_ng import covers
 
 APP_DIR = 'wiithon-ng'
@@ -200,7 +200,7 @@ def test_imported_paths_use_each_xdg_base(tmp_path):
     xdg['XDG_RUNTIME_DIR'] = str(tmp_path / 'runtime')
     code = (
         'import json\n'
-        'import config\n'
+        'from wiithon_ng.core import config\n'
         'from wiithon_ng import repository\n'
         'print(json.dumps({\n'
         '  "config": config.CONFIG_DIR,\n'
@@ -245,7 +245,7 @@ def test_database_url_preserves_question_mark_in_path(tmp_path):
     data_home = tmp_path / 'data?with#special'
     code = (
         'import json\n'
-        'import config\n'
+        'from wiithon_ng.core import config\n'
         'from wiithon_ng import repository\n'
         'print(json.dumps({\n'
         '  "db_file": config.HOME_WIITHON_BDD_BDD,\n'
@@ -273,7 +273,8 @@ def test_cover_caches_use_xdg_cache_base():
 def test_creating_directories_creates_all_xdg_locations(tmp_path):
     home = tmp_path / 'new-home'
     home.mkdir()
-    code = 'import config; config.inicializar_almacenamiento(False, False)\n'
+    code = ('from wiithon_ng.core import config; '
+            'config.inicializar_almacenamiento(False, False)\n')
 
     _run_config(home, {}, code)
 

@@ -14,8 +14,8 @@ The tables are created at import time, like the GTK front-end always did.
 from sqlalchemy import *
 from sqlalchemy.orm import declarative_base, relationship
 
-import util
-from util import SintaxisInvalida
+from . import util
+from .util import SintaxisInvalida
 
 db =        util.getBDD()
 session =   util.getSesionBDD(db)

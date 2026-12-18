@@ -47,7 +47,7 @@ from PySide6.QtWidgets import (
     QSplitter, QStackedWidget, QTableView, QToolBar, QVBoxLayout, QWidget,
 )
 
-import config
+from wiithon_ng.core import config
 from wiithon_ng import cover_ui, repository, wiitdb_import, wiitdb_ui
 from wiithon_ng.models import GameTableModel
 from wiithon_ng.settings_dialog import SEARCH_ENGINES, SettingsDialog

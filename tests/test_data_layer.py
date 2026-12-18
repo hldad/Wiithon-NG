@@ -35,9 +35,9 @@ if _OWN_HOME:
     os.environ['WIITHON_NG_HOME'] = os.path.join(
         _TEST_HOME, 'wiithon-ng-data')
 
-import config  # noqa: E402
+from wiithon_ng.core import config  # noqa: E402
 import wiithon_ng.repository as repository  # noqa: E402
-from wiitdb_schema import Juego, Particion  # noqa: E402
+from wiithon_ng.core.wiitdb_schema import Juego, Particion  # noqa: E402
 
 FAKE_TOOL = '''#!/usr/bin/env python3
 import json, os, sys

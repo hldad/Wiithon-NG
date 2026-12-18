@@ -9,26 +9,19 @@ Some variable names are generated from some os functions
 import logging
 import os
 import shutil
-import sys
 
-import util
-from xdg_paths import (
+from .paths import read_version_revision, resolve_resource_root
+from .xdg_paths import (
     resolve_cache_dir, resolve_config_dir, resolve_data_dir,
     resolve_home_dir, resolve_runtime_dir, resolve_state_dir,
     resolve_xdg_dir,
 )
 
-try:
-    if (os.environ['WIITHON_NG_DEBUG'] == 'True'):
-        DEBUG = True
-        SUPERDEBUG = True
-    else:
-        raise util.CauseException
-except:
-    DEBUG = False
-    SUPERDEBUG = False
+DEBUG = os.environ.get('WIITHON_NG_DEBUG') == 'True'
+SUPERDEBUG = DEBUG
 
-WIITHON_FILES = os.path.dirname(__file__)
+
+WIITHON_FILES = resolve_resource_root()
 WIITHON_FILES_RECURSOS = os.path.join(WIITHON_FILES, "recursos")
 WIITHON_FILES_RECURSOS_IMAGENES = os.path.join(WIITHON_FILES_RECURSOS, "imagenes")
 
@@ -37,10 +30,7 @@ WBFS_APP = os.path.join(WIITHON_FILES, "wiithon_wrapper")
 UNRAR_APP = os.path.join(WIITHON_FILES, "wiithon_unrar")
 
 APP = "wiithon-ng"
-try:
-    VER, REV = util.getVersionRevision()
-except:
-    VER, REV = "?", "?"
+VER, REV = read_version_revision(WIITHON_FILES)
 VERS_BDD = [1, 2, 3, 4, 5, 6, 7]  # last is active
 
 
@@ -108,7 +98,7 @@ def crear_directorios():
             HOME_WIITHON_DISCOS_CUSTOM,
             HOME_WIITHON_COVER_CACHE,
     ):
-        util.try_mkdir(carpeta)
+        os.makedirs(carpeta, exist_ok=True)
 
 
 def migrar_bdd_antigua():

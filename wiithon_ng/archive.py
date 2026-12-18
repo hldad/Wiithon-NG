@@ -115,7 +115,7 @@ def _configured_unrar() -> str:
     the repository already imports ``config`` for the other helpers.
     '''
     try:
-        import config
+        from wiithon_ng.core import config
         return getattr(config, 'UNRAR_APP', '') or ''
     except Exception:  # noqa: BLE001 - a broken config must not hide the PATH tools
         return ''

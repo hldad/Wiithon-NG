@@ -17,7 +17,7 @@ import zipfile
 
 import pytest
 
-import config
+from wiithon_ng.core import config
 import wbfs_stub
 from wiithon_ng import archive, repository
 from wiithon_ng.tasks import (
@@ -36,7 +36,7 @@ pytestmark = pytest.mark.usefixtures('empty_library')
 
 def _seed_partition(device=DEVICE, kind='wbfs', free='9G'):
     with repository._session() as session:
-        from wiitdb_schema import Particion
+        from wiithon_ng.core.wiitdb_schema import Particion
         session.add(Particion([device, kind, '1G', free, '10G', 'Fake', '']))
 
 
@@ -279,7 +279,7 @@ def test_add_archive_skips_a_game_already_in_the_partition(
         fake_tool, tmp_path):
     _seed_partition()
     with repository._session() as session:
-        from wiitdb_schema import Juego, Particion
+        from wiithon_ng.core.wiitdb_schema import Juego, Particion
         particion = session.query(Particion).filter(
             Particion.device == DEVICE).first()
         juego = Juego([IDGAME, 'Existing', '1.0'])

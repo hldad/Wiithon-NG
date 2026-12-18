@@ -18,7 +18,7 @@ import pytest
 
 pytest.importorskip('PySide6', reason='PySide6 is not installed')
 
-import config  # noqa: E402
+from wiithon_ng.core import config  # noqa: E402
 from PySide6.QtCore import QItemSelectionModel  # noqa: E402
 from PySide6.QtWidgets import (  # noqa: E402
     QAbstractItemView, QFileDialog, QInputDialog, QMessageBox,
@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (  # noqa: E402
 from wiithon_ng import repository  # noqa: E402
 from wiithon_ng.main_window import MainWindow  # noqa: E402
 from wiithon_ng.theme import apply_theme  # noqa: E402
-from wiitdb_schema import Juego, Particion  # noqa: E402
+from wiithon_ng.core.wiitdb_schema import Juego, Particion  # noqa: E402
 
 pytestmark = pytest.mark.smoke
 

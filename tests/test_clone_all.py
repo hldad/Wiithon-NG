@@ -17,7 +17,7 @@ import time
 
 import pytest
 
-import config
+from wiithon_ng.core import config
 import wbfs_stub
 from wiithon_ng import repository
 from wiithon_ng.tasks import JobKind, TaskManager, TaskStatus, Toolchain
@@ -29,7 +29,7 @@ TARGET = '/dev/target1'
 def _seed(source_games, target_games=(), source_kind='wbfs',
           target_kind='wbfs', target_free=9.0):
     with repository._session() as session:
-        from wiitdb_schema import Juego, Particion
+        from wiithon_ng.core.wiitdb_schema import Juego, Particion
         # Start from a clean library so one test can seed several scenarios.
         session.query(Juego).delete()
         session.query(Particion).delete()

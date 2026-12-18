@@ -38,7 +38,7 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 
-import config
+from wiithon_ng.core import config
 
 DEFAULT_PROVIDER = 'gametdb'
 DEFAULT_LANGUAGE = 'EN'

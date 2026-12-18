@@ -79,8 +79,9 @@ def _imported_modules(source):
 def test_the_scan_reaches_the_whole_tree():
     names = {path.relative_to(ROOT).as_posix() for path in SOURCES}
     assert {
-        'wiithon_ng.py', 'config.py', 'util.py', 'xdg_paths.py',
-        'wiitdb_schema.py', 'wiithon_ng/main_window.py',
+        'wiithon_ng.py', 'wiithon_ng/core/config.py',
+        'wiithon_ng/core/util.py', 'wiithon_ng/core/xdg_paths.py',
+        'wiithon_ng/core/wiitdb_schema.py', 'wiithon_ng/main_window.py',
         'packaging/arch/make-srcinfo.py', 'tests/test_no_gtk_in_qt.py',
     } <= names
 
@@ -138,7 +139,7 @@ def test_repository_imports_without_gtk(tmp_path):
         'or name == "gi_compat" or name == "legacy":\n'
         '            raise ImportError("GTK disabled for this test")\n'
         'sys.meta_path.insert(0, Block())\n'
-        'import util, config\n'
+        'from wiithon_ng.core import util, config\n'
         'import wiithon_ng.repository\n'
         'assert "gi" not in sys.modules\n'
     )

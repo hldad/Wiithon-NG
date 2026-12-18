@@ -27,7 +27,7 @@ from pathlib import Path
 
 import pytest
 
-import config
+from wiithon_ng.core import config
 from wiithon_ng import repository
 
 DEVICE = '/dev/sdc1'

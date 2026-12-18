@@ -1,0 +1,101 @@
+#!/usr/bin/python3
+# -*- coding: utf-8 -*-
+
+'''Read-only resource-root resolution shared by the core modules.
+
+The historical ``config.WIITHON_FILES`` was the directory containing
+``config.py``.  That stopped being a valid anchor when the module moved into
+``wiithon_ng/core/``: bundled images, scripts, native helpers and ``doc/`` still
+live at the source/install root.  This module uses only the standard library so
+packaging and maintenance commands can resolve the root without SQLAlchemy.
+'''
+
+import os
+import subprocess
+import sys
+
+APP_DIR = 'wiithon-ng'
+
+
+def _is_resource_root(path):
+    '''Accept a source/install root, not the core package directory itself.'''
+    return bool(path) and os.path.isdir(os.path.join(path, 'recursos'))
+
+
+def _prefix_candidates(prefix):
+    yield os.path.join(prefix, 'share', APP_DIR)
+    if prefix != '/usr':
+        yield os.path.join('/usr', 'share', APP_DIR)
+
+
+def resolve_resource_root(environ=None, prefix=None, core_dir=None):
+    '''Return the directory containing ``recursos/``, scripts and native tools.
+
+    Resolution order:
+
+    1. a non-empty ``WIITHON_NG_FILES`` override;
+    2. the directory above ``wiithon_ng`` (source tree or the traditional
+       ``/usr/share/wiithon-ng`` application-layout install);
+    3. ``<sys.prefix>/share/wiithon-ng`` and ``/usr/share/wiithon-ng`` for a
+       site-packages installation.
+
+    If no candidate contains ``recursos/``, the package-adjacent root is
+    returned.  This keeps path constants deterministic in partial test/staging
+    trees; callers that need a specific external layout can set the env var.
+    '''
+    env = os.environ if environ is None else environ
+    override = (env.get('WIITHON_NG_FILES') or '').strip()
+    if override:
+        return os.path.abspath(os.path.expanduser(override))
+
+    if core_dir is None:
+        core_dir = os.path.dirname(os.path.abspath(__file__))
+    adjacent = os.path.dirname(os.path.dirname(os.path.abspath(core_dir)))
+    if _is_resource_root(adjacent):
+        return adjacent
+
+    prefix = sys.prefix if prefix is None else prefix
+    for candidate in _prefix_candidates(prefix):
+        if _is_resource_root(candidate):
+            return candidate
+    return adjacent
+
+
+def resolve_doc_dir(resource_root):
+    '''Directory containing runtime ``VERSION``/``REVISION`` files.'''
+    return os.path.join(resource_root, 'doc')
+
+
+def read_version_revision(resource_root):
+    '''Return ``(version, revision)`` using the resource root's ``doc/``.
+
+    The system documentation directory is a fallback for package layouts that
+    install only ``VERSION``/``REVISION`` under ``/usr/share/doc``.  Unlike the
+    historical helper this checks the bundled source root first, so running a
+    checkout never reports the version of an older system installation.
+    '''
+    candidates = [
+        resolve_doc_dir(resource_root),
+        os.path.join(sys.prefix, 'share', 'doc', APP_DIR),
+    ]
+    if sys.prefix != '/usr':
+        candidates.append('/usr/share/doc/wiithon-ng')
+    for directory in candidates:
+        version_script = os.path.join(directory, 'VERSION')
+        revision_file = os.path.join(directory, 'REVISION')
+        if not (os.path.isfile(version_script)
+                and os.path.isfile(revision_file)):
+            continue
+        try:
+            with open(revision_file, encoding='utf-8') as handle:
+                revision = handle.read().strip()
+            version_output = subprocess.check_output(
+                [sys.executable, version_script, revision],
+                stderr=subprocess.DEVNULL, text=True, timeout=10).strip()
+        except (OSError, subprocess.SubprocessError):
+            continue
+        parts = version_output.split('-', 1)
+        if len(parts) == 2:
+            return parts[0], parts[1]
+        return version_output, ''
+    return '?', ''

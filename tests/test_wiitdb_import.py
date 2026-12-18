@@ -18,7 +18,7 @@ from wiithon_ng.wiitdb_import import (
     WiiTdbCancelled, WiiTdbDownloadError, WiiTdbImportError,
     WiiTdbValidationError,
 )
-from wiitdb_schema import (
+from wiithon_ng.core.wiitdb_schema import (
     Accesorio, Companie, Genero, JuegoDescripcion, JuegoWIITDB, OnlineFeatures,
     RatingContent, RatingType, RatingValue, Rom,
 )

@@ -12,7 +12,7 @@ import os
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt
 from PySide6.QtGui import QColor, QIcon, QPixmap
 
-import config
+from wiithon_ng.core import config
 
 ICON_WIDTH = 32
 ICON_HEIGHT = 44
