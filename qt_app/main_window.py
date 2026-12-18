@@ -26,27 +26,31 @@ succeeded/failed/cancelled summary.
 '''
 
 import os
+import shlex
+import subprocess
 import threading
+import urllib.parse
+from datetime import datetime
 
 from PySide6.QtCore import (
     QItemSelection, QItemSelectionModel, QObject, QRegularExpression, Qt,
     QThread, QTimer, Signal,
 )
 from PySide6.QtGui import (
-    QAction, QKeySequence, QPixmap, QRegularExpressionValidator,
+    QAction, QGuiApplication, QKeySequence, QPixmap, QRegularExpressionValidator,
 )
 from PySide6.QtWidgets import (
     QAbstractItemView, QDialog, QDialogButtonBox, QFileDialog,
     QFormLayout, QFrame, QGridLayout, QHBoxLayout, QHeaderView, QInputDialog,
-    QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
-    QProgressDialog, QPushButton, QScrollArea, QSizePolicy, QSplitter,
-    QStackedWidget, QTableView, QToolBar, QVBoxLayout, QWidget,
+    QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
+    QMessageBox, QProgressDialog, QPushButton, QScrollArea, QSizePolicy,
+    QSplitter, QStackedWidget, QTableView, QToolBar, QVBoxLayout, QWidget,
 )
 
 import config
 from qt_app import repository
 from qt_app.models import GameTableModel
-from qt_app.settings_dialog import SettingsDialog
+from qt_app.settings_dialog import SEARCH_ENGINES, SettingsDialog
 from qt_app.task_qt import TaskBridge
 from qt_app.tasks import (
     JobKind, Priority, Task, TaskManager, TaskStatus, Toolchain,
@@ -56,9 +60,16 @@ from qt_app.tasks import (
 APP_TITLE = 'Wiithon'
 
 DEVICE_PREF = 'device_seleccionado'
+IDGAME_PREF = 'idgame_seleccionado'
+ORDER_PREF = 'ORDEN_INICIAL'
+LAST_SYNC_PREF = 'qt_last_sync'
 COLUMN_WIDTHS_PREF = 'qt_column_widths'
 COLUMN_WIDTHS_COLUMNS = (1, 2, 3)
 DEFAULT_COLUMN_WIDTHS = (95, 90, 130)
+
+OPEN_DIR_PREF = 'COMANDO_ABRIR_CARPETA'
+OPEN_WEB_PREF = 'COMANDO_ABRIR_WEB'
+WII_TDB_GAME_URL = 'http://wiitdb.com/Game/%s'
 
 ADD_DIR_PREF = 'ruta_anadir'
 EXTRACT_DIR_PREF = 'ruta_extraer_iso'
@@ -212,6 +223,10 @@ class MainWindow(QMainWindow):
         self._close_pending = False
         self._restoring_columns = False
         self._remembered_device = repository.get_preference(DEVICE_PREF, '')
+        self._remembered_idgame = repository.get_preference(IDGAME_PREF, '')
+        self._refreshing = False
+        self._start_order_applied = False
+        self._context_menu = None
 
         self._write_thread = None
         self._write_worker = None
@@ -515,6 +530,10 @@ class MainWindow(QMainWindow):
         cabecera.setSortIndicator(0, Qt.SortOrder.AscendingOrder)
         self.table.setSortingEnabled(True)
         self.table.selectionModel().selectionChanged.connect(self._on_game_selected)
+        self.table.setContextMenuPolicy(
+            Qt.ContextMenuPolicy.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(
+            self._show_game_context_menu)
         return self.table
 
     def _meta_labels(self):
@@ -674,13 +693,79 @@ class MainWindow(QMainWindow):
         self.status_busy.setObjectName('statusBadge')
         self.status_busy.setVisible(False)
 
+        self.status_selection = QLabel('')
+        self.status_selection.setObjectName('statusBadge')
+        self.status_selection.setVisible(False)
+
+        self.status_space = QLabel(self.tr('No partition detected'))
+        self.status_space.setObjectName('statusBadge')
+
+        self.status_sync = QLabel(self._sync_text())
+        self.status_sync.setObjectName('statusBadge')
+        self.status_sync.setToolTip(self.tr('Time of the last library sync'))
+
         self.status_counts = QLabel(self._counts_text(0, 0))
         self.status_counts.setObjectName('statusBadge')
 
         barra = self.statusBar()
         barra.addPermanentWidget(self.status_busy)
+        barra.addPermanentWidget(self.status_selection)
+        barra.addPermanentWidget(self.status_space)
+        barra.addPermanentWidget(self.status_sync)
         barra.addPermanentWidget(self.status_counts)
         barra.showMessage(self.tr('Ready'))
+
+    # ------------------------------------------------------------ status text
+
+    def _sync_text(self):
+        '''Label for the last library sync stored in the preferences table.'''
+        crudo = repository.get_preference(LAST_SYNC_PREF, '')
+        if not crudo:
+            return self.tr('Not synced yet')
+        try:
+            momento = datetime.fromisoformat(crudo)
+        except ValueError:
+            return self.tr('Last sync: %s') % crudo
+        return self.tr('Last sync: %s') % momento.strftime('%Y-%m-%d %H:%M')
+
+    def _record_sync_time(self):
+        momento = datetime.now().replace(microsecond=0).isoformat()
+        repository.set_preference(LAST_SYNC_PREF, momento, 'string')
+        self.status_sync.setText(self._sync_text())
+
+    def _space_text(self, usado, total, libre):
+        return self.tr(
+            '%(used).1f / %(total).1f GB · %(free).1f GB free') % {
+                'used': usado, 'total': total, 'free': libre}
+
+    def _update_status_summary(self):
+        '''Per-partition space, aggregate, last sync and multi-select summary.'''
+        particion = self._current_partition()
+        if particion is not None:
+            self.status_space.setText(self._space_text(
+                particion.used_gb, particion.total_gb, particion.free_gb))
+            self.status_space.setToolTip('%s · %s' % (
+                particion.device, particion.title))
+        elif self._partitions:
+            usado = sum(item.used_gb for item in self._partitions)
+            total = sum(item.total_gb for item in self._partitions)
+            libre = sum(item.free_gb for item in self._partitions)
+            self.status_space.setText(self._space_text(usado, total, libre))
+            self.status_space.setToolTip(
+                self.tr('Total across %d partitions') % len(self._partitions))
+        else:
+            self.status_space.setText(self.tr('No partition detected'))
+            self.status_space.setToolTip('')
+
+        juegos = self._selected_games()
+        if len(juegos) > 1:
+            self.status_selection.setText(
+                self.tr('%d games selected · %.2f GB')
+                % (len(juegos), sum(juego.size_gb for juego in juegos)))
+            self.status_selection.setVisible(True)
+        else:
+            self.status_selection.setVisible(False)
+            self.status_selection.setText('')
 
     # ------------------------------------------------------------------- data
 
@@ -719,18 +804,55 @@ class MainWindow(QMainWindow):
     def _on_refreshed(self, refreshed, particiones, juegos):
         self._partitions = list(particiones)
         self._games = list(juegos)
-        self.model.set_games(self._games)
-        self._populate_sidebar()
-        self._update_center()
-        self._restore_selection()
+        self._refreshing = True
+        try:
+            self.model.set_games(self._games)
+            if not self._start_order_applied:
+                self._apply_start_order(self._games)
+                self._start_order_applied = True
+            self._populate_sidebar()
+            self._update_center()
+            self._restore_selection()
+        finally:
+            self._refreshing = False
         self._set_busy(False)
         self.status_counts.setText(
             self._counts_text(len(self._partitions), len(self._games)))
+        if refreshed:
+            self._record_sync_time()
+        self._update_status_summary()
         if refreshed:
             self.statusBar().showMessage(self.tr('Library refreshed'), 4000)
         else:
             self.statusBar().showMessage(
                 self.tr('No WBFS partition detected'), 5000)
+
+    def _apply_start_order(self, juegos):
+        '''Sort the first refresh by the ``ORDEN_INICIAL`` preference.
+
+        ``F`` means newest WiiTDB release first (dates are read through
+        `repository.load_details()`, games without metadata go last); ``N``
+        keeps the alphabetical title order.
+        '''
+        if repository.get_preference(ORDER_PREF, 'F') == 'F':
+            fechas = {}
+            for juego in juegos:
+                try:
+                    fecha = repository.load_details(juego).release
+                except Exception:  # noqa: BLE001 - one bad row must not block the list
+                    fecha = ''
+                if fecha:
+                    fechas[juego.idgame] = fecha
+            self.model.set_release_dates(fechas)
+            self.model.set_start_order('date')
+            orden = Qt.SortOrder.DescendingOrder
+        else:
+            self.model.set_start_order('name')
+            orden = Qt.SortOrder.AscendingOrder
+        cabecera = self.table.horizontalHeader()
+        anterior = cabecera.blockSignals(True)
+        cabecera.setSortIndicator(0, orden)
+        cabecera.blockSignals(anterior)
 
     def _on_refresh_failed(self, mensaje):
         self._set_busy(False)
@@ -846,8 +968,14 @@ class MainWindow(QMainWindow):
         '''Re-select the games remembered before the refresh, if they exist.'''
         spec = self._pending_selection
         self._pending_selection = None
-        if spec is None or spec[0] == 'row':
-            fila = -1 if spec is None else spec[1]
+        if spec is None:
+            recordada = self._row_for_idgame(self._remembered_idgame)
+            if recordada is not None:
+                self.table.selectRow(recordada)
+                return
+            spec = ('row', -1)
+        if spec[0] == 'row':
+            fila = spec[1]
             if self.model.rowCount():
                 self.table.selectRow(
                     min(max(fila, 0), self.model.rowCount() - 1))
@@ -867,12 +995,21 @@ class MainWindow(QMainWindow):
                 self._select_first()
             return
         _, device, idgame = spec
+        fila = self._row_for_idgame(idgame, device)
+        if fila is not None:
+            self.table.selectRow(fila)
+            return
+        self._select_first()
+
+    def _row_for_idgame(self, idgame, device=''):
+        '''First visible row for *idgame* (optionally limited to *device*).'''
+        if not idgame:
+            return None
         for fila in range(self.model.rowCount()):
             juego = self.model.game_at(fila)
             if juego.idgame == idgame and (not device or juego.device == device):
-                self.table.selectRow(fila)
-                return
-        self._select_first()
+                return fila
+        return None
 
     def _select_rows(self, filas):
         '''Select several rows at once without dropping the existing flags.'''
@@ -942,6 +1079,7 @@ class MainWindow(QMainWindow):
         self._update_view_header()
         self._select_first()
         self._update_actions()
+        self._update_status_summary()
 
     def _update_view_header(self):
         dispositivo = self._current_device()
@@ -1015,9 +1153,20 @@ class MainWindow(QMainWindow):
             self._show_summary(juegos)
         elif juegos:
             self._show_game(juegos[0])
+            self._remember_game(juegos[0])
         else:
             self._show_game(None)
         self._update_actions()
+        self._update_status_summary()
+
+    def _remember_game(self, juego):
+        '''Keep the selected IDGAME so the next start re-selects it.'''
+        if self._refreshing or not juego.idgame:
+            return
+        if juego.idgame == self._remembered_idgame:
+            return
+        self._remembered_idgame = juego.idgame
+        repository.set_preference(IDGAME_PREF, juego.idgame, 'string')
 
     def _show_summary(self, juegos):
         '''Show an aggregated panel while several games are selected.
@@ -1101,6 +1250,123 @@ class MainWindow(QMainWindow):
         self.synopsis.setText(
             detalles.synopsis
             or self.tr('No description available for this game yet.'))
+
+    # ---------------------------------------------------------- context menu
+
+    def _partition_path(self, device):
+        '''Folder that represents the partition on disk, or ``''``.
+
+        FAT32 ``wbfs`` folders open at their mount root; WBFS partitions have
+        no kernel filesystem, so they are only openable while mounted.
+        '''
+        particion = self._partition_for(device)
+        if particion is not None and particion.library_path:
+            return (os.path.dirname(particion.library_path)
+                    or particion.library_path)
+        return self._mount_point(device)
+
+    @staticmethod
+    def _mount_point(device):
+        if not device:
+            return ''
+        desescapar = getattr(repository, '_unescape_mount', lambda texto: texto)
+        try:
+            with open('/proc/mounts', encoding='utf-8', errors='replace') as tabla:
+                for linea in tabla:
+                    campos = linea.split()
+                    if len(campos) >= 2 and desescapar(campos[0]) == device:
+                        return desescapar(campos[1])
+        except OSError:
+            return ''
+        return ''
+
+    def _build_context_menu(self, juego):
+        '''Context menu for one game (empty when nothing is selected).'''
+        menu = QMenu(self)
+        menu.setObjectName('gameContextMenu')
+        if juego is None:
+            return menu
+        titulo = juego.title or juego.idgame
+
+        copiar_titulo = menu.addAction(self.tr('Copy title'))
+        copiar_titulo.setObjectName('contextCopyTitle')
+        copiar_titulo.triggered.connect(lambda: self._copy_text(titulo))
+
+        copiar_id = menu.addAction(self.tr('Copy IDGAME'))
+        copiar_id.setObjectName('contextCopyIdgame')
+        copiar_id.triggered.connect(lambda: self._copy_text(juego.idgame))
+
+        menu.addSeparator()
+
+        ruta = self._partition_path(juego.device)
+        abrir = menu.addAction(self.tr('Open partition'))
+        abrir.setObjectName('contextOpenPartition')
+        abrir.setEnabled(bool(ruta))
+        if ruta:
+            abrir.triggered.connect(lambda: self._launch(
+                repository.get_preference(OPEN_DIR_PREF, 'xdg-open'), ruta,
+                self.tr('Open partition')))
+        else:
+            abrir.setToolTip(self.tr('The partition is not mounted.'))
+
+        wiitdb = menu.addAction(self.tr('View on WiiTDB'))
+        wiitdb.setObjectName('contextViewWiitdb')
+        wiitdb.setEnabled(repository.load_details(juego).has_metadata)
+        if wiitdb.isEnabled():
+            wiitdb.triggered.connect(lambda: self._open_url(
+                WII_TDB_GAME_URL % juego.idgame, self.tr('View on WiiTDB')))
+
+        buscar = menu.addMenu(self.tr('Search the web'))
+        buscar.setObjectName('contextSearch')
+        for etiqueta, clave, defecto in SEARCH_ENGINES:
+            accion = buscar.addAction(etiqueta)
+            accion.setObjectName('contextSearch%s' % etiqueta)
+            accion.triggered.connect(
+                lambda _=False, c=clave, d=defecto, j=juego:
+                self._open_url(self._search_url(c, d, j),
+                               self.tr('Search the web')))
+        return menu
+
+    def _show_game_context_menu(self, posicion):
+        fila = self.table.indexAt(posicion).row()
+        juego = self.model.game_at(fila) if fila >= 0 else None
+        if juego is None:
+            juego = self._selected_game()
+        menu = self._build_context_menu(juego)
+        self._context_menu = menu
+        if menu.actions():
+            menu.exec(self.table.viewport().mapToGlobal(posicion))
+        menu.deleteLater()
+        self._context_menu = None
+
+    def _copy_text(self, texto):
+        QGuiApplication.clipboard().setText(texto or '')
+        self.statusBar().showMessage(
+            self.tr('Copied to the clipboard'), 2000)
+
+    def _search_url(self, clave, defecto, juego):
+        '''Fill a search template from the preferences with the game title.'''
+        plantilla = repository.get_preference(clave, defecto)
+        titulo = urllib.parse.quote(juego.title or juego.idgame, safe='')
+        if '%s' not in plantilla:
+            return plantilla
+        try:
+            return plantilla % titulo
+        except (TypeError, ValueError):
+            return plantilla
+
+    def _open_url(self, url, titulo):
+        self._launch(
+            repository.get_preference(OPEN_WEB_PREF, 'xdg-open'), url, titulo)
+
+    def _launch(self, comando, destino, titulo):
+        argumentos = shlex.split(comando) or ['xdg-open']
+        try:
+            subprocess.Popen(
+                argumentos + [destino], stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, close_fds=True)
+        except OSError as error:
+            QMessageBox.warning(self, titulo, str(error))
 
     # ---------------------------------------------------------------- writes
 

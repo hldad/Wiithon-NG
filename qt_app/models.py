@@ -34,6 +34,8 @@ class GameTableModel(QAbstractTableModel):
         self._icons = {}
         self._sort_column = 0
         self._sort_order = Qt.SortOrder.AscendingOrder
+        self._release_dates = {}
+        self._release_order = False
 
     # ---------------------------------------------------------------- filters
 
@@ -68,16 +70,49 @@ class GameTableModel(QAbstractTableModel):
                  or self._text in juego.title.lower()
                  or self._text in juego.idgame.lower())
         ]
-        if 0 <= self._sort_column < len(self.SORT_KEYS):
+        if self._release_order:
+            # Newest release first, games without WIITDB date at the bottom;
+            # titles stay alphabetical inside both groups.
+            filas.sort(key=lambda juego: (
+                (juego.title or '').lower(), juego.idgame))
+            filas.sort(
+                key=lambda juego: (
+                    self._release_dates.get(juego.idgame, '') != '',
+                    self._release_dates.get(juego.idgame, '')),
+                reverse=True)
+        elif 0 <= self._sort_column < len(self.SORT_KEYS):
             filas.sort(
                 key=self.SORT_KEYS[self._sort_column],
                 reverse=self._sort_order == Qt.SortOrder.DescendingOrder)
         self._rows = filas
 
+    def set_release_dates(self, dates):
+        '''Release dates (IDGAME -> ``YYYY-MM-DD``) used by the date order.'''
+        self.beginResetModel()
+        self._release_dates = dict(dates or {})
+        self._rebuild()
+        self.endResetModel()
+
+    def set_start_order(self, mode):
+        '''Apply the ``ORDEN_INICIAL`` preference: ``date`` or ``name``.
+
+        A header click always falls back to plain column sorting through
+        `sort()`, so this only controls the startup order.
+        '''
+        self.beginResetModel()
+        self._release_order = mode == 'date'
+        self._sort_column = 0
+        self._sort_order = (Qt.SortOrder.DescendingOrder
+                            if self._release_order
+                            else Qt.SortOrder.AscendingOrder)
+        self._rebuild()
+        self.endResetModel()
+
     def sort(self, column, order=Qt.SortOrder.AscendingOrder):
         if not 0 <= column < len(self.HEADERS):
             return
         self.beginResetModel()
+        self._release_order = False
         self._sort_column = column
         self._sort_order = order
         self._rebuild()
