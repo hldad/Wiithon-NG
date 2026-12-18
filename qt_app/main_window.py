@@ -15,12 +15,21 @@ bundled tool. The window allows only one write operation at a time and keeps
 the game selection across the refresh that follows a successful write; a
 cancelled write reloads the library because the partition may hold a partial
 change.
+
+The game list supports extended selection.  With several games selected the
+details panel shows an aggregate summary (Rename stays single-game) and Extract
+and Delete become batch actions: one confirmation, one task per game in the
+shared queue, a current/total progress dialog, whole-batch cancellation and a
+succeeded/failed/cancelled summary.
 '''
 
 import os
 import threading
 
-from PySide6.QtCore import QObject, QRegularExpression, Qt, QThread, QTimer, Signal
+from PySide6.QtCore import (
+    QItemSelection, QItemSelectionModel, QObject, QRegularExpression, Qt,
+    QThread, QTimer, Signal,
+)
 from PySide6.QtGui import (
     QAction, QKeySequence, QPixmap, QRegularExpressionValidator,
 )
@@ -440,7 +449,8 @@ class MainWindow(QMainWindow):
         self.table.setObjectName('gameTable')
         self.table.setModel(self.model)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.table.setSelectionMode(
+            QAbstractItemView.SelectionMode.ExtendedSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setShowGrid(False)
         self.table.setAlternatingRowColors(True)
@@ -698,15 +708,21 @@ class MainWindow(QMainWindow):
         return (self._thread is not None or self._write_thread is not None
                 or self._batch is not None)
 
+    def _selected_rows(self):
+        filas = [indice.row()
+                 for indice in self.table.selectionModel().selectedRows()]
+        return sorted(filas)
+
+    def _selected_games(self):
+        return [self.model.game_at(fila) for fila in self._selected_rows()]
+
     def _selected_game(self):
-        indices = self.table.selectionModel().selectedRows()
-        if not indices:
-            return None
-        return self.model.game_at(indices[0].row())
+        filas = self._selected_rows()
+        return self.model.game_at(filas[0]) if filas else None
 
     def _selected_row(self):
-        indices = self.table.selectionModel().selectedRows()
-        return indices[0].row() if indices else -1
+        filas = self._selected_rows()
+        return filas[0] if filas else -1
 
     def _current_partition(self):
         dispositivo = self._current_device()
@@ -724,31 +740,39 @@ class MainWindow(QMainWindow):
 
     def _update_actions(self):
         ocupado = self._write_busy()
-        juego = None if ocupado else self._selected_game()
+        juegos = [] if ocupado else self._selected_games()
         particion = None if ocupado else self._current_partition()
-        puede_juego = bool(juego and self._partition_writable(juego.device))
+        puede_lote = bool(juegos) and all(
+            self._partition_writable(juego.device) for juego in juegos)
+        puede_uno = puede_lote and len(juegos) == 1
 
         self.refresh_action.setEnabled(not ocupado)
         self.add_action.setEnabled(
             bool(particion and particion.kind == 'wbfs'
                  and not particion.library_path and not ocupado))
-        self.extract_action.setEnabled(puede_juego)
-        self.rename_action.setEnabled(puede_juego)
-        self.delete_action.setEnabled(puede_juego)
+        self.extract_action.setEnabled(puede_lote)
+        self.rename_action.setEnabled(puede_uno)
+        self.delete_action.setEnabled(puede_lote)
         self.format_action.setEnabled(
             bool(particion and particion.kind == 'fat32' and not ocupado))
-        for boton in self.action_buttons:
-            boton.setEnabled(puede_juego)
+        self.extract_button.setEnabled(puede_lote)
+        self.delete_button.setEnabled(puede_lote)
+        self.rename_button.setEnabled(puede_uno)
 
     def _remember_selection(self):
-        juego = self._selected_game()
-        if juego is not None:
-            self._pending_selection = ('game', juego.device, juego.idgame)
+        juegos = self._selected_games()
+        if len(juegos) > 1:
+            self._pending_selection = (
+                'games',
+                tuple((juego.device, juego.idgame) for juego in juegos))
+        elif juegos:
+            self._pending_selection = (
+                'game', juegos[0].device, juegos[0].idgame)
         else:
             self._pending_selection = ('row', self._selected_row())
 
     def _restore_selection(self):
-        '''Re-select the game remembered before the refresh, if it still exists.'''
+        '''Re-select the games remembered before the refresh, if they exist.'''
         spec = self._pending_selection
         self._pending_selection = None
         if spec is None or spec[0] == 'row':
@@ -759,6 +783,18 @@ class MainWindow(QMainWindow):
             else:
                 self._show_game(None)
             return
+        if spec[0] == 'games':
+            filas = [
+                fila for fila in range(self.model.rowCount())
+                if any((not device or self.model.game_at(fila).device == device)
+                       and self.model.game_at(fila).idgame == idgame
+                       for device, idgame in spec[1])
+            ]
+            if filas:
+                self._select_rows(filas)
+            else:
+                self._select_first()
+            return
         _, device, idgame = spec
         for fila in range(self.model.rowCount()):
             juego = self.model.game_at(fila)
@@ -766,6 +802,18 @@ class MainWindow(QMainWindow):
                 self.table.selectRow(fila)
                 return
         self._select_first()
+
+    def _select_rows(self, filas):
+        '''Select several rows at once without dropping the existing flags.'''
+        seleccion = QItemSelection()
+        columnas = self.model.columnCount()
+        for fila in filas:
+            seleccion.select(self.model.index(fila, 0),
+                             self.model.index(fila, columnas - 1))
+        self.table.selectionModel().select(
+            seleccion,
+            QItemSelectionModel.SelectionFlag.ClearAndSelect
+            | QItemSelectionModel.SelectionFlag.Rows)
 
     def _refresh_after_write(self, spec=None):
         self._pending_selection = spec
@@ -891,10 +939,42 @@ class MainWindow(QMainWindow):
     # ----------------------------------------------------------------- details
 
     def _on_game_selected(self, *_):
-        indices = self.table.selectionModel().selectedRows()
-        juego = self.model.game_at(indices[0].row()) if indices else None
-        self._show_game(juego)
+        juegos = self._selected_games()
+        if len(juegos) > 1:
+            self._show_summary(juegos)
+        elif juegos:
+            self._show_game(juegos[0])
+        else:
+            self._show_game(None)
         self._update_actions()
+
+    def _show_summary(self, juegos):
+        '''Show an aggregated panel while several games are selected.
+
+        Rename stays a single-game action, so the panel explains that batch
+        Extract/Delete apply to every selected game.
+        '''
+        dispositivos = []
+        for juego in juegos:
+            if juego.device and juego.device not in dispositivos:
+                dispositivos.append(juego.device)
+        total = sum(juego.size_gb for juego in juegos)
+
+        self.cover.clear()
+        self.cover.setText(self.count_text(len(juegos), 'game'))
+        self.cover.setToolTip(self.tr('Multiple games are selected.'))
+        self.detail_title.setText(
+            self.tr('%d games selected') % len(juegos))
+        self.chip_id.setText(self.count_text(len(juegos), 'game'))
+        self.chip_partition.setText(', '.join(dispositivos) or '—')
+        self.detail_notice.setText(self.tr(
+            'Batch actions apply to every selected game. Rename is only '
+            'available for one game at a time.'))
+        self.detail_notice.setVisible(True)
+        for clave, valor in self.meta_values.items():
+            valor.setText('%.2f GB' % total if clave == 'size' else '—')
+        self.synopsis.setText(self.tr(
+            'Use Extract or Delete to act on every selected game.'))
 
     def _show_game(self, juego):
         if juego is None:
@@ -1017,10 +1097,18 @@ class MainWindow(QMainWindow):
         self._start_batch('add', tareas, self.tr('Adding games…'))
 
     def extract_game(self):
-        '''Extract the selected game through the task queue.'''
-        juego = self._selected_game()
-        if juego is None:
+        '''Extract the selection through the task queue.
+
+        One game keeps the single-file flow; several games share one target
+        directory and one output format and run sequentially in the queue.
+        '''
+        juegos = self._selected_games()
+        if not juegos:
             return
+        if len(juegos) > 1:
+            self._extract_games_batch(juegos)
+            return
+        juego = juegos[0]
 
         inicio = repository.get_preference(EXTRACT_DIR_PREF, os.getcwd())
         destino = QFileDialog.getExistingDirectory(
@@ -1096,6 +1184,113 @@ class MainWindow(QMainWindow):
                 and self._batch is not None:
             self._batch['output'] = salida
 
+    def _extract_games_batch(self, juegos):
+        '''Extract several games into one directory, sequentially.
+
+        Targets are validated up front with `repository.extract_target()` so
+        unwritable folders, missing titles or the FAT 4 GiB limit are reported
+        before the queue starts.  Existing files are confirmed once, then every
+        accepted game becomes one task; the queue serialises them and the
+        progress dialog reports the current position over the total.
+        '''
+        inicio = repository.get_preference(EXTRACT_DIR_PREF, os.getcwd())
+        destino = QFileDialog.getExistingDirectory(
+            self, self.tr('Extract games'), inicio)
+        if not destino:
+            return
+
+        etiquetas = [self.tr('ISO image'), self.tr('WBFS image'),
+                     self.tr('WDF image')]
+        etiqueta, aceptado = QInputDialog.getItem(
+            self, self.tr('Extract games'), self.tr('Output format'),
+            etiquetas, 0, False)
+        if not aceptado or not etiqueta:
+            return
+        formato = EXTRACT_FORMATS[etiquetas.index(etiqueta)]
+
+        if self._write_busy():
+            self.statusBar().showMessage(
+                self.tr('Wait for the current operation to finish'), 3000)
+            return
+
+        destino = os.path.abspath(destino)
+        formato_salida = repository.get_preference(
+            WBFS_OUTPUT_PREF, repository.DEFAULT_WBFS_OUTPUT)
+
+        preparados = []
+        existentes = []
+        problemas = []
+        for juego in juegos:
+            etiqueta_juego = juego.title or juego.idgame
+            objetivo = repository.extract_target(
+                juego, destino, formato, wbfs_format=formato_salida)
+            if objetivo.existing:
+                # The probe flags existing files when overwrite is false; ask
+                # once for the whole batch and validate the remaining limits.
+                objetivo = repository.extract_target(
+                    juego, destino, formato, wbfs_format=formato_salida,
+                    overwrite=True)
+                if objetivo.ok:
+                    existentes.append(objetivo.path)
+            if not objetivo.ok:
+                problemas.append('%s: %s' % (
+                    etiqueta_juego, objetivo.message.replace('\n', ' ')))
+                continue
+            preparados.append((juego, etiqueta_juego, objetivo.path))
+
+        if problemas:
+            QMessageBox.warning(
+                self, self.tr('Extract games'),
+                self.tr('Some games were skipped:\n%s')
+                % '\n'.join(problemas))
+        if not preparados:
+            return
+
+        if existentes:
+            respuesta = QMessageBox.question(
+                self, self.tr('Extract games'),
+                self.tr('%d files already exist. Overwrite them?')
+                % len(existentes),
+                QMessageBox.StandardButton.Yes
+                | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No)
+            if respuesta != QMessageBox.StandardButton.Yes:
+                return
+            for ruta in existentes:
+                try:
+                    os.remove(ruta)
+                except OSError as error:
+                    QMessageBox.critical(
+                        self, self.tr('Extract games'), str(error))
+                    return
+
+        repository.set_preference(EXTRACT_DIR_PREF, destino, 'string')
+        salidas = {}
+        tareas = []
+        for juego, etiqueta_juego, salida in preparados:
+            tarea = Task(
+                JobKind.EXTRACT,
+                (juego.device, juego.idgame, formato, destino, formato_salida),
+                priority=Priority.HIGH)
+            salidas[tarea.id] = salida
+            tareas.append((tarea, etiqueta_juego))
+
+        def _verify(tarea):
+            if formato == 'wbfs':
+                # The on-disc title may differ from the stored one; the exit
+                # code of the helper is authoritative.
+                return None
+            salida = salidas.get(tarea.id)
+            if salida and not os.path.exists(salida):
+                return self.tr('%s was not created') % salida
+            return None
+
+        self._start_batch(
+            'extract', tareas, self.tr('Extracting games…'), verify=_verify,
+            selection=(
+                'games',
+                tuple((juego.device, juego.idgame) for juego in juegos)))
+
     def rename_game(self):
         '''Edit the title and/or IDGAME of the selected game.'''
         juego = self._selected_game()
@@ -1115,10 +1310,14 @@ class MainWindow(QMainWindow):
             busy=self.tr('Renaming %s…') % (juego.title or juego.idgame))
 
     def delete_game(self):
-        '''Delete the selected game after an explicit confirmation.'''
-        juego = self._selected_game()
-        if juego is None:
+        '''Delete the selection: one confirmation for the whole batch.'''
+        juegos = self._selected_games()
+        if not juegos:
             return
+        if len(juegos) > 1:
+            self._delete_games_batch(juegos)
+            return
+        juego = juegos[0]
         pregunta = self.tr(
             'Delete “%s” from %s?\n\nThe game is removed from the '
             'partition and from the library.') % (
@@ -1135,6 +1334,44 @@ class MainWindow(QMainWindow):
             on_success=lambda _resultado: self._refresh_after_write(
                 ('row', fila)),
             busy=self.tr('Deleting %s…') % (juego.title or juego.idgame))
+
+    def _delete_games_batch(self, juegos):
+        '''Delete several games after one confirmation.
+
+        The games are queued as individual DELETE tasks, so the existing task
+        queue serialises them and holds the partition write lock; after the
+        batch the library is reloaded and the first original row is restored.
+        '''
+        filas = self._selected_rows()
+        fila = filas[0] if filas else 0
+
+        nombres = '\n'.join(
+            '• %s — %s' % (juego.title or juego.idgame, juego.device)
+            for juego in juegos[:5])
+        if len(juegos) > 5:
+            nombres += '\n' + self.tr('… and %d more') % (len(juegos) - 5)
+        pregunta = self.tr('Delete %d games from their partitions?') \
+            % len(juegos)
+        if nombres:
+            pregunta += '\n\n' + nombres
+        pregunta += '\n\n' + self.tr(
+            'The games are removed from the partitions and from the library.')
+
+        if QMessageBox.question(
+                self, self.tr('Delete games'), pregunta,
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No) \
+                != QMessageBox.StandardButton.Yes:
+            return
+
+        tareas = [
+            (Task(JobKind.DELETE, (juego.device, juego.idgame),
+                  priority=Priority.HIGH), juego.title or juego.idgame)
+            for juego in juegos
+        ]
+        self._start_batch(
+            'delete', tareas, self.tr('Deleting games…'),
+            selection=('row', fila))
 
     def format_partition(self):
         '''Format the selected FAT32 partition after two confirmations.'''
@@ -1296,17 +1533,25 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------ task queue
 
-    def _start_batch(self, kind, tareas, titulo, verify=None):
-        '''Submit a list of (Task, label) pairs and show one progress dialog.'''
+    def _start_batch(self, kind, tareas, titulo, verify=None, selection=None):
+        '''Submit a list of (Task, label) pairs and show one progress dialog.
+
+        *selection* overrides the remembered Qt selection; batch delete uses it
+        to restore the first original row.  ``grouped`` marks batches whose
+        status line reports succeeded/failed/cancelled counts.
+        '''
         if self._write_busy():
             self.statusBar().showMessage(
                 self.tr('Wait for the current operation to finish'), 3000)
             return False
         self._remember_selection()
+        recordada = self._pending_selection
         self._batch = {
             'kind': kind,
             'tasks': {tarea.id: (tarea, etiqueta)
                       for tarea, etiqueta in tareas},
+            'order': {tarea.id: indice + 1
+                      for indice, (tarea, _etiqueta) in enumerate(tareas)},
             'total': len(tareas),
             'done': 0,
             'added': 0,
@@ -1316,7 +1561,8 @@ class MainWindow(QMainWindow):
             'output': '',
             'verify': verify,
             'cancelling': False,
-            'selection': self._pending_selection,
+            'grouped': selection is not None,
+            'selection': recordada if selection is None else selection,
         }
         self._pending_selection = None
         self._show_progress(titulo)
@@ -1342,9 +1588,18 @@ class MainWindow(QMainWindow):
         dialogo = self._progress
         if entrada is None or dialogo is None:
             return
-        plantilla = (self.tr('Adding %s…') if lote['kind'] == 'add'
-                     else self.tr('Extracting %s…'))
-        dialogo.setLabelText(plantilla % entrada[1])
+        posicion = lote.get('order', {}).get(tarea.id, lote['done'] + 1)
+        if lote['kind'] == 'add':
+            dialogo.setLabelText(self.tr('Adding %s…') % entrada[1])
+        elif lote.get('grouped'):
+            plantilla = (self.tr('Extracting %s… (%d/%d)')
+                         if lote['kind'] == 'extract'
+                         else self.tr('Deleting %s… (%d/%d)'))
+            dialogo.setLabelText(
+                plantilla % (entrada[1], posicion, lote['total']))
+        else:
+            dialogo.setLabelText(
+                self.tr('Extracting %s…') % entrada[1])
 
     def _on_task_progress(self, tarea, progreso):
         # ``QProgressDialog.setValue`` pumps the event loop, so a FINISHED
@@ -1363,8 +1618,15 @@ class MainWindow(QMainWindow):
         dialogo.setValue(int(lote['done'] * 100 + progreso.percent))
         if self._batch is not lote or self._progress is not dialogo:
             return
-        dialogo.setLabelText(
-            self.tr('%s (%d%%)') % (entrada[1], int(progreso.percent)))
+        if lote.get('grouped'):
+            posicion = lote.get('order', {}).get(tarea.id, lote['done'] + 1)
+            dialogo.setLabelText(
+                self.tr('%s (%d/%d · %d%%)')
+                % (entrada[1], posicion, lote['total'],
+                   int(progreso.percent)))
+        else:
+            dialogo.setLabelText(
+                self.tr('%s (%d%%)') % (entrada[1], int(progreso.percent)))
 
     def _on_task_finished(self, tarea):
         self._complete_batch_task(tarea)
@@ -1431,6 +1693,16 @@ class MainWindow(QMainWindow):
             elif lote['cancelled']:
                 self.statusBar().showMessage(
                     self.tr('Operation cancelled'), 5000)
+        elif lote.get('grouped'):
+            if lote['kind'] == 'delete':
+                resumen = self.tr(
+                    'Batch delete: %d succeeded, %d failed, %d cancelled')
+            else:
+                resumen = self.tr(
+                    'Batch extraction: %d succeeded, %d failed, %d cancelled')
+            self.statusBar().showMessage(
+                resumen % (lote['added'], len(lote['failures']),
+                           lote['cancelled']), 8000)
         elif lote['added']:
             salida = lote.get('output')
             if salida:
