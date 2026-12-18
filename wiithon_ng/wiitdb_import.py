@@ -3,10 +3,10 @@
 
 '''WIITDB (GameTDB) catalogue download, validation and import.
 
-This module replaces the GTK/libxml2 importer in ``wiitdb_xml.py`` with a
-toolkit-free implementation built on ``zipfile`` and ``xml.etree``.  It writes
-the existing ``wiitdb_schema`` tables and returns plain dataclasses, so the
-Qt front-end (or a CLI) can drive it without importing GTK.
+This module replaces the GTK/libxml2 importer in ``legacy/wiitdb_xml.py`` with
+a toolkit-free implementation built on ``zipfile`` and ``xml.etree``.  It
+writes the existing ``wiitdb_schema`` tables and returns plain dataclasses, so
+the Qt front-end (or a CLI) can drive it without importing GTK.
 
 Typical use::
 

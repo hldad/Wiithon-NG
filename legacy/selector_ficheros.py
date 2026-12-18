@@ -3,7 +3,7 @@
 
 import config
 import util
-from gi_compat import gtk
+from legacy.gi_compat import gtk
 
 botones = (
         gtk.STOCK_CANCEL,

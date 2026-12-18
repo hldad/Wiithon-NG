@@ -83,7 +83,11 @@ EOF
 	install -m644 ./*.py "${pkgdir}/usr/share/${pkgname}/"
 	chmod 755 "${pkgdir}/usr/share/${pkgname}/wiithon_ng_gtk.py"
 	chmod 755 "${pkgdir}/usr/share/${pkgname}/wiithon_ng.py"
-	chmod 755 "${pkgdir}/usr/share/${pkgname}/loading.py"
+
+	# interfaz GTK antigua (solo referencia); wiithon_ng_gtk.py la importa
+	install -dm755 "${pkgdir}/usr/share/${pkgname}/legacy"
+	install -m644 legacy/*.py "${pkgdir}/usr/share/${pkgname}/legacy/"
+	chmod 755 "${pkgdir}/usr/share/${pkgname}/legacy/loading.py"
 
 	# interfaz PySide6 (wiithon_ng.py importa este paquete)
 	install -dm755 "${pkgdir}/usr/share/${pkgname}/wiithon_ng"

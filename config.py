@@ -40,7 +40,7 @@ LOCALE = "/usr/share/locale/"
 ICONO = os.path.join(WIITHON_FILES_RECURSOS, "icons", "wiithon-ng.png")
 WBFS_APP = os.path.join(WIITHON_FILES, "wiithon_wrapper")
 UNRAR_APP = os.path.join(WIITHON_FILES, "wiithon_unrar")
-LOADING_APP = os.path.join(WIITHON_FILES, "loading.py")
+LOADING_APP = os.path.join(WIITHON_FILES, "legacy", "loading.py")
 
 APP = "wiithon-ng"
 try:

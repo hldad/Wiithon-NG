@@ -2,7 +2,7 @@
 # vim: set fileencoding=utf-8 :
 
 import os
-from gi_compat import gtk, pango
+from legacy.gi_compat import gtk, pango
 import libxml2
 
 import util

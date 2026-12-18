@@ -3,11 +3,12 @@
 
 '''Background task queue for external Wiithon-NG helpers.
 
-This module wraps the command semantics that used to live in ``core.py``
-(``renombrarNOMBRE``/``borrarJuego``/``anadirISO``/``extraerJuego``/
-``formatearWBFS`` and friends) and the job/priority model that used to live in
-``trabajo.py``.  Neither module is imported: ``core`` pulls GTK in at import
-time and ``trabajo`` depends on ``util``/``wiitdb_xml``.
+This module wraps the command semantics that used to live in
+``legacy/core.py`` (``renombrarNOMBRE``/``borrarJuego``/``anadirISO``/
+``extraerJuego``/``formatearWBFS`` and friends) and the job/priority model that
+used to live in ``legacy/trabajo.py``.  Neither module is imported: ``legacy``
+pulls GTK in at import time and ``legacy/trabajo.py`` depends on
+``util``/``legacy/wiitdb_xml.py``.
 
 Design:
 

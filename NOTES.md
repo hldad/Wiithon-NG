@@ -138,3 +138,27 @@
 - **验证：** `QT_QPA_PLATFORM=offscreen pytest -q` → 531 passed, 1 skipped；
   `compileall`、`make-srcinfo.py --check`、`.sh` 的 `bash -n` 全部通过。
 - **未解决：** 无。
+
+### `refactor(layout): move the legacy GTK cluster into legacy/` 审查
+
+- **范围：** 按 `docs/REFACTOR-PLAN.md` §6 阶段 2，把 18 个 GTK/CLI/演示模块
+  （`gui`、`cli`、`core`、`trabajo`、`preferencias`、`wiitdb_xml`、`gi_compat`、
+  `animar`、`builder_wrapper`、`conversor`、`extraer`、`estadistica`、
+  `fila_treeview`、`informacion_gui`、`loading`、`pool`、`selector_ficheros`、
+  `textview_custom`）移入 `legacy/`，新增 `legacy/__init__.py` 与
+  `legacy/README.md`；`wiithon_ng_gtk.py` 按方案留在根目录作为启动器契约。
+  同级导入改为 `legacy.<模块>`；`config.LOADING_APP` 指向
+  `<root>/legacy/loading.py`；`util.py` 的懒加载代理与
+  `legacy/loading.py` 的 `recursos/` 相对路径同步修正；三个打包入口补
+  `legacy/` 与 `legacy/loading.py` 权限，`po/plantilla.pot` 依赖补
+  `legacy/*.py`。
+- **结果：** 未发现代码问题。核对项：`legacy/` 内无未限定的同级导入（脚本扫描
+  为 0）；所有 `legacy.*` 与 `config`/`util`/`wiitdb_schema` 导入目标文件存在；
+  Qt 侧（`wiithon_ng/`、`wiithon_ng.py`、`config.py`、`util.py`）未新增对
+  `legacy` 的顶层导入（`util` 仅在 `_GtkLazy.__getattr__` 内懒加载）；
+  `wiithon_ng_gtk.py` 仍在根目录，`/usr/bin/wiithon-ng-gtk` 启动器无需改动。
+- **验证：** `compileall -q legacy wiithon_ng wiithon_ng.py` 通过；
+  `pytest -q tests/test_no_gtk_in_qt.py tests/test_data_layer.py
+  tests/test_smoke_offscreen.py` → 34 passed。
+- **未解决：** 本沙箱无 PyGObject/`libxml2` 绑定，GTK 窗口与 CLI 的人工启动
+  仍需在 GTK 主机上按 `docs/REFACTOR-PLAN.md` §8 阶段 2 执行。

@@ -11,14 +11,14 @@ import os
 import getopt
 import subprocess
 
-from gi_compat import gtk, gobject
+from legacy.gi_compat import gtk, gobject
 
 import config
 import util
-from preferencias import Preferencias
-from cli import WiithonCLI
-from gui import WiithonGUI
-from core import WiithonCORE
+from legacy.preferencias import Preferencias
+from legacy.cli import WiithonCLI
+from legacy.gui import WiithonGUI
+from legacy.core import WiithonCORE
 
 # Para desactivar algun warning de GTK
 import warnings

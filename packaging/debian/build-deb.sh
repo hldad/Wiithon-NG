@@ -105,12 +105,13 @@ install -d "$ROOT/DEBIAN" \
 # GTK modules needed by the wiithon-ng-gtk launcher.
 cp -a "$REPO_ROOT"/*.py "$ROOT/usr/share/wiithon-ng/"
 cp -a "$REPO_ROOT/wiithon_ng" "$ROOT/usr/share/wiithon-ng/"
+cp -a "$REPO_ROOT/legacy" "$ROOT/usr/share/wiithon-ng/"
 find "$ROOT/usr/share/wiithon-ng" -name '__pycache__' -type d -prune -exec rm -rf {} +
 find "$ROOT/usr/share/wiithon-ng" -type d -exec chmod 755 {} +
 find "$ROOT/usr/share/wiithon-ng" -type f -exec chmod 644 {} +
 chmod 755 "$ROOT/usr/share/wiithon-ng/wiithon_ng_gtk.py" \
 	"$ROOT/usr/share/wiithon-ng/wiithon_ng.py" \
-	"$ROOT/usr/share/wiithon-ng/loading.py"
+	"$ROOT/usr/share/wiithon-ng/legacy/loading.py"
 
 # Native helpers built from the bundled C/C++ sources.
 NATIVE=(

@@ -5,7 +5,7 @@ import os.path
 import time
 from threading import Thread
 
-from gi_compat import gobject
+from legacy.gi_compat import gobject
 
 import config
 

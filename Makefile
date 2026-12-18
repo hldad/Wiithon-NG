@@ -137,6 +137,7 @@ copy_archives: making_directories
 	
 	cp *.py $(DESTDIR)$(PREFIX)/share/wiithon-ng
 	cp -a wiithon_ng $(DESTDIR)$(PREFIX)/share/wiithon-ng/
+	cp -a legacy $(DESTDIR)$(PREFIX)/share/wiithon-ng/
 
 	cp wiithon_autodetectar.sh $(DESTDIR)$(PREFIX)/share/wiithon-ng
 	cp wiithon_autodetectar_lector.sh $(DESTDIR)$(PREFIX)/share/wiithon-ng
@@ -176,7 +177,7 @@ copy_archives: making_directories
 set_permisses:
 	chmod 755 $(DESTDIR)$(PREFIX)/share/wiithon-ng/wiithon_ng_gtk.py
 	chmod 755 $(DESTDIR)$(PREFIX)/share/wiithon-ng/wiithon_ng.py
-	chmod 755 $(DESTDIR)$(PREFIX)/share/wiithon-ng/loading.py
+	chmod 755 $(DESTDIR)$(PREFIX)/share/wiithon-ng/legacy/loading.py
 	chmod 755 $(DESTDIR)$(PREFIX)/share/wiithon-ng/wiithon_autodetectar*.sh
 	chmod 755 $(DESTDIR)$(PREFIX)/share/wiithon-ng/wiithon_debug.sh
 	chmod 755 $(DESTDIR)$(PREFIX)/share/wiithon-ng/wiithon_extract.sh
@@ -264,6 +265,7 @@ delete_archives_installation:
 	-$(RM) $(PREFIX)/share/wiithon-ng/*.pyc
 	-$(RM) $(PREFIX)/share/wiithon-ng/*.sh
 	-$(RM) -R $(PREFIX)/share/wiithon-ng/wiithon_ng
+	-$(RM) -R $(PREFIX)/share/wiithon-ng/legacy
 	-$(RM) $(PREFIX)/share/wiithon-ng/recursos/glade/*.ui
 	-$(RM) $(PREFIX)/share/wiithon-ng/recursos/imagenes/*.png
 	-$(RM) $(PREFIX)/share/wiithon-ng/recursos/imagenes/*.gif
@@ -434,7 +436,7 @@ log:
 # --no-location
 # --omit-header
 # --sort-output
-po/plantilla.pot: recursos/glade/*.ui.h *.py
+po/plantilla.pot: recursos/glade/*.ui.h *.py legacy/*.py
 	@echo "*** GETTEXT *** Extract strings from code"
 	xgettext --language=Python --no-wrap --sort-by-file --keyword=_ --keyword=N_ --from-code=utf-8 --package-name="wiithon-ng" --package-version="$(VERSION_NEXT)" --msgid-bugs-address=$(EMAIL) -o po/plantilla.pot $^ 2> /dev/null
 	@cat po/plantilla.pot | grep -v POT-Creation-Date | grep -v PO-Revision-Date > po/plantilla2.pot

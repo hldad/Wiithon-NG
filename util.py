@@ -43,7 +43,7 @@ class _GtkLazy(object):
     '''
 
     def __getattr__(self, nombre):
-        from gi_compat import gtk as gtk_real
+        from legacy.gi_compat import gtk as gtk_real
         return getattr(gtk_real, nombre)
 
 

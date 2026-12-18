@@ -1,13 +1,14 @@
 #!/usr/bin/python3
 
 import os
-from gi_compat import gtk
+from legacy.gi_compat import gtk
 import signal
 import time
 
 # !! for avois config depend, avoid connect in db
 #import config
-WIITHON_FILES = os.path.dirname(__file__)
+# loading.py vive en legacy/: la raiz del arbol (donde esta recursos/) es la padre
+WIITHON_FILES = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WIITHON_FILES_RECURSOS = os.path.join(WIITHON_FILES , "recursos")
 WIITHON_FILES_RECURSOS_IMAGENES = os.path.join(WIITHON_FILES_RECURSOS , "imagenes")
 WIITHON_FILES_RECURSOS_IMAGENES_LOADING = os.path.join(WIITHON_FILES_RECURSOS_IMAGENES, "loading.gif")

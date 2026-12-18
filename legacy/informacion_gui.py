@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 # vim: set fileencoding=utf-8 :
 
-from gi_compat import gtk
+from legacy.gi_compat import gtk
 
 class InformacionGuiDatos(object):
 

@@ -9,7 +9,7 @@ import subprocess
 from queue import Queue
 from threading import Thread
 
-from gi_compat import gtk
+from legacy.gi_compat import gtk
 import gettext
 import shutil
 
@@ -17,7 +17,7 @@ import util
 import config
 from util import SintaxisInvalida
 from wiitdb_schema import Juego, Particion
-from preferencias import Preferencias
+from legacy.preferencias import Preferencias
 
 db =        util.getBDD()
 session =   util.getSesionBDD(db)

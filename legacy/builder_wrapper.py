@@ -7,7 +7,7 @@
 Wrapper to use gtk.Builder() class on derived classes
 '''
 
-from gi_compat import gtk, mejorar_iconos
+from legacy.gi_compat import gtk, mejorar_iconos
 
 import config
 

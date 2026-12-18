@@ -9,8 +9,8 @@ from threading import Thread, Semaphore
 import config
 import util
 from wiitdb_schema import Juego
-from wiitdb_xml import *
-from pool import Pool
+from legacy.wiitdb_xml import *
+from legacy.pool import Pool
 from util import ErrorDescargando, SesionWiiTDB
 
 # trabajos en pseudo-enumerado

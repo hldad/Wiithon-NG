@@ -4,7 +4,7 @@
 
 import config
 import util
-from gi_compat import gtk
+from legacy.gi_compat import gtk
 FileFilter = gtk.FileFilter
 
 class ActionConversor:

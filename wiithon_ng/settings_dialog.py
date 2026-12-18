@@ -3,8 +3,8 @@
 
 '''Settings dialog for the PySide6 front-end.
 
-It mirrors the most used entries of the legacy `preferencias.py` and stores
-everything in the shared SQLite `preferencias` table (through
+It mirrors the most used entries of the legacy `legacy/preferencias.py` and
+stores everything in the shared SQLite `preferencias` table (through
 `wiithon_ng.repository`), so both front-ends read the same values.  No GTK
 modules are imported here.
 '''

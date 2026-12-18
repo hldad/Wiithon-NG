@@ -4,9 +4,9 @@
 
 import config
 import util
-from gi_compat import gtk
+from legacy.gi_compat import gtk
 FileFilter = gtk.FileFilter
-from trabajo import TrabajoDesc
+from legacy.trabajo import TrabajoDesc
 
 class ActionExtraer:
     

@@ -11,24 +11,24 @@ import signal
 from sqlalchemy import text
 from threading import Thread
 
-from gi_compat import gtk, gobject, pango
+from legacy.gi_compat import gtk, gobject, pango
 import shutil
 
 import config
 import util
 import wiitdb_schema
 from util import NonRepeatList, SintaxisInvalida
-from builder_wrapper import GtkBuilderWrapper
-from trabajo import PoolTrabajo
-from animar import Animador
-from fila_treeview import FilaTreeview
+from legacy.builder_wrapper import GtkBuilderWrapper
+from legacy.trabajo import PoolTrabajo
+from legacy.animar import Animador
+from legacy.fila_treeview import FilaTreeview
 from wiitdb_schema import Juego, Particion, JuegoWIITDB, JuegoDescripcion, Preferencia, Genero
-from informacion_gui import InformacionGuiPresentacion
-from selector_ficheros import SelectorFicheros
-from textview_custom import TextViewCustom
-from estadistica import MuestraEstadistica
-from conversor import ActionConversor
-from extraer import ActionExtraer
+from legacy.informacion_gui import InformacionGuiPresentacion
+from legacy.selector_ficheros import SelectorFicheros
+from legacy.textview_custom import TextViewCustom
+from legacy.estadistica import MuestraEstadistica
+from legacy.conversor import ActionConversor
+from legacy.extraer import ActionExtraer
 from sqlalchemy import text
 from functools import cmp_to_key
 
