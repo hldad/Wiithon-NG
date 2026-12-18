@@ -316,6 +316,8 @@ class SettingsDialog(QDialog):
         self._add_line(
             formulario, self.tr('WIITDB download URL'), 'URL_ZIP_WIITDB',
             'https://www.gametdb.com/wiitdb.zip')
+        self._add_line(
+            formulario, self.tr('HTTP proxy (optional)'), 'PROXY_WIITDB', '')
         self._add_combo(
             formulario, self.tr('Main synopsis language'), 'LANG_PRINCIPAL',
             self._wiitdb_languages(), 'EN')
@@ -327,6 +329,17 @@ class SettingsDialog(QDialog):
         clave = self._add_line(
             formulario, self.tr('WIITDB password'), 'PASS_WIITDB', '')
         clave.setEchoMode(QLineEdit.EchoMode.Password)
+
+        aviso = QLabel(
+            self.tr('The URL, proxy and languages above drive “Update WIITDB '
+                    'from GameTDB” and local imports: the main language '
+                    'provides the title and the auxiliary language is stored '
+                    'too. No account is needed to download or import the '
+                    'catalogue; the user and password are kept for the '
+                    'legacy WiiTDB editor.'))
+        aviso.setWordWrap(True)
+        aviso.setObjectName('settingsHint')
+        formulario.addRow('', aviso)
         return pagina
 
     def _build_search(self):

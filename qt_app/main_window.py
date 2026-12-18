@@ -48,7 +48,7 @@ from PySide6.QtWidgets import (
 )
 
 import config
-from qt_app import cover_ui, repository
+from qt_app import cover_ui, repository, wiitdb_import, wiitdb_ui
 from qt_app.models import GameTableModel
 from qt_app.settings_dialog import SEARCH_ENGINES, SettingsDialog
 from qt_app.task_qt import TaskBridge
@@ -245,6 +245,18 @@ class MainWindow(QMainWindow):
         self._progress = None
         self._tasks_shutdown = False
 
+        self._wiitdb_thread = None
+        self._wiitdb_worker = None
+        self._wiitdb_cancel = None
+        self._wiitdb_progress = None
+        self._wiitdb_cancel_button = None
+        self._wiitdb_label = ''
+        self._wiitdb_mode = wiitdb_ui.UPDATE
+        self._wiitdb_ok = None
+        self._wiitdb_result = None
+        self._wiitdb_error = ''
+        self._wiitdb_cancelled = False
+
         # Artwork lives in a local cache and is fetched on a worker pool, so a
         # slow provider can never block painting the list or the details panel.
         self.covers = cover_service or cover_ui.CoverService(parent=self)
@@ -329,6 +341,20 @@ class MainWindow(QMainWindow):
             self.tr('Format the selected FAT32 partition as WBFS'))
         self.format_action.triggered.connect(self.format_partition)
 
+        self.wiitdb_update_action = QAction(
+            self.tr('Update WIITDB from GameTDB'), self)
+        self.wiitdb_update_action.setToolTip(
+            self.tr('Download the latest WIITDB catalogue using the URL, '
+                    'languages and proxy from Settings'))
+        self.wiitdb_update_action.triggered.connect(
+            self.update_wiitdb_from_gametdb)
+
+        self.wiitdb_import_action = QAction(
+            self.tr('Import WIITDB zip/XML…'), self)
+        self.wiitdb_import_action.setToolTip(
+            self.tr('Import a local WIITDB archive or XML file'))
+        self.wiitdb_import_action.triggered.connect(self.import_wiitdb_file)
+
         self.settings_action = QAction(self.tr('Settings…'), self)
         self.settings_action.setToolTip(self.tr('Configure Wiithon'))
         self.settings_action.triggered.connect(self._show_settings)
@@ -355,6 +381,10 @@ class MainWindow(QMainWindow):
         menu_archivo.addAction(self.settings_action)
         menu_archivo.addSeparator()
         menu_archivo.addAction(quit_action)
+
+        menu_wiitdb = self.menuBar().addMenu(self.tr('WiiTDB'))
+        menu_wiitdb.addAction(self.wiitdb_update_action)
+        menu_wiitdb.addAction(self.wiitdb_import_action)
 
         menu_ayuda = self.menuBar().addMenu(self.tr('Help'))
         menu_ayuda.addAction(about)
@@ -837,7 +867,8 @@ class MainWindow(QMainWindow):
     def refresh_library(self):
         if self._thread is not None:
             return
-        if self._write_thread is not None or self._batch is not None:
+        if self._write_thread is not None or self._batch is not None \
+                or self._wiitdb_thread is not None:
             self.statusBar().showMessage(
                 self.tr('Wait for the current operation to finish'), 3000)
             return
@@ -862,7 +893,8 @@ class MainWindow(QMainWindow):
             hilo.deleteLater()
         self._update_actions()
         if self._close_pending and self._batch is None \
-                and self._write_thread is None:
+                and self._write_thread is None \
+                and self._wiitdb_thread is None:
             self._close_pending = False
             QTimer.singleShot(0, self.close)
 
@@ -934,7 +966,8 @@ class MainWindow(QMainWindow):
 
     def _write_busy(self):
         return (self._thread is not None or self._write_thread is not None
-                or self._batch is not None)
+                or self._batch is not None
+                or self._wiitdb_thread is not None)
 
     def _selected_rows(self):
         filas = [indice.row()
@@ -1033,6 +1066,8 @@ class MainWindow(QMainWindow):
             bool(particion and particion.kind == 'fat32'
                  and self._fat32_state(particion) != 'unmounted'
                  and not ocupado))
+        self.wiitdb_update_action.setEnabled(not ocupado)
+        self.wiitdb_import_action.setEnabled(not ocupado)
         self.extract_button.setEnabled(puede_lote)
         self.delete_button.setEnabled(puede_lote)
         self.rename_button.setEnabled(puede_uno)
@@ -2273,6 +2308,226 @@ class MainWindow(QMainWindow):
         self.sidebar_list.setCurrentRow(-1)
         self._refresh_after_write(('row', 0))
 
+    # ---------------------------------------------------------- WIITDB import
+
+    def _wiitdb_settings(self):
+        '''Read the URL, languages and proxy shared with the GTK front-end.'''
+        url = repository.get_preference(
+            wiitdb_ui.URL_PREF, wiitdb_import.DEFAULT_URL).strip() \
+            or wiitdb_import.DEFAULT_URL
+        primary = repository.get_preference(
+            wiitdb_ui.PRIMARY_PREF,
+            wiitdb_ui.DEFAULT_PRIMARY).strip().upper()
+        secondary = repository.get_preference(
+            wiitdb_ui.SECONDARY_PREF, '').strip().upper()
+        proxy = repository.get_preference(
+            wiitdb_ui.PROXY_PREF, '').strip() or None
+        return url, primary, secondary, proxy
+
+    def _wiitdb_ready(self):
+        if not self._write_busy():
+            return True
+        self.statusBar().showMessage(
+            self.tr('Wait for the current operation to finish'), 3000)
+        return False
+
+    def _wiitdb_filters(self, primary, secondary):
+        dialogo = wiitdb_ui.WiiTdbFilterDialog(primary, secondary, self)
+        aceptado = dialogo.exec()
+        filtros = dialogo.filters() if aceptado else None
+        dialogo.deleteLater()
+        return filtros
+
+    def update_wiitdb_from_gametdb(self):
+        '''Download the catalogue from the URL stored in Settings.'''
+        if not self._wiitdb_ready():
+            return False
+        url, primary, secondary, proxy = self._wiitdb_settings()
+        filtros = self._wiitdb_filters(primary, secondary)
+        if filtros is None:
+            return False
+        languages, regions = filtros
+        return self._start_wiitdb_job(
+            wiitdb_ui.UPDATE, title=self.tr('Updating WIITDB…'), url=url,
+            languages=languages, regions=regions,
+            primary_language=primary or None, proxy=proxy)
+
+    def import_wiitdb_file(self):
+        '''Import a local ``wiitdb.zip``/``wiitdb.xml`` chosen by the user.'''
+        if not self._wiitdb_ready():
+            return False
+        archivo, _filtro = QFileDialog.getOpenFileName(
+            self, self.tr('Import WIITDB'), os.path.expanduser('~'),
+            self.tr('WIITDB archives (*.zip *.xml);;All files (*)'))
+        if not archivo:
+            return False
+        _url, primary, secondary, _proxy = self._wiitdb_settings()
+        filtros = self._wiitdb_filters(primary, secondary)
+        if filtros is None:
+            return False
+        languages, regions = filtros
+        return self._start_wiitdb_job(
+            wiitdb_ui.IMPORT, title=self.tr('Importing WIITDB…'),
+            source=archivo, languages=languages, regions=regions,
+            primary_language=primary or None)
+
+    def _start_wiitdb_job(self, mode, *, title='', fetcher=None, **options):
+        '''Run one download/import in a worker thread with a cancel button.'''
+        if not self._wiitdb_ready():
+            return False
+        default_title = (self.tr('Updating WIITDB…')
+                         if mode == wiitdb_ui.UPDATE
+                         else self.tr('Importing WIITDB…'))
+        self._wiitdb_mode = mode
+        self._wiitdb_ok = None
+        self._wiitdb_result = None
+        self._wiitdb_error = ''
+        self._wiitdb_cancelled = False
+        self._wiitdb_label = title or default_title
+        self._wiitdb_cancel = threading.Event()
+        self._wiitdb_thread = QThread(self)
+        self._wiitdb_worker = wiitdb_ui.WiiTdbWorker(
+            mode, cancel_event=self._wiitdb_cancel, fetcher=fetcher,
+            **options)
+        self._wiitdb_worker.moveToThread(self._wiitdb_thread)
+        self._wiitdb_thread.started.connect(self._wiitdb_worker.run)
+        self._wiitdb_worker.progressed.connect(self._on_wiitdb_progress)
+        self._wiitdb_worker.finished.connect(self._on_wiitdb_succeeded)
+        self._wiitdb_worker.failed.connect(self._on_wiitdb_failed)
+        self._wiitdb_worker.cancelled.connect(self._on_wiitdb_cancelled)
+        self._wiitdb_worker.finished.connect(self._wiitdb_thread.quit)
+        self._wiitdb_worker.failed.connect(self._wiitdb_thread.quit)
+        self._wiitdb_worker.cancelled.connect(self._wiitdb_thread.quit)
+        self._wiitdb_thread.finished.connect(self._on_wiitdb_thread_finished)
+
+        self._show_wiitdb_progress(self._wiitdb_label)
+        self._update_actions()
+        self._wiitdb_thread.start()
+        return True
+
+    def _show_wiitdb_progress(self, titulo):
+        self._wiitdb_progress = QProgressDialog(self)
+        self._wiitdb_progress.setLabelText(titulo)
+        self._wiitdb_progress.setRange(0, 0)
+        self._wiitdb_progress.setWindowTitle(self.tr('Wiithon'))
+        self._wiitdb_progress.setWindowModality(
+            Qt.WindowModality.WindowModal)
+        self._wiitdb_progress.setMinimumDuration(0)
+        self._wiitdb_progress.setAutoClose(False)
+        self._wiitdb_progress.setAutoReset(False)
+        self._wiitdb_cancel_button = QPushButton(
+            self.tr('Cancel'), self._wiitdb_progress)
+        self._wiitdb_progress.setCancelButton(self._wiitdb_cancel_button)
+        self._wiitdb_progress.canceled.connect(self._cancel_wiitdb)
+        self._wiitdb_progress.show()
+
+    def _cancel_wiitdb(self):
+        evento = self._wiitdb_cancel
+        if evento is None or evento.is_set():
+            return
+        evento.set()
+        dialogo = self._wiitdb_progress
+        if dialogo is not None:
+            dialogo.setLabelText(self.tr('Cancelling…'))
+        boton = self._wiitdb_cancel_button
+        if boton is not None:
+            boton.setEnabled(False)
+
+    def _close_wiitdb_progress(self):
+        dialogo = self._wiitdb_progress
+        self._wiitdb_progress = None
+        self._wiitdb_cancel_button = None
+        self._wiitdb_label = ''
+        if dialogo is not None:
+            dialogo.close()
+            dialogo.deleteLater()
+
+    def _on_wiitdb_progress(self, stage, current, total):
+        '''Show the stage label and, when available, a bounded progress bar.'''
+        dialogo = self._wiitdb_progress
+        if dialogo is None:
+            return
+        dialogo.setLabelText(
+            wiitdb_ui.progress_text(stage, current, total))
+        if self._wiitdb_progress is not dialogo:
+            return
+        if stage in ('download', 'extract') and total > 0:
+            if dialogo.maximum() != 100:
+                dialogo.setRange(0, 100)
+            if self._wiitdb_progress is not dialogo:
+                return
+            dialogo.setValue(int(current * 100 / total))
+        elif stage == 'import' and total > 0:
+            if dialogo.maximum() != total:
+                dialogo.setRange(0, total)
+            if self._wiitdb_progress is not dialogo:
+                return
+            dialogo.setValue(current)
+        else:
+            dialogo.setRange(0, 0)
+
+    def _on_wiitdb_succeeded(self, resultado):
+        self._wiitdb_ok = True
+        self._wiitdb_result = resultado
+
+    def _on_wiitdb_failed(self, mensaje):
+        self._wiitdb_ok = False
+        self._wiitdb_error = mensaje
+
+    def _on_wiitdb_cancelled(self):
+        self._wiitdb_ok = False
+        self._wiitdb_cancelled = True
+
+    def _on_wiitdb_thread_finished(self):
+        hilo = self._wiitdb_thread
+        self._wiitdb_thread = None
+        self._wiitdb_worker = None
+        self._wiitdb_cancel = None
+        self._close_wiitdb_progress()
+        if hilo is not None:
+            hilo.deleteLater()
+
+        modo = self._wiitdb_mode
+        correcto = self._wiitdb_ok
+        resultado = self._wiitdb_result
+        cancelado = self._wiitdb_cancelled
+        mensaje = self._wiitdb_error
+        self._wiitdb_ok = None
+        self._wiitdb_result = None
+        self._wiitdb_cancelled = False
+        self._wiitdb_error = ''
+        self._update_actions()
+
+        if self._close_pending:
+            self._close_pending = False
+            QTimer.singleShot(0, self.close)
+            return
+        if cancelado:
+            self.statusBar().showMessage(
+                self.tr('WIITDB update cancelled')
+                if modo == wiitdb_ui.UPDATE
+                else self.tr('WIITDB import cancelled'), 5000)
+            return
+        if correcto:
+            self._refresh_detail_metadata()
+            titulo = (self.tr('WIITDB updated')
+                      if modo == wiitdb_ui.UPDATE
+                      else self.tr('WIITDB imported'))
+            QMessageBox.information(
+                self, titulo, wiitdb_ui.stats_text(resultado))
+            return
+        QMessageBox.critical(
+            self,
+            self.tr('WIITDB update failed') if modo == wiitdb_ui.UPDATE
+            else self.tr('WIITDB import failed'),
+            mensaje or self.tr('Unknown error'))
+
+    def _refresh_detail_metadata(self):
+        '''Reload the details panel so imported metadata appears at once.'''
+        juegos = self._selected_games()
+        if len(juegos) == 1:
+            self._show_game(juegos[0])
+
     # ----------------------------------------------------- write thread glue
 
     def _start_write(self, funcion, *args, on_success=None, busy='',
@@ -2727,6 +2982,14 @@ class MainWindow(QMainWindow):
             # reports back: a hardware write cannot be torn down safely.
             self._cancel_batch()
             self._cancel_write()
+            self._close_pending = True
+            self.hide()
+            evento.ignore()
+            return
+        if self._wiitdb_thread is not None:
+            # The catalogue import may already hold the database transaction;
+            # let it cancel and report back before destroying the window.
+            self._cancel_wiitdb()
             self._close_pending = True
             self.hide()
             evento.ignore()
