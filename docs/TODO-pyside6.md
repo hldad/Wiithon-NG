@@ -31,6 +31,8 @@
 | `qt_app/models.py` | `GameTableModel`：内存过滤（分区 + 搜索）、封面图标缓存 |
 | `qt_app/repository.py` | 数据访问：分区/游戏/WIITDB 元数据读取，检测与同步，返回 dataclass |
 | `qt_app/theme.py` | QSS 主题与字体 |
+| `qt_app/i18n.py` | 语言偏好解析与 `QTranslator` 装载（跟随系统 / English / 简体中文） |
+| `qt_app/translations/` | Qt 翻译源 `wiithon_zh_CN.ts` 与运行时 `wiithon_zh_CN.qm` |
 | `qt_app/settings_dialog.py` | 设置对话框，读写共享 `preferencias` 表 |
 | `tests/` | 统一 pytest 套件：数据层、任务层、模型、设置与无头 UI |
 | `docs/TODO-pyside6.md` | 本文件 |
@@ -81,7 +83,9 @@
 
 - [ ] 批量封面/磁盘图下载与自定义封面管理
 - [ ] WIITDB XML 导入界面与进度
-- [ ] gettext 中文/西语翻译
+- [x] Qt 界面简体中文翻译：`qt_app/translations/` 下 `.ts` 源与 `.qm` 运行时，
+      `QTranslator` 装载（跟随系统 / English / 简体中文），改语言后提示重启生效
+- [ ] 旧 GTK 界面 gettext 中文/西语翻译（与 Qt 翻译各自独立，互不复用 `.po`）
 - [ ] CLI 参数与旧 `cli.py` 行为对齐
 - [ ] 深色主题、键盘导航、拖放导入
 
@@ -93,6 +97,12 @@
 ```bash
 # 语法检查
 python3 -m compileall -q qt_app wiithon_qt.py
+
+# 重新生成并编译 Qt 翻译（PySide6 自带工具，无需额外依赖）
+pyside6-lupdate qt_app/main_window.py qt_app/settings_dialog.py \
+    qt_app/models.py -ts qt_app/translations/wiithon_zh_CN.ts
+pyside6-lrelease qt_app/translations/wiithon_zh_CN.ts \
+    -qm qt_app/translations/wiithon_zh_CN.qm
 
 # 无头启动冒烟（窗口构建 + 刷新线程收敛 + 空状态）
 QT_QPA_PLATFORM=offscreen python3 - <<'PY'
@@ -170,6 +180,13 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   `python -m pytest -q` 105 项全部通过；`compileall` 与 offscreen 冒烟通过。
 - 已知样例限制：写操作尚未接入主窗口菜单/工具栏（仍是 `repository` 能力），
   UI 中的增删改入口待后续接线。
+- 翻译增量（`rewrite/i18n-zh-cn`）：`qt_app/i18n.py` 按 `APPLICATION_LANGUAGE`
+  装载 `QTranslator`（`system` 跟随桌面 locale，`en` 用源文案，`zh_CN` 用
+  `qt_app/translations/wiithon_zh_CN.qm`），同时装载 Qt 自带的 `qtbase_zh_CN`
+  以本地化标准按钮；设置对话框语言项接入该逻辑并在语言变化后提示重启。
+  覆盖主窗口、菜单/工具栏、搜索、空状态、列表表头、详情面板、设置与关于、刷新
+  失败提示；`tests/test_i18n.py` 校验 `.qm` 可被 `QTranslator` 加载、`.ts` 无
+  未完成条目、zh_CN 下关键文案与英文回退。GTK 界面与 `po/` 未改动。
 
 ## 9. 已知风险
 
@@ -191,3 +208,6 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   或拆分 `core` 的 GTK 依赖，避免直接复用。
 - PySide6 已进入 Arch `PKGBUILD` 依赖，但仍未纳入 CI；跨线程数据库访问依赖
   “每线程独立 session”约定。
+- `packaging/arch/PKGBUILD` 目前只安装 `qt_app/*.py`，新增的
+  `qt_app/translations/*.qm` 尚未打进包；打包文件由集成负责人维护，安装规则需
+  补 `install -dm755 .../qt_app/translations` 与 `install -m644 qt_app/translations/*.qm ...`。
