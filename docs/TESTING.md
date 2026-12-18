@@ -45,7 +45,7 @@ make qt-check    # compileall + 无头冒烟
 本集成分支的预期结果：
 
 ```text
-202 passed
+205 passed
 ```
 
 - `tests/conftest.py` 会把 `HOME` 重定向到临时目录，避免污染 `~/.wiithon`
@@ -84,7 +84,10 @@ workflow `build-packages.yml` 保持独立，不在 CI 中构建包。
   有数据时的列表与详情（无 WIITDB 元数据、无封面降级）。
 - `tests/test_write_actions.py`：主窗口写操作集成——按选择/分区启用动作、
   删除与格式化确认框取消、添加/提取的任务进度与取消、成功后刷新并恢复选择、
-  失败错误回显。
+  失败错误回显；重命名/删除/格式化的忙碌进度框与 Cancel 按钮（点击后置取消
+  事件、进度框关闭）、`RepositoryCancelled` 只提示“Operation cancelled”而不
+  弹错误框、取消后强制刷新（格式化取消依赖 `sync_library` 重新检测分区类型）
+  与动作状态恢复。
 - `tests/test_ui_precheck.py`：主窗口 P0 预检接线——添加前汇总并跳过重复游戏、
   同一批次重复文件、坏镜像/非 Wii 与缺失文件；提取前按
   `FORMATO_WBFS_SALIDA` 计算目标，阻止不可写、空间不足、FAT 4 GiB 与不可预测

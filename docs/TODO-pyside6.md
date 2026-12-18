@@ -208,7 +208,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   处理已存在确认、空间不足、目录不可写、FAT 4 GiB 单文件限制与不可预测的
   WBFS 布局，成功后状态栏显示该路径。`repository.py` 公开 API 未改动；
   新增 `tests/test_ui_precheck.py` 覆盖预检拒绝/重复跳过/提取目标不可写/已存在/
-  成功路径提示；当前 `python -m pytest -q` 202 项全部通过。
+  成功路径提示；当时 `python -m pytest -q` 202 项全部通过。
 - 已知样例限制：旧 GTK 的批量复制/克隆、封面与磁盘图下载、WIITDB 导入、
   RAR 解包添加、转换器、数据库格式化、拖放导入等尚未接入 Qt（见第 5 节 P2）。
 
@@ -228,6 +228,18 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   PKGBUILD 的翻译安装规则并模拟 `install` 布局，锁住
   `qt_app/translations/*.qm` 的运行时相对路径。新增
   `docs/ACCEPTANCE-hardware.md`，供发布前在真实 WBFS/FAT32 介质上人工执行。
+
+- 写操作取消接线（`rewrite/mainwindow-cancel`）：重命名/删除/格式化不再静默
+  等待，调用 `repository.rename_title`/`rename_idgame`/`delete_game`/
+  `format_partition` 时传入 `threading.Event`，并用忙碌进度对话框展示当前
+  动作、提供 Cancel 按钮；点取消只置事件，由后台线程收敛。`WriteWorker` 把
+  `RepositoryCancelled` 单独上报，窗口提示“Operation cancelled”而不弹错误框，
+  随后强制 `refresh_library`（内部 `sync_library` 重新检测分区类型，覆盖
+  格式化被中断的情况），并在线程结束后恢复写锁与动作启用状态。删除/格式化
+  的原有确认框不变。`tests/test_write_actions.py` 新增取消按钮触发事件、
+  `RepositoryCancelled` 分支、取消后刷新与格式化取消恢复状态三类用例，并补
+  正常路径断言（事件未触发、进度框关闭）；当前 `python -m pytest -q` 205 项
+  全部通过。
 
 ## 9. 已知风险
 
