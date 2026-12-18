@@ -16,7 +16,8 @@ the two extra choices offered by the legacy cover settings.
 Downloads are validated by signature (PNG or JPEG) and stored atomically in a
 per-game cache directory::
 
-    ~/.wiithon-ng/cache/covers/<IDGAME>/<kind>-<language>-<size>-<provider>.<ext>
+    $XDG_CACHE_HOME/wiithon-ng/covers/<IDGAME>/<kind>-<language>-<size>-<provider>.<ext>
+    (default: ~/.cache/wiithon-ng/covers; WIITHON_NG_HOME overrides the root)
 
 Public API:
     CoverRequest    -- one image to fetch (idgame, kind, language, size, provider)
@@ -361,8 +362,8 @@ class CoverCache:
 
     def __init__(self, root=None, fetcher=None, proxy=None, timeout=10.0,
                  retries=2, user_agent=None, max_age=None):
-        self.root = os.path.abspath(root) if root else os.path.join(
-            config.HOME_WIITHON, 'cache', 'covers')
+        self.root = os.path.abspath(root) if root \
+            else config.HOME_WIITHON_COVER_CACHE
         self.fetcher = fetcher if fetcher is not None else UrllibFetcher(
             proxy=proxy, timeout=timeout, retries=retries,
             user_agent=user_agent)

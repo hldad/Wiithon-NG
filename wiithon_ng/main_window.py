@@ -3336,7 +3336,7 @@ class MainWindow(QMainWindow):
             self.tr('About Wiithon-NG'),
             self.tr('<b>Wiithon-NG</b> %s %s<br><br>Wii backup manager rebuilt with PySide6.<br>Database: %s<br>Library folder: %s')
             % (config.VER, config.REV, config.URI_ENGINE.replace('sqlite:///', ''),
-               config.HOME_WIITHON))
+               config.DATA_DIR))
 
     def _shutdown_tasks(self):
         if self._tasks_shutdown:

@@ -12,6 +12,11 @@ import shutil
 import sys
 
 import util
+from xdg_paths import (
+    resolve_cache_dir, resolve_config_dir, resolve_data_dir,
+    resolve_home_dir, resolve_runtime_dir, resolve_state_dir,
+    resolve_xdg_dir,
+)
 
 try:
     if (os.environ['WIITHON_NG_DEBUG'] == 'True'):
@@ -43,25 +48,43 @@ try:
 except:
     VER, REV = "?", "?"
 VERS_BDD = [1, 2, 3, 4, 5, 6, 7]  # last is active
-HOME = os.environ['HOME']
-HOME_WIITHON = os.path.join(HOME, '.%s' % APP)
-HOME_WIITHON_BDD = os.path.join(HOME_WIITHON, 'bdd')
-HOME_WIITHON_LOGS = os.path.join(HOME_WIITHON, 'logs')
+
+
+HOME = resolve_home_dir()
+CONFIG_DIR = HOME_WIITHON_CONFIG = resolve_config_dir()
+DATA_DIR = HOME_WIITHON_DATA = resolve_data_dir()
+CACHE_DIR = HOME_WIITHON_CACHE = resolve_cache_dir()
+STATE_DIR = HOME_WIITHON_STATE = resolve_state_dir()
+RUNTIME_DIR = HOME_WIITHON_RUNTIME = resolve_runtime_dir()
+
+# BACKCOMPAT: HOME_WIITHON used to be the single profile root.  Existing
+# callers that display or operate on the library now mean the data directory.
+HOME_WIITHON = DATA_DIR
+HOME_WIITHON_BDD = os.path.join(DATA_DIR, 'bdd')
+HOME_WIITHON_LOGS = os.path.join(STATE_DIR, 'logs')
 HOME_WIITHON_LOGS_PROCESO = os.path.join(HOME_WIITHON_LOGS, "proceso.log")
 
-# Las caratulas y discos se guardan en el perfil del usuario (no en
-# /usr/share, que es de solo lectura).
-HOME_WIITHON_CARATULAS = os.path.join(HOME_WIITHON, 'caratulas')
-HOME_WIITHON_DISCOS = os.path.join(HOME_WIITHON, 'discos')
+# Las caratulas y discos son imagenes recuperables y por eso viven en la cache
+# del usuario (no en /usr/share, que es de solo lectura).
+HOME_WIITHON_CARATULAS = os.path.join(CACHE_DIR, 'caratulas')
+HOME_WIITHON_DISCOS = os.path.join(CACHE_DIR, 'discos')
 HOME_WIITHON_CARATULAS_3D = os.path.join(HOME_WIITHON_CARATULAS, '3d')
 HOME_WIITHON_CARATULAS_TOTAL = os.path.join(HOME_WIITHON_CARATULAS, 'total')
 HOME_WIITHON_DISCOS_CUSTOM = os.path.join(HOME_WIITHON_DISCOS, 'custom')
+HOME_WIITHON_COVER_CACHE = os.path.join(CACHE_DIR, 'covers')
+HOME_WIITHON_LOCKS = RUNTIME_DIR
 
 NEW_BDD_VERSION = False
 
 HOME_WIITHON_BDD_BDD = os.path.join(
     HOME_WIITHON_BDD, '%s_db_ver-%d.db' % (APP, VERS_BDD[-1]))
 URI_ENGINE = 'sqlite:///%s' % HOME_WIITHON_BDD_BDD
+
+
+def database_url():
+    '''Build a SQLite URL without treating ?/# in a path as URL syntax.'''
+    from sqlalchemy.engine import URL
+    return URL.create('sqlite', database=HOME_WIITHON_BDD_BDD)
 
 # Interruptor explicito de los efectos colaterales historicos del import:
 #   - borrar los ficheros de versiones antiguas de la BDD
@@ -77,7 +100,11 @@ AUTOINIT = os.environ.get('WIITHON_NG_CONFIG_AUTOINIT', '1').strip().lower() \
 def crear_directorios():
     '''Crea el perfil del usuario sin tocar datos existentes.'''
     for carpeta in (
-            HOME_WIITHON,
+            CONFIG_DIR,
+            DATA_DIR,
+            CACHE_DIR,
+            STATE_DIR,
+            RUNTIME_DIR,
             HOME_WIITHON_BDD,
             HOME_WIITHON_LOGS,
             HOME_WIITHON_CARATULAS,
@@ -85,6 +112,7 @@ def crear_directorios():
             HOME_WIITHON_CARATULAS_3D,
             HOME_WIITHON_CARATULAS_TOTAL,
             HOME_WIITHON_DISCOS_CUSTOM,
+            HOME_WIITHON_COVER_CACHE,
     ):
         util.try_mkdir(carpeta)
 

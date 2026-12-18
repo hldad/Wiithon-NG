@@ -320,7 +320,7 @@ uninstall: delete_archives_installation postrm
 	@echo "=================================================================="
 
 purge: uninstall
-	-$(RM) -R ~/.wiithon-ng
+	@$(PYTHON) -c 'import shutil; import xdg_paths as paths; [shutil.rmtree(paths.resolve_xdg_dir(kind), ignore_errors=True) for kind in ("config", "data", "cache", "state", "runtime")]'
 	-$(RM) $(PREFIX)/share/wiithon-ng/recursos/imagenes/caratulas/*.png
 	-$(RM) $(PREFIX)/share/wiithon-ng/recursos/imagenes/discos/*.png
 	-$(RM) $(PREFIX)/share/wiithon-ng/recursos/imagenes/caratulas/3d/*.png

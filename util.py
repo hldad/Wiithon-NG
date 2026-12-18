@@ -158,9 +158,8 @@ def getSTDOUT(comando , mostrarError = False):
 
 
 def try_mkdir(carpeta):
-    '''Create *carpeta* when it does not exist yet.'''
-    if not os.path.exists(carpeta):
-        os.mkdir(carpeta)
+    '''Create *carpeta* and missing parents when it does not exist yet.'''
+    os.makedirs(carpeta, exist_ok=True)
 
 # Devuelve una lista de directorios del directorio "path"
 # http://newspiritcompany.infogami.com/recursive_glob_py
@@ -373,7 +372,9 @@ class SintaxisInvalida(Exception):
 
 def getBDD():
     '''Engine of the legacy SQLite library.'''
-    db = create_engine(config.URI_ENGINE+'?check_same_thread=False', poolclass=QueuePool, pool_size=20, )
+    url = config.database_url().update_query_dict(
+        {'check_same_thread': 'False'})
+    db = create_engine(url, poolclass=QueuePool, pool_size=20)
     return db
 
 
