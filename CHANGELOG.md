@@ -1,3 +1,115 @@
+## [0.5] - 2026-12-19
+
+### English
+
+#### Changed
+
+- Wiithon-NG is now a **Qt-only** application (`docs/REFACTOR-PLAN.md` phase 5).
+  The GTK3 interface, its command line and the shared helpers that served them
+  are gone, so `wiithon_ng.py` is the only entry point and the project no longer
+  depends on PyGObject, GTK3, Pycairo or the Python `libxml2` binding.
+- `config.py` no longer exposes `LOADING_APP`, the `recursos/glade` and
+  `recursos/imagenes/accesorio` paths, `WIITHON_DONATE_HTML`, `LOCALE` and the
+  CLI-only display constants; `util.py` lost the lazy GTK proxy, the PEP 562
+  `Entry` class, `setLanguage()` and `configurarLenguaje()`. `import util` and
+  the Qt start-up no longer touch `gi` or `legacy`.
+- `Makefile`: the Bazaar, debhelper/PPA, gettext and Python 2 targets are gone;
+  it keeps the Qt entry points (`run-qt`, `qt-compile`, `qt-smoke`, `qt-check`,
+  `test`), `compile` for the native helpers and the `DESTDIR` install rules,
+  which now copy only the Qt code, `scripts/` and `recursos/`.
+- `packaging/arch/PKGBUILD` (and `.SRCINFO`): the `wiithon-ng-gtk` launcher,
+  `legacy/`, the gettext catalogues and the man pages are no longer installed;
+  `depends` drops `python-gobject`, `gtk3`, `python-cairo` and `libxml2`, and
+  `makedepends` drops `gettext`.
+- `packaging/debian/build-deb.sh`: the `.deb` contains the Qt application only;
+  `python3-gi`, `gir1.2-gtk-3.0`, `wiithon-ng-gtk`, `legacy/` and the gettext
+  translations were removed from the staging rules.
+- `.github/workflows/build-packages.yml`: the Arch container no longer installs
+  GTK/PyGObject/Pycairo and neither job installs gettext.
+- Tests: `tests/test_no_gtk_in_qt.py` now scans every Python source of the tree
+  (Qt shell, shared layer, tests, build scripts), asserts that the retired paths
+  are gone and that no packager or build file mentions the retired entry
+  points; `tests/test_packaging_layout.py` pins the Qt-only packaging layout and
+  the absence of GTK dependencies.
+
+#### Removed
+
+- `legacy/` (the 18 GTK/CLI modules plus `__init__.py` and its README),
+  `wiithon_ng_gtk.py`, `recursos/glade/`, `po/` (gettext catalogues and man
+  pages), the root `debian/` debhelper tree, `python2_pkgs/` and
+  `wiithon_extract.sh`.
+- The C helper sources, `doc/` (including `doc/LICENCIA`), `LICENSE`,
+  `recursos/icons/`, `recursos/imagenes/`, `recursos/nautilus-wiithon-ng-extension/`
+  and `packaging/debian/build-deb.sh` are kept.
+
+#### Verification
+
+- `QT_QPA_PLATFORM=offscreen pytest -q` → `658 passed, 1 skipped` (the skip
+  needs `makepkg`), `compileall` clean, `make-srcinfo.py --check` passes,
+  `bash -n` passes for `scripts/*.sh` and `packaging/debian/build-deb.sh`.
+- The Arch `package()` rules and `build-deb.sh` were simulated into temporary
+  roots: `103` files (Arch) and the `.deb` contain no `legacy/`, GTK launcher,
+  gettext catalogue, man page or `python2_pkgs` entry, and the Qt entry point,
+  `scripts/`, shared modules and native helpers land on the expected paths.
+- A whole-tree grep finds no active reference to `legacy`, `wiithon_ng_gtk`,
+  `recursos/glade`, `python2_pkgs`, `wiithon_extract.sh`, `gi_compat`,
+  `python-gobject`, `gtk3`, `python3-gi` or `gir1.2-gtk` (historical notes and
+  this changelog aside).
+- Not verified here: real WBFS/FAT32 media still needs
+  `docs/ACCEPTANCE-hardware.md`, and the packages were not built with `makepkg`
+  (it is not installed in this environment).
+
+### 中文
+
+#### 变更
+
+- Wiithon-NG 现在是**纯 Qt** 应用（`docs/REFACTOR-PLAN.md` 阶段 5）。GTK3 界面、
+  其命令行以及为它们服务的辅助代码全部移除，`wiithon_ng.py` 成为唯一入口，
+  项目不再依赖 PyGObject、GTK3、Pycairo 与 Python 的 `libxml2` 绑定。
+- `config.py` 不再暴露 `LOADING_APP`、`recursos/glade` 与
+  `recursos/imagenes/accesorio` 路径、`WIITHON_DONATE_HTML`、`LOCALE` 以及仅供
+  命令行使用的显示常量；`util.py` 去掉 GTK 惰性代理、PEP 562 的 `Entry`、
+  `setLanguage()` 与 `configurarLenguaje()`。`import util` 与 Qt 启动不再触碰
+  `gi`/`legacy`。
+- `Makefile`：删除 Bazaar、debhelper/PPA、gettext 与 Python 2 相关目标；保留 Qt
+  入口（`run-qt`、`qt-compile`、`qt-smoke`、`qt-check`、`test`）、原生工具的
+  `compile` 与 `DESTDIR` 安装规则，安装内容只剩 Qt 代码、`scripts/` 与
+  `recursos/`。
+- `packaging/arch/PKGBUILD`（含 `.SRCINFO`）：不再安装 `wiithon-ng-gtk` 启动器、
+  `legacy/`、gettext 翻译与 man 手册；`depends` 去掉 `python-gobject`、`gtk3`、
+  `python-cairo` 与 `libxml2`，`makedepends` 去掉 `gettext`。
+- `packaging/debian/build-deb.sh`：`.deb` 只包含 Qt 应用；暂存规则中删除
+  `python3-gi`、`gir1.2-gtk-3.0`、`wiithon-ng-gtk`、`legacy/` 与 gettext 翻译。
+- `.github/workflows/build-packages.yml`：Arch 容器不再安装
+  GTK/PyGObject/Pycairo，两个 job 都不再安装 gettext。
+- 测试：`tests/test_no_gtk_in_qt.py` 改为扫描全仓 Python 源码（Qt 外壳、共享层、
+  测试与构建脚本），断言退役路径已不存在，且任何打包/构建文件都不再提及退役
+  入口；`tests/test_packaging_layout.py` 固定纯 Qt 打包布局并校验不再有 GTK
+  依赖。
+
+#### 删除
+
+- `legacy/`（18 个 GTK/CLI 模块及 `__init__.py`、README）、`wiithon_ng_gtk.py`、
+  `recursos/glade/`、`po/`（gettext 目录与 man 手册）、根目录 `debian/`
+  debhelper 树、`python2_pkgs/` 与 `wiithon_extract.sh`。
+- 保留 C 辅助工具源码、`doc/`（含 `doc/LICENCIA`）、`LICENSE`、
+  `recursos/icons/`、`recursos/imagenes/`、
+  `recursos/nautilus-wiithon-ng-extension/` 与 `packaging/debian/build-deb.sh`。
+
+#### 验证
+
+- `QT_QPA_PLATFORM=offscreen pytest -q` → `658 passed, 1 skipped`（跳过项需
+  `makepkg`），`compileall` 无输出，`make-srcinfo.py --check` 通过，
+  `scripts/*.sh` 与 `packaging/debian/build-deb.sh` 的 `bash -n` 通过。
+- Arch `package()` 与 `build-deb.sh` 已模拟安装到临时根目录：Arch 侧 `103` 个
+  文件、`.deb` 内容中均无 `legacy/`、GTK 启动器、gettext 翻译、man 手册或
+  `python2_pkgs` 条目，Qt 入口、`scripts/`、共享模块与原生工具路径均正确。
+- 全仓 grep 已无 `legacy`、`wiithon_ng_gtk`、`recursos/glade`、`python2_pkgs`、
+  `wiithon_extract.sh`、`gi_compat`、`python-gobject`、`gtk3`、`python3-gi`、
+  `gir1.2-gtk` 的活跃引用（历史说明与本文除外）。
+- 本环境未验证：真实 WBFS/FAT32 介质仍需按 `docs/ACCEPTANCE-hardware.md`
+  验收；环境无 `makepkg`，未做实体 Arch 打包。
+
 ## [0.4] - 2026-12-18
 
 ### English

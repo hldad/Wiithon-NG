@@ -306,3 +306,16 @@
 - **验证：** 文档相对链接检查（README、README_CN、AGENTS、CHANGELOG 与
   `docs/*.md`）全部可解析；`git diff --check` 通过。
 - **未解决：** 无。
+
+### `chore(release): bump version to 0.5` 审查
+
+- **范围：** `CHANGELOG.md` 新增 `## [0.5] - 2026-12-19`（English / 中文，含变更、
+  删除与验证）；`doc/VERSION` 增加 `("0.5", 4)`，`doc/REVISION` 提升到 `4`；
+  `packaging/arch/PKGBUILD` 的 `pkgver=0.5` 与 `.SRCINFO` 已在前一提交同步。
+- **结果：** 未发现代码问题。核对项：`python3 doc/VERSION 3` → `0.4`、
+  `python3 doc/VERSION 4` → `0.5`（旧映射仍可读）；`make-srcinfo.py --check`
+  通过；CHANGELOG 0.5 英/中段落内容对应，0.4 及更早段落未被改写。
+- **验证：** 完整 `QT_QPA_PLATFORM=offscreen pytest -q` → `658 passed, 1 skipped`；
+  `compileall` 退出码 0；无头启动冒烟通过；`make-srcinfo.py --check` 通过；
+  `bash -n` 通过；`git diff --check` 通过。
+- **未解决：** 未创建 `v0.5` tag、未推送、未改 `main`（任务要求）。
