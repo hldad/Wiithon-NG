@@ -16,8 +16,9 @@ from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 
 import config
 from qt_app import covers
-from qt_app.covers import CoverCache, CoverRequest, CoverResult, STATUS_ERROR, \
-    STATUS_NOT_FOUND
+from qt_app.covers import (
+    STATUS_ERROR, STATUS_NOT_FOUND, CoverCache, CoverRequest, CoverResult,
+)
 
 CACHE_DIR_PREF = 'ruta_cache_caratulas'
 SHOW_THUMBNAILS_PREF = 'mostrar_caratulas'
@@ -56,6 +57,8 @@ _KIND_HINTS = {
     'disc': ('/disc/',),
     'disc_custom': ('/disccustom/',),
 }
+_ALL_KIND_HINTS = tuple(
+    hint for hints in _KIND_HINTS.values() for hint in hints)
 
 STATUS_CACHED = 'cached'
 STATUS_MISSING = 'missing'
@@ -87,10 +90,10 @@ class CoverSettings:
     def __repr__(self):
         return ('CoverSettings(show_thumbnails=%r, cache_root=%r, '
                 'cover_kind=%r, disc_kind=%r, cover_size=%r, disc_size=%r, '
-                'language=%r, provider_label=%r)') % (
+                'language=%r, provider=%r, provider_label=%r)') % (
             self.show_thumbnails, self.cache_root, self.cover_kind,
             self.disc_kind, self.cover_size, self.disc_size, self.language,
-            self.provider_label)
+            self.provider, self.provider_label)
 
 
 def _int_preference(repository, key, default):
@@ -130,7 +133,7 @@ def _classified(lines, kind):
         lower = text.lower()
         if any(hint in lower for hint in hints):
             specific.append(text)
-        elif not any(hint in lower for hint in sum(_KIND_HINTS.values(), ())):
+        elif not any(hint in lower for hint in _ALL_KIND_HINTS):
             generic.append(text)
     return (specific or generic or [''])[0]
 
@@ -140,8 +143,8 @@ def custom_provider(cover_lines, disc_lines):
     mapping = {'name': CUSTOM_PROVIDER}
     for kind in covers.KINDS:
         source = disc_lines if kind.startswith('disc') else cover_lines
-        plantilla = _template(_classified(source, kind))
-        mapping[kind] = plantilla or covers.PROVIDER_TEMPLATES[
+        template = _template(_classified(source, kind))
+        mapping[kind] = template or covers.PROVIDER_TEMPLATES[
             DEFAULT_PROVIDER][kind]
     return mapping
 

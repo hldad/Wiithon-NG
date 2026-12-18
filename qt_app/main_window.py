@@ -269,8 +269,8 @@ class MainWindow(QMainWindow):
             TaskManager(Toolchain.from_config(), max_workers=1), self)
         self.tasks.taskStarted.connect(self._on_task_started)
         self.tasks.taskProgress.connect(self._on_task_progress)
-        self.tasks.taskFinished.connect(self._on_task_finished)
-        self.tasks.taskCancelled.connect(self._on_task_cancelled)
+        self.tasks.taskFinished.connect(self._complete_batch_task)
+        self.tasks.taskCancelled.connect(self._complete_batch_task)
 
         self._columns_timer = QTimer(self)
         self._columns_timer.setSingleShot(True)
@@ -382,6 +382,10 @@ class MainWindow(QMainWindow):
         quit_action.setShortcut(QKeySequence('Ctrl+Q'))
         quit_action.triggered.connect(self.close)
 
+        self._build_menus(about, quit_action)
+
+    def _build_menus(self, about, quit_action):
+        '''Wire the File/WiiTDB/Help menus to the actions built above.'''
         file_menu = self.menuBar().addMenu(self.tr('File'))
         file_menu.addAction(self.refresh_action)
         file_menu.addSeparator()
@@ -623,38 +627,47 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(20, 20, 20, 18)
         layout.setSpacing(12)
 
-        self.cover = QLabel(self.tr('No cover'))
-        self.cover.setObjectName('cover')
-        self.cover.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.cover.setFixedSize(200, 280)
-        self.cover_status = QLabel('')
-        self.cover_status.setObjectName('artStatus')
-        self.cover_status.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        cover_row = QHBoxLayout()
-        cover_row.addStretch(1)
-        cover_column = QVBoxLayout()
-        cover_column.setSpacing(4)
-        cover_column.addWidget(self.cover)
-        cover_column.addWidget(self.cover_status)
-        cover_row.addLayout(cover_column)
-        cover_row.addStretch(1)
+        self._build_art_section(layout)
+        self._build_detail_header(layout)
+        self._build_meta_section(layout)
+        self._build_synopsis_section(layout)
+
+        layout.addStretch(1)
+
+        scroll.setWidget(content)
+        outer.addWidget(scroll, 1)
+        outer.addWidget(self._build_detail_actions())
+        return panel
+
+    def _build_art_preview(self, placeholder, width, height):
+        '''Cover/disc preview label plus its status line and centred row.'''
+        label = QLabel(placeholder)
+        label.setObjectName('cover')
+        label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        label.setFixedSize(width, height)
+
+        status = QLabel('')
+        status.setObjectName('artStatus')
+        status.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        row = QHBoxLayout()
+        row.addStretch(1)
+        column = QVBoxLayout()
+        column.setSpacing(4)
+        column.addWidget(label)
+        column.addWidget(status)
+        row.addLayout(column)
+        row.addStretch(1)
+        return label, status, row
+
+    def _build_art_section(self, layout):
+        '''Artwork previews and the download/replace/delete controls.'''
+        self.cover, self.cover_status, cover_row = self._build_art_preview(
+            self.tr('No cover'), 200, 280)
         layout.addLayout(cover_row)
 
-        self.disc = QLabel(self.tr('No disc art'))
-        self.disc.setObjectName('cover')
-        self.disc.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.disc.setFixedSize(120, 120)
-        self.disc_status = QLabel('')
-        self.disc_status.setObjectName('artStatus')
-        self.disc_status.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        disc_row = QHBoxLayout()
-        disc_row.addStretch(1)
-        disc_column = QVBoxLayout()
-        disc_column.setSpacing(4)
-        disc_column.addWidget(self.disc)
-        disc_column.addWidget(self.disc_status)
-        disc_row.addLayout(disc_column)
-        disc_row.addStretch(1)
+        self.disc, self.disc_status, disc_row = self._build_art_preview(
+            self.tr('No disc art'), 120, 120)
         layout.addLayout(disc_row)
 
         art_row = QHBoxLayout()
@@ -679,20 +692,22 @@ class MainWindow(QMainWindow):
         art_row.addWidget(self.art_delete_button)
         layout.addLayout(art_row)
 
-        batch = QHBoxLayout()
-        batch.setSpacing(6)
+        batch_row = QHBoxLayout()
+        batch_row.setSpacing(6)
         self.covers_selected_button = QPushButton(
             self.tr('Download selected'))
         self.covers_selected_button.setObjectName('coversSelected')
         self.covers_selected_button.clicked.connect(
             self.download_selected_covers)
-        batch.addWidget(self.covers_selected_button)
+        batch_row.addWidget(self.covers_selected_button)
         self.covers_all_button = QPushButton(self.tr('Download all'))
         self.covers_all_button.setObjectName('coversAll')
         self.covers_all_button.clicked.connect(self.download_all_covers)
-        batch.addWidget(self.covers_all_button)
-        layout.addLayout(batch)
+        batch_row.addWidget(self.covers_all_button)
+        layout.addLayout(batch_row)
 
+    def _build_detail_header(self, layout):
+        '''Game title, ID/partition chips and the metadata notice.'''
         self.detail_title = QLabel(self.tr('No game selected'))
         self.detail_title.setObjectName('detailTitle')
         self.detail_title.setWordWrap(True)
@@ -715,6 +730,8 @@ class MainWindow(QMainWindow):
         self.detail_notice.setVisible(False)
         layout.addWidget(self.detail_notice)
 
+    def _build_meta_section(self, layout):
+        '''Separator, metadata grid and trailing separator.'''
         layout.addWidget(self._separator())
 
         self.meta_box = QWidget()
@@ -738,6 +755,8 @@ class MainWindow(QMainWindow):
 
         layout.addWidget(self._separator())
 
+    def _build_synopsis_section(self, layout):
+        '''Description heading and body.'''
         synopsis_title = QLabel(self.tr('DESCRIPTION'))
         synopsis_title.setObjectName('sectionTitle')
         layout.addWidget(synopsis_title)
@@ -747,13 +766,6 @@ class MainWindow(QMainWindow):
         self.synopsis.setWordWrap(True)
         self.synopsis.setAlignment(Qt.AlignmentFlag.AlignTop)
         layout.addWidget(self.synopsis)
-
-        layout.addStretch(1)
-
-        scroll.setWidget(content)
-        outer.addWidget(scroll, 1)
-        outer.addWidget(self._build_detail_actions())
-        return panel
 
     def _build_detail_actions(self):
         self.actions_bar = QWidget()
@@ -1386,26 +1398,30 @@ class MainWindow(QMainWindow):
         self.synopsis.setText(self.tr(
             'Use Extract or Delete to act on every selected game.'))
 
+    def _show_empty_details(self):
+        '''Reset the panel when the selection is empty.'''
+        self._clear_art()
+        self.detail_notice.setVisible(False)
+        self.detail_title.setText(self.tr('No game selected'))
+        self.chip_id.setText('—')
+        self.chip_partition.setText('—')
+        for value in self.meta_values.values():
+            value.setText('—')
+        self.synopsis.setText(self.tr('Select a game to see its details.'))
+
     def _show_game(self, game):
         if game is None:
-            self._clear_art()
-            self.detail_notice.setVisible(False)
-            self.detail_title.setText(self.tr('No game selected'))
-            self.chip_id.setText('—')
-            self.chip_partition.setText('—')
-            for value in self.meta_values.values():
-                value.setText('—')
-            self.synopsis.setText(self.tr('Select a game to see its details.'))
+            self._show_empty_details()
             return
 
-        detalles = repository.load_details(game)
+        details = repository.load_details(game)
         self._render_game_art(game)
 
-        self.detail_title.setText(detalles.game.title or detalles.game.idgame)
-        self.chip_id.setText(detalles.game.idgame or '—')
-        self.chip_partition.setText(detalles.game.device or '—')
+        self.detail_title.setText(details.game.title or details.game.idgame)
+        self.chip_id.setText(details.game.idgame or '—')
+        self.chip_partition.setText(details.game.device or '—')
 
-        if detalles.has_metadata:
+        if details.has_metadata:
             self.detail_notice.setVisible(False)
         else:
             self.detail_notice.setText(
@@ -1413,16 +1429,16 @@ class MainWindow(QMainWindow):
                         'library entry is shown.'))
             self.detail_notice.setVisible(True)
 
-        self.meta_values['size'].setText('%.2f GB' % detalles.game.size_gb)
-        self.meta_values['region'].setText(detalles.region or '—')
-        self.meta_values['developer'].setText(detalles.developer or '—')
-        self.meta_values['publisher'].setText(detalles.publisher or '—')
-        self.meta_values['release'].setText(detalles.release or '—')
-        self.meta_values['genres'].setText(detalles.genres or '—')
-        self.meta_values['players'].setText(detalles.players or '—')
+        self.meta_values['size'].setText('%.2f GB' % details.game.size_gb)
+        self.meta_values['region'].setText(details.region or '—')
+        self.meta_values['developer'].setText(details.developer or '—')
+        self.meta_values['publisher'].setText(details.publisher or '—')
+        self.meta_values['release'].setText(details.release or '—')
+        self.meta_values['genres'].setText(details.genres or '—')
+        self.meta_values['players'].setText(details.players or '—')
 
         self.synopsis.setText(
-            detalles.synopsis
+            details.synopsis
             or self.tr('No description available for this game yet.'))
 
     # -------------------------------------------------------------------- art
@@ -1582,11 +1598,11 @@ class MainWindow(QMainWindow):
 
         search = menu.addMenu(self.tr('Search the web'))
         search.setObjectName('contextSearch')
-        for label, key, defecto in SEARCH_ENGINES:
+        for label, key, default in SEARCH_ENGINES:
             action = search.addAction(label)
             action.setObjectName('contextSearch%s' % label)
             action.triggered.connect(
-                lambda _=False, c=key, d=defecto, j=game:
+                lambda _=False, c=key, d=default, j=game:
                 self._open_url(self._search_url(c, d, j),
                                self.tr('Search the web')))
         return menu
@@ -1606,9 +1622,9 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(
             self.tr('Copied to the clipboard'), 2000)
 
-    def _search_url(self, key, defecto, game):
+    def _search_url(self, key, default, game):
         '''Fill a search template from the preferences with the game title.'''
-        template = repository.get_preference(key, defecto)
+        template = repository.get_preference(key, default)
         title = urllib.parse.quote(game.title or game.idgame, safe='')
         if '%s' not in template:
             return template
@@ -1721,11 +1737,11 @@ class MainWindow(QMainWindow):
             return False
         try:
             with open(path, 'rb') as stream:
-                datos = stream.read()
+                data = stream.read()
         except OSError as error:
             QMessageBox.warning(self, self.tr('Replace artwork'), str(error))
             return False
-        result = self.covers.replace(game.idgame, kind, datos)
+        result = self.covers.replace(game.idgame, kind, data)
         if not result.ok:
             QMessageBox.warning(
                 self, self.tr('Replace artwork'),
@@ -1962,6 +1978,35 @@ class MainWindow(QMainWindow):
             'add_folder', tasks, self.tr('Adding folder…'),
             collect=self._collect_directory_task, preset=preset)
 
+    def _prompt_extract_options(self, title):
+        '''Ask for the target folder and format shared by one/many extracts.
+
+        Returns ``(folder, format, wbfs_format)`` or ``None`` when the user
+        cancels or another write is already running.
+        '''
+        start_dir = repository.get_preference(EXTRACT_DIR_PREF, os.getcwd())
+        destination = QFileDialog.getExistingDirectory(self, title, start_dir)
+        if not destination:
+            return None
+
+        labels = [self.tr('ISO image'), self.tr('WBFS image'),
+                  self.tr('WDF image')]
+        label, accepted = QInputDialog.getItem(
+            self, title, self.tr('Output format'), labels, 0, False)
+        if not accepted or not label:
+            return None
+        format = EXTRACT_FORMATS[labels.index(label)]
+
+        if self._write_busy():
+            self.statusBar().showMessage(
+                self.tr('Wait for the current operation to finish'), 3000)
+            return None
+
+        destination = os.path.abspath(destination)
+        output_format = repository.get_preference(
+            WBFS_OUTPUT_PREF, repository.DEFAULT_WBFS_OUTPUT)
+        return destination, format, output_format
+
     def extract_game(self):
         '''Extract the selection through the task queue.
 
@@ -1976,29 +2021,11 @@ class MainWindow(QMainWindow):
             return
         game = games[0]
 
-        start_dir = repository.get_preference(EXTRACT_DIR_PREF, os.getcwd())
-        destination = QFileDialog.getExistingDirectory(
-            self, self.tr('Extract game'), start_dir)
-        if not destination:
+        options = self._prompt_extract_options(self.tr('Extract game'))
+        if options is None:
             return
+        destination, format, output_format = options
 
-        labels = [self.tr('ISO image'), self.tr('WBFS image'),
-                     self.tr('WDF image')]
-        label, accepted = QInputDialog.getItem(
-            self, self.tr('Extract game'), self.tr('Output format'),
-            labels, 0, False)
-        if not accepted or not label:
-            return
-        format = EXTRACT_FORMATS[labels.index(label)]
-
-        if self._write_busy():
-            self.statusBar().showMessage(
-                self.tr('Wait for the current operation to finish'), 3000)
-            return
-
-        destination = os.path.abspath(destination)
-        output_format = repository.get_preference(
-            WBFS_OUTPUT_PREF, repository.DEFAULT_WBFS_OUTPUT)
         target = repository.extract_target(
             game, destination, format, wbfs_format=output_format)
         if target.existing:
@@ -2059,29 +2086,10 @@ class MainWindow(QMainWindow):
         accepted game becomes one task; the queue serialises them and the
         progress dialog reports the current position over the total.
         '''
-        start_dir = repository.get_preference(EXTRACT_DIR_PREF, os.getcwd())
-        destination = QFileDialog.getExistingDirectory(
-            self, self.tr('Extract games'), start_dir)
-        if not destination:
+        options = self._prompt_extract_options(self.tr('Extract games'))
+        if options is None:
             return
-
-        labels = [self.tr('ISO image'), self.tr('WBFS image'),
-                     self.tr('WDF image')]
-        label, accepted = QInputDialog.getItem(
-            self, self.tr('Extract games'), self.tr('Output format'),
-            labels, 0, False)
-        if not accepted or not label:
-            return
-        format = EXTRACT_FORMATS[labels.index(label)]
-
-        if self._write_busy():
-            self.statusBar().showMessage(
-                self.tr('Wait for the current operation to finish'), 3000)
-            return
-
-        destination = os.path.abspath(destination)
-        output_format = repository.get_preference(
-            WBFS_OUTPUT_PREF, repository.DEFAULT_WBFS_OUTPUT)
+        destination, format, output_format = options
 
         prepared = []
         existing = []
@@ -2159,6 +2167,25 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------- clone / convert
 
+    def _choose_clone_target(self, title, source):
+        '''Ask for one of the other WBFS partitions, or return ``''``.'''
+        candidates = self._clone_targets(source)
+        if not candidates:
+            QMessageBox.information(
+                self, title,
+                self.tr('No other WBFS partition is available as the clone '
+                        'target.'))
+            return ''
+
+        labels = ['%s · %s (%.1f GB free)'
+                  % (partition.device, partition.title, partition.free_gb)
+                  for partition in candidates]
+        label, accepted = QInputDialog.getItem(
+            self, title, self.tr('Target partition'), labels, 0, False)
+        if not accepted or not label:
+            return ''
+        return candidates[labels.index(label)].device
+
     def clone_game(self):
         '''Clone the selected game 1:1 into another WBFS partition.
 
@@ -2180,23 +2207,10 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, self.tr('Clone game'), str(error))
             return
         source = self._partition_for(game.device)
-        candidates = self._clone_targets(source)
-        if not candidates:
-            QMessageBox.information(
-                self, self.tr('Clone game'),
-                self.tr('No other WBFS partition is available as the clone '
-                        'target.'))
+        destination = self._choose_clone_target(
+            self.tr('Clone game'), source)
+        if not destination:
             return
-
-        labels = ['%s · %s (%.1f GB free)'
-                     % (partition.device, partition.title, partition.free_gb)
-                     for partition in candidates]
-        label, accepted = QInputDialog.getItem(
-            self, self.tr('Clone game'), self.tr('Target partition'),
-            labels, 0, False)
-        if not accepted or not label:
-            return
-        destination = candidates[labels.index(label)].device
 
         target = repository.clone_target(game, destination)
         if not target.ok:
@@ -2277,23 +2291,10 @@ class MainWindow(QMainWindow):
                 self, self.tr('Clone all games'), str(error))
             return
 
-        candidates = self._clone_targets(source)
-        if not candidates:
-            QMessageBox.information(
-                self, self.tr('Clone all games'),
-                self.tr('No other WBFS partition is available as the clone '
-                        'target.'))
+        destination = self._choose_clone_target(
+            self.tr('Clone all games'), source)
+        if not destination:
             return
-
-        labels = ['%s · %s (%.1f GB free)'
-                     % (partition.device, partition.title, partition.free_gb)
-                     for partition in candidates]
-        label, accepted = QInputDialog.getItem(
-            self, self.tr('Clone all games'), self.tr('Target partition'),
-            labels, 0, False)
-        if not accepted or not label:
-            return
-        destination = candidates[labels.index(label)].device
 
         plan = repository.clone_all_target(source.device, destination)
         if not plan.ok:
@@ -2640,32 +2641,14 @@ class MainWindow(QMainWindow):
         return True
 
     def _show_wiitdb_progress(self, title):
-        self._wiitdb_progress = QProgressDialog(self)
-        self._wiitdb_progress.setLabelText(title)
-        self._wiitdb_progress.setRange(0, 0)
-        self._wiitdb_progress.setWindowTitle(self.tr('Wiithon'))
-        self._wiitdb_progress.setWindowModality(
-            Qt.WindowModality.WindowModal)
-        self._wiitdb_progress.setMinimumDuration(0)
-        self._wiitdb_progress.setAutoClose(False)
-        self._wiitdb_progress.setAutoReset(False)
-        self._wiitdb_cancel_button = QPushButton(
-            self.tr('Cancel'), self._wiitdb_progress)
-        self._wiitdb_progress.setCancelButton(self._wiitdb_cancel_button)
-        self._wiitdb_progress.canceled.connect(self._cancel_wiitdb)
-        self._wiitdb_progress.show()
+        (self._wiitdb_progress,
+         self._wiitdb_cancel_button) = self._new_progress_dialog(
+            title, self._cancel_wiitdb, True)
 
     def _cancel_wiitdb(self):
-        event = self._wiitdb_cancel
-        if event is None or event.is_set():
-            return
-        event.set()
-        dialog = self._wiitdb_progress
-        if dialog is not None:
-            dialog.setLabelText(self.tr('Cancelling…'))
-        button = self._wiitdb_cancel_button
-        if button is not None:
-            button.setEnabled(False)
+        self._cancel_progress(
+            self._wiitdb_cancel, self._wiitdb_progress,
+            self._wiitdb_cancel_button)
 
     def _close_wiitdb_progress(self):
         dialog = self._wiitdb_progress
@@ -2809,38 +2792,54 @@ class MainWindow(QMainWindow):
         self._write_thread.start()
         return True
 
+    def _new_progress_dialog(self, title, cancel_slot, with_cancel_button=False):
+        '''Create, wire and show a modal progress dialog.
+
+        Returns ``(dialog, cancel_button)``; the button is ``None`` unless
+        *with_cancel_button* is set, in which case it is also the dialog's
+        cancel button.
+        '''
+        dialog = QProgressDialog(self)
+        dialog.setLabelText(title)
+        dialog.setRange(0, 0)
+        dialog.setWindowTitle(self.tr('Wiithon'))
+        dialog.setWindowModality(Qt.WindowModality.WindowModal)
+        dialog.setMinimumDuration(0)
+        dialog.setAutoClose(False)
+        dialog.setAutoReset(False)
+        button = None
+        if with_cancel_button:
+            button = QPushButton(self.tr('Cancel'), dialog)
+            dialog.setCancelButton(button)
+        dialog.canceled.connect(cancel_slot)
+        dialog.show()
+        return dialog, button
+
+    def _cancel_progress(self, event, dialog, button):
+        '''Set the cancel event and disable the button, once.'''
+        if event is None or event.is_set():
+            return
+        event.set()
+        if dialog is not None:
+            dialog.setLabelText(self.tr('Cancelling…'))
+        if button is not None:
+            button.setEnabled(False)
+
     def _show_write_progress(self, title):
         '''Cancelable progress dialog for one write helper.
 
         It starts indeterminate; `_on_write_progress` turns it into a
         percentage bar once the helper prints one.
         '''
-        self._write_progress = QProgressDialog(self)
-        self._write_progress.setLabelText(title)
-        self._write_progress.setRange(0, 0)
-        self._write_progress.setWindowTitle(self.tr('Wiithon'))
-        self._write_progress.setWindowModality(Qt.WindowModality.WindowModal)
-        self._write_progress.setMinimumDuration(0)
-        self._write_progress.setAutoClose(False)
-        self._write_progress.setAutoReset(False)
-        self._write_cancel_button = QPushButton(
-            self.tr('Cancel'), self._write_progress)
-        self._write_progress.setCancelButton(self._write_cancel_button)
-        self._write_progress.canceled.connect(self._cancel_write)
-        self._write_progress.show()
+        (self._write_progress,
+         self._write_cancel_button) = self._new_progress_dialog(
+            title, self._cancel_write, True)
 
     def _cancel_write(self):
         '''Ask the running helper to stop; the worker reports back later.'''
-        event = self._write_cancel
-        if event is None or event.is_set():
-            return
-        event.set()
-        dialog = self._write_progress
-        if dialog is not None:
-            dialog.setLabelText(self.tr('Cancelling…'))
-        button = self._write_cancel_button
-        if button is not None:
-            button.setEnabled(False)
+        self._cancel_progress(
+            self._write_cancel, self._write_progress,
+            self._write_cancel_button)
 
     def _close_write_progress(self):
         dialog = self._write_progress
@@ -3023,15 +3022,8 @@ class MainWindow(QMainWindow):
         return True
 
     def _show_progress(self, title):
-        self._progress = QProgressDialog(
-            title, self.tr('Cancel'), 0, 0, self)
-        self._progress.setWindowTitle(self.tr('Wiithon'))
-        self._progress.setWindowModality(Qt.WindowModality.WindowModal)
-        self._progress.setMinimumDuration(0)
-        self._progress.setAutoClose(False)
-        self._progress.setAutoReset(False)
-        self._progress.canceled.connect(self._cancel_batch)
-        self._progress.show()
+        self._progress, _ = self._new_progress_dialog(
+            title, self._cancel_batch, True)
 
     def _on_task_started(self, task):
         batch = self._batch
@@ -3129,12 +3121,6 @@ class MainWindow(QMainWindow):
             dialog.setLabelText(
                 self.tr('%s (%d%%)') % (entry[1], int(progress.percent)))
 
-    def _on_task_finished(self, task):
-        self._complete_batch_task(task)
-
-    def _on_task_cancelled(self, task):
-        self._complete_batch_task(task)
-
     def _complete_batch_task(self, task):
         batch = self._batch
         entry = batch['tasks'].get(task.id) if batch is not None else None
@@ -3216,7 +3202,26 @@ class MainWindow(QMainWindow):
             self._progress.deleteLater()
             self._progress = None
         self._update_actions()
+        self._report_batch_result(batch)
 
+        if self._close_pending:
+            self._close_pending = False
+            QTimer.singleShot(0, self.close)
+            return
+        targets = batch.get('switch_to')
+        if targets:
+            # Clone all: show the target partition so its new games are
+            # visible instead of leaving the sidebar on the source.
+            self._remembered_device = targets
+            self.sidebar_list.setCurrentRow(-1)
+        if batch['kind'] == 'cover':
+            self._refresh_cover_ui(request=False)
+        elif targets or batch['added'] or batch['cancelled']:
+            self._refresh_after_write(
+                ('row', -1) if targets else batch['selection'])
+
+    def _report_batch_result(self, batch):
+        '''Show the batch dialogs and the matching status-bar message.'''
         summary_kinds = ('add_archive', 'add_folder', 'clone_all')
         if batch.get('kind') in summary_kinds:
             title, summary, failures = self._batch_summary(batch)
@@ -3271,22 +3276,6 @@ class MainWindow(QMainWindow):
                 self.statusBar().showMessage(
                     self.tr('Operation cancelled'), 5000)
 
-        if self._close_pending:
-            self._close_pending = False
-            QTimer.singleShot(0, self.close)
-            return
-        targets = batch.get('switch_to')
-        if targets:
-            # Clone all: show the target partition so its new games are
-            # visible instead of leaving the sidebar on the source.
-            self._remembered_device = targets
-            self.sidebar_list.setCurrentRow(-1)
-        if batch['kind'] == 'cover':
-            self._refresh_cover_ui(request=False)
-        elif targets or batch['added'] or batch['cancelled']:
-            self._refresh_after_write(
-                ('row', -1) if targets else batch['selection'])
-
     def _cancel_batch(self):
         if self._batch is None or self._batch['cancelling']:
             return
@@ -3305,10 +3294,10 @@ class MainWindow(QMainWindow):
 
     def _save_column_widths(self):
         header = self.table.horizontalHeader()
-        valores = ','.join(
+        values = ','.join(
             str(header.sectionSize(column))
             for column in COLUMN_WIDTHS_COLUMNS)
-        repository.set_preference(COLUMN_WIDTHS_PREF, valores, 'string')
+        repository.set_preference(COLUMN_WIDTHS_PREF, values, 'string')
 
     def _restore_column_widths(self):
         raw = repository.get_preference(COLUMN_WIDTHS_PREF, '')

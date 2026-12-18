@@ -70,14 +70,17 @@ class GameTableModel(QAbstractTableModel):
             return self._rows[row]
         return None
 
+    def _matches(self, game):
+        '''Whether one game passes the partition and text filters.'''
+        if self._device and game.device != self._device:
+            return False
+        if not self._text:
+            return True
+        return (self._text in game.title.lower()
+                or self._text in game.idgame.lower())
+
     def _rebuild(self):
-        rows = [
-            game for game in self._games
-            if (not self._device or game.device == self._device)
-            and (not self._text
-                 or self._text in game.title.lower()
-                 or self._text in game.idgame.lower())
-        ]
+        rows = [game for game in self._games if self._matches(game)]
         if self._release_order:
             # Newest release first, games without WIITDB date at the bottom;
             # titles stay alphabetical inside both groups.

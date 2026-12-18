@@ -187,7 +187,7 @@ def test_progress_text_describes_the_import_stages():
 
 def test_worker_update_downloads_imports_and_reports_progress(
         empty_library, tmp_path):
-    archivo = write_zip(tmp_path / 'payload.zip')
+    write_zip(tmp_path / 'payload.zip')
     fetcher = PayloadFetcher(payload=(tmp_path / 'payload.zip').read_bytes())
     worker = wiitdb_ui.WiiTdbWorker(
         wiitdb_ui.UPDATE, url=URL, languages=('EN',),

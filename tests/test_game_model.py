@@ -5,8 +5,6 @@
 
 import unittest
 
-import qt_support as support
-
 from PySide6.QtCore import Qt
 
 from qt_app.models import GameTableModel

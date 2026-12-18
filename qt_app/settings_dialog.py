@@ -144,14 +144,14 @@ class SettingsDialog(QDialog):
         layout.setContentsMargins(18, 16, 18, 14)
         layout.setSpacing(12)
 
-        pestañas = QTabWidget()
-        pestañas.addTab(self._build_general(), self.tr('General'))
-        pestañas.addTab(self._build_paths(), self.tr('Paths'))
-        pestañas.addTab(self._build_covers(), self.tr('Covers'))
-        pestañas.addTab(self._build_wiitdb(), self.tr('WiiTDB'))
-        pestañas.addTab(self._build_search(), self.tr('Search'))
-        pestañas.addTab(self._build_colours(), self.tr('Colors'))
-        layout.addWidget(pestañas)
+        tabs = QTabWidget()
+        tabs.addTab(self._build_general(), self.tr('General'))
+        tabs.addTab(self._build_paths(), self.tr('Paths'))
+        tabs.addTab(self._build_covers(), self.tr('Covers'))
+        tabs.addTab(self._build_wiitdb(), self.tr('WiiTDB'))
+        tabs.addTab(self._build_search(), self.tr('Search'))
+        tabs.addTab(self._build_colours(), self.tr('Colors'))
+        layout.addWidget(tabs)
 
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok
@@ -377,16 +377,18 @@ class SettingsDialog(QDialog):
                 ('black', 'darkgreen', 'darkblue')[number - 1])
         return page
 
+    def _translated_choices(self, options):
+        '''Translate the display text of every ``(value, label)`` pair.'''
+        return tuple((value, self.tr(label)) for value, label in options)
+
     def _wiitdb_languages(self):
-        return tuple((code, self.tr(text))
-                     for code, text in WIITDB_LANGUAGES)
+        return self._translated_choices(WIITDB_LANGUAGES)
 
     def _colour_choices(self):
-        return tuple((code, self.tr(text)) for code, text in COLOURS)
+        return self._translated_choices(COLOURS)
 
     def _cover_languages(self):
-        return tuple((code, self.tr(text))
-                     for code, text in COVER_LANGUAGES)
+        return self._translated_choices(COVER_LANGUAGES)
 
     def _cover_types(self):
         return (

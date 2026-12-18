@@ -10,7 +10,6 @@ refresh of the target partition (clone) or the reported output path
 (conversion).
 '''
 
-import os
 import threading
 import time
 from unittest import mock
