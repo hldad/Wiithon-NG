@@ -291,10 +291,6 @@ class PartitionInfo:
     def title(self):
         return self.vendor.strip() or self.device
 
-    @property
-    def usage(self):
-        return 0.0 if self.total_gb <= 0 else self.used_gb / self.total_gb
-
 
 @dataclass(frozen=True)
 class GameInfo:
@@ -2836,10 +2832,6 @@ class CloneAllResult:
     cancelled: bool = False
     refresh_device: str = ''
     warnings: tuple = ()
-
-    @property
-    def cloned_count(self):
-        return len(self.cloned)
 
     @property
     def ok(self):
