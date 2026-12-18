@@ -328,6 +328,12 @@ def _wait(seconds, cancel):
         time.sleep(seconds)
 
 
+def _schedule_retry(on_progress, attempt, attempts, retry_delay, cancel):
+    '''Report the failed attempt and wait before the next download try.'''
+    _emit(on_progress, 'retry', attempt, attempts - 1)
+    _wait(retry_delay, cancel)
+
+
 def download_wiitdb(url=DEFAULT_URL, destination=None, *, fetcher=None,
                     proxy=None, timeout=DEFAULT_TIMEOUT,
                     retries=DEFAULT_RETRIES,
@@ -363,20 +369,20 @@ def download_wiitdb(url=DEFAULT_URL, destination=None, *, fetcher=None,
         except Exception as exc:
             last_error = exc
             _remove(destination)
-            if attempt < attempts:
-                _emit(on_progress, 'retry', attempt, attempts - 1)
-                _wait(retry_delay, cancel)
-                continue
-            break
+            if attempt >= attempts:
+                break
+            _schedule_retry(on_progress, attempt, attempts, retry_delay,
+                            cancel)
+            continue
 
         if not os.path.isfile(destination) or os.path.getsize(destination) == 0:
             last_error = WiiTdbDownloadError('downloaded file is empty')
             _remove(destination)
-            if attempt < attempts:
-                _emit(on_progress, 'retry', attempt, attempts - 1)
-                _wait(retry_delay, cancel)
-                continue
-            break
+            if attempt >= attempts:
+                break
+            _schedule_retry(on_progress, attempt, attempts, retry_delay,
+                            cancel)
+            continue
         _emit(on_progress, 'download', os.path.getsize(destination),
               os.path.getsize(destination))
         return destination
@@ -742,8 +748,27 @@ def _upsert_game(session, caches, elem, *, idgame, languages, primary_language):
         session.add(game)
 
     changed = created
+    changed |= _apply_game_scalars(game, elem, regions)
+    changed |= _apply_descriptions(game, locales)
+    changed |= _set_text(
+        game, 'name',
+        _game_title(source_locales, locales, primary_language, source_name,
+                    idgame))
 
-    # scalar fields: never erase a value when the new entry omits it
+    changed |= _apply_genres(game, caches, elem)
+    changed |= _apply_rating(game, caches, elem)
+    changed |= _apply_features(game, caches, elem)
+    changed |= _apply_accessories(game, caches, elem)
+    changed |= _apply_roms(game, elem)
+
+    if created:
+        return 'added'
+    return 'updated' if changed else 'skipped'
+
+
+def _apply_game_scalars(game, elem, regions):
+    '''Update the scalar fields; a missing value never erases a stored one.'''
+    changed = False
     if regions:
         changed |= _set_text(game, 'region', regions[0])
     changed |= _set_text(game, 'developer', _text(elem, 'developer'))
@@ -767,19 +792,23 @@ def _upsert_game(session, caches, elem, *, idgame, languages, primary_language):
         changed |= _set_players(
             game, 'input_players',
             _int_or_default(_attr(input_elem, 'players'), 0), True)
+    return changed
 
-    # descriptions (one row per language)
-    existing_descriptions = {
+
+def _apply_descriptions(game, locales):
+    '''Merge the per-language titles/synopses of one game.'''
+    changed = False
+    existing = {
         _normalise_language(description.lang): description
         for description in game.descripciones
     }
     for lang, (title, synopsis) in locales.items():
-        description = existing_descriptions.get(lang)
+        description = existing.get(lang)
         if description is None:
             description = JuegoDescripcion(
                 lang=lang, title=title, synopsis=synopsis)
             game.descripciones.append(description)
-            existing_descriptions[lang] = description
+            existing[lang] = description
             changed = True
         else:
             if title and description.title != title:
@@ -788,72 +817,102 @@ def _upsert_game(session, caches, elem, *, idgame, languages, primary_language):
             if synopsis and description.synopsis != synopsis:
                 description.synopsis = synopsis
                 changed = True
+    return changed
 
-    # the primary language drives the catalogue title, even when only a
-    # different language subset is stored
-    title = ''
+
+def _game_title(source_locales, locales, primary_language, source_name,
+                idgame):
+    '''Catalogue title: primary language first, then any stored language.
+
+    The primary language wins even when only a different language subset is
+    stored, so filtering ``languages`` never renames the catalogue.
+    '''
     if primary_language and primary_language in source_locales:
         title = source_locales[primary_language][0]
-    if not title:
-        for values in locales.values():
-            if values[0]:
-                title = values[0]
-                break
-    if not title:
-        title = source_name or idgame
-    changed |= _set_text(game, 'name', title)
+        if title:
+            return title
+    for values in locales.values():
+        if values[0]:
+            return values[0]
+    return source_name or idgame
 
-    # genres
+
+def _apply_genres(game, caches, elem):
+    '''Link the ``<genre>`` rows of one game.'''
+    changed = False
     for genre_elem in _children(elem, 'genre'):
         for name in _split_values((genre_elem.text or '')):
             genre, _created = caches.genre(name)
             changed |= _add_unique(game.genero, genre)
+    return changed
 
-    # rating: one type/value plus any number of descriptors
+
+def _apply_rating(game, caches, elem):
+    '''Set the rating type/value and link its descriptors.'''
     rating_elem = _child(elem, 'rating')
-    if rating_elem is not None:
-        rating_name = _attr(rating_elem, 'type')
-        if rating_name:
-            rating_type, _created = caches.rating_type(rating_name)
-            changed |= _set_relation(game, 'rating_type', rating_type)
-            rating_value = _attr(rating_elem, 'value')
-            if rating_value:
-                value_row, _created = caches.rating_value(
-                    rating_type, rating_value)
-                changed |= _set_relation(game, 'rating_value', value_row)
-            for descriptor in _children(rating_elem, 'descriptor'):
-                for value in _split_values((descriptor.text or '')):
-                    content, _created = caches.rating_content(
-                        rating_type, value)
-                    changed |= _add_unique(game.rating_contents, content)
+    if rating_elem is None:
+        return False
+    rating_name = _attr(rating_elem, 'type')
+    if not rating_name:
+        return False
 
-    # online features
-    if wifi_elem is not None:
-        for feature_elem in _children(wifi_elem, 'feature'):
-            for value in _split_values((feature_elem.text or '')):
-                feature, _created = caches.feature(value)
-                changed |= _add_unique(game.features, feature)
+    changed = False
+    rating_type, _created = caches.rating_type(rating_name)
+    changed |= _set_relation(game, 'rating_type', rating_type)
+    rating_value = _attr(rating_elem, 'value')
+    if rating_value:
+        value_row, _created = caches.rating_value(rating_type, rating_value)
+        changed |= _set_relation(game, 'rating_value', value_row)
+    for descriptor in _children(rating_elem, 'descriptor'):
+        for value in _split_values((descriptor.text or '')):
+            content, _created = caches.rating_content(rating_type, value)
+            changed |= _add_unique(game.rating_contents, content)
+    return changed
 
-    # controllers, split in required/optional attachments
-    if input_elem is not None:
-        for control in _children(input_elem, 'control'):
-            names = _split_values(_attr(control, 'type'))
-            required = _attr(control, 'required').lower() == 'true'
-            expanded = []
-            for name in names:
-                if name in ('wiimotenunchuk', 'wiimote:nunchuk'):
-                    expanded.extend(['wiimote', 'nunchuk'])
-                else:
-                    expanded.append(_normalise_accessory(name))
-            for name in expanded:
-                if not name:
-                    continue
-                accessory, _created = caches.accessory(name)
-                target = game.obligatorio if required else game.opcional
-                changed |= _add_unique(target, accessory)
 
-    # roms: compare by the natural key, keep stale ones untouched
-    existing_roms = {
+def _apply_features(game, caches, elem):
+    '''Link the online features declared by ``<wi-fi>``.'''
+    wifi_elem = _child(elem, 'wi-fi')
+    if wifi_elem is None:
+        return False
+
+    changed = False
+    for feature_elem in _children(wifi_elem, 'feature'):
+        for value in _split_values((feature_elem.text or '')):
+            feature, _created = caches.feature(value)
+            changed |= _add_unique(game.features, feature)
+    return changed
+
+
+def _apply_accessories(game, caches, elem):
+    '''Link the required/optional accessories declared by ``<input>``.'''
+    input_elem = _child(elem, 'input')
+    if input_elem is None:
+        return False
+
+    changed = False
+    for control in _children(input_elem, 'control'):
+        names = _split_values(_attr(control, 'type'))
+        required = _attr(control, 'required').lower() == 'true'
+        expanded = []
+        for name in names:
+            if name in ('wiimotenunchuk', 'wiimote:nunchuk'):
+                expanded.extend(['wiimote', 'nunchuk'])
+            else:
+                expanded.append(_normalise_accessory(name))
+        for name in expanded:
+            if not name:
+                continue
+            accessory, _created = caches.accessory(name)
+            target = game.obligatorio if required else game.opcional
+            changed |= _add_unique(target, accessory)
+    return changed
+
+
+def _apply_roms(game, elem):
+    '''Insert/update the ``<rom>`` rows, keyed by version + hashes.'''
+    changed = False
+    existing = {
         (rom.version or '', rom.crc or '', rom.md5 or '', rom.sha1 or ''): rom
         for rom in game.roms
     }
@@ -865,11 +924,11 @@ def _upsert_game(session, caches, elem, *, idgame, languages, primary_language):
         md5 = _attr(rom_elem, 'md5')
         sha1 = _attr(rom_elem, 'sha1')
         key = (version, crc, md5, sha1)
-        rom = existing_roms.get(key)
+        rom = existing.get(key)
         if rom is None:
             rom = Rom(version, name, size, crc, md5, sha1)
             game.roms.append(rom)
-            existing_roms[key] = rom
+            existing[key] = rom
             changed = True
         else:
             if name and rom.name != name:
@@ -878,10 +937,7 @@ def _upsert_game(session, caches, elem, *, idgame, languages, primary_language):
             if size and rom.size != _int_or_default(size, rom.size):
                 rom.size = _int_or_default(size, rom.size)
                 changed = True
-
-    if created:
-        return 'added'
-    return 'updated' if changed else 'skipped'
+    return changed
 
 
 def _set_relation(game, attribute, value):
@@ -949,9 +1005,6 @@ def _import_xml(xml_path, info, *, languages, regions, primary_language,
         session.commit()
         _emit(on_progress, 'commit', 1, 1)
         return stats.freeze()
-    except WiiTdbCancelled:
-        session.rollback()
-        raise
     except WiiTdbError:
         session.rollback()
         raise

@@ -409,7 +409,7 @@ def test_download_retries_and_reports_network_errors(tmp_path):
 
 
 def test_download_forwards_proxy_and_timeout(tmp_path):
-    archive = _write_zip(tmp_path / 'payload.zip', _full_xml())
+    _write_zip(tmp_path / 'payload.zip', _full_xml())
     payload = (tmp_path / 'payload.zip').read_bytes()
     calls = []
 
@@ -451,7 +451,7 @@ def test_download_can_be_cancelled(tmp_path):
 
 
 def test_update_downloads_and_imports(tmp_path):
-    payload = _write_zip(tmp_path / 'payload.zip', _full_xml())
+    _write_zip(tmp_path / 'payload.zip', _full_xml())
     data = (tmp_path / 'payload.zip').read_bytes()
 
     def fetcher(url, destination, **kwargs):
@@ -487,7 +487,7 @@ def test_network_failure_keeps_the_existing_library(tmp_path):
 # --------------------------------------------------------------------------
 
 def test_progress_reports_every_stage(tmp_path):
-    payload = _write_zip(tmp_path / 'payload.zip', _full_xml())
+    _write_zip(tmp_path / 'payload.zip', _full_xml())
     data = (tmp_path / 'payload.zip').read_bytes()
 
     def fetcher(url, destination, **kwargs):

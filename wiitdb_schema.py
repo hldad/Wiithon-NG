@@ -2,28 +2,20 @@
 # -*- coding: utf-8 -*-
 # vim: set fileencoding=utf-8 :
 
-'''
+'''SQLAlchemy schema of the legacy Wiithon library (games and WIITDB data).
+
 Documentación: http://www.sqlalchemy.org/docs/05/ormtutorial.html
 #define-and-create-a-table
 http://www.sqlalchemy.org/trac/wiki/05Migration
+
+The tables are created at import time, like the GTK front-end always did.
 '''
 
-import os
-
 from sqlalchemy import *
-from sqlalchemy.orm import declarative_base, mapper, relationship, backref, sessionmaker
+from sqlalchemy.orm import declarative_base, relationship
 
-import config
 import util
 from util import SintaxisInvalida
-
-###### PARA EVITAR PROBLEMAS DE RECURRENCIA ##########
-
-#from sqlalchemy import pool
-#from sqlalchemy.databases.firebird import dialect
-#
-# Force SA to use a single connection per thread
-#dialect.poolclass = pool.SingletonThreadPool
 
 db =        util.getBDD()
 session =   util.getSesionBDD(db)
@@ -35,9 +27,9 @@ Base = declarative_base()
 #############################################################################
 
 class Preferencia(Base):
-    
+
     __tablename__ = "preferencias"
-    
+
     id = Column('id',Integer, primary_key=True)
     campo = Column('campo', VARCHAR(255))
     valor = Column('valor', Unicode(3072))
@@ -51,49 +43,40 @@ class Preferencia(Base):
     def __repr__(self):
         return "%s(%s) => %s" % (self.campo, self.tipo, self.valor)
 
-try:
-    Index('idUnico_preferencia', Preferencia.campo, unique=True)
-except:
-    Index('idUnico_preferencia', Preferencia.c.campo, unique=True)
+Index('idUnico_preferencia', Preferencia.campo, unique=True)
 
 class Companie(Base):
     __tablename__ = 'companie'
-    
+
     idCompanie = Column('idCompanie', Integer, primary_key=True)
     code = Column( 'code', VARCHAR(2) )
     name = Column( 'name', VARCHAR(255))
 
-    def __init__(self, code, name):    
+    def __init__(self, code, name):
         self.code = util.decode(code).strip()
         self.name = util.decode(name).strip()
 
     def __repr__(self):
         return "%s - %s" % (self.code, self.name)
 
-try:
-    Index('idUnico_companie', Companie.code, unique=True)
-except:
-    Index('idUnico_companie', Companie.c.code, unique=True)
+Index('idUnico_companie', Companie.code, unique=True)
 
 ## EMPIEZA RATING
 
 class RatingValue(Base):
     __tablename__ = 'rating_value'
-    
+
     idRatingValue = Column("idRatingValue", Integer, primary_key=True)
     idRatingType = Column("idRatingType", Integer , ForeignKey('rating_type.idRatingType'))
     valor = Column('valor', VARCHAR(255))
-    
+
     def __init__(self, valor):
         self.valor = util.decode(valor).strip()
 
     def __repr__(self):
         return "%s" % (self.valor)
 
-try:
-    Index('idUnico_rating_value', RatingValue.idRatingType, RatingValue.valor, unique=True)
-except:
-    Index('idUnico_rating_value', RatingValue.c.idRatingType, RatingValue.c.valor, unique=True)
+Index('idUnico_rating_value', RatingValue.idRatingType, RatingValue.valor, unique=True)
 
 class RatingContent(Base):
     __tablename__ = 'rating_content'
@@ -107,18 +90,15 @@ class RatingContent(Base):
 
     def __repr__(self):
         return "%s" % (self.valor)
-        
-try:
-    Index('idUnico_rating_content', RatingContent.idRatingType, RatingContent.valor, unique=True)
-except:
-    Index('idUnico_rating_content', RatingContent.c.idRatingType, RatingContent.c.valor, unique=True)
+
+Index('idUnico_rating_content', RatingContent.idRatingType, RatingContent.valor, unique=True)
 
 class RatingType(Base):
     __tablename__ = 'rating_type'
 
     idRatingType = Column('idRatingType', Integer, primary_key=True)
     tipo = Column('tipo', VARCHAR(255))
-    
+
     contenidos = relationship(RatingContent)
     valores = relationship(RatingValue)
 
@@ -128,65 +108,56 @@ class RatingType(Base):
     def __repr__(self):
         return "%s" % (self.tipo)
 
-try:
-    Index('idUnico_rating_type', RatingType.tipo, unique=True)
-except:
-    Index('idUnico_rating_type', RatingType.c.tipo, unique=True)
+Index('idUnico_rating_type', RatingType.tipo, unique=True)
 
-rel_rating_content_juego = Table("rel_rating_content_juego", Base.metadata, 
+rel_rating_content_juego = Table("rel_rating_content_juego", Base.metadata,
     Column("idJuegoWIITDB", Integer, ForeignKey('juego_wiitdb.idJuegoWIITDB')),
     Column("idRatingContent", Integer, ForeignKey('rating_content.idRatingContent'))
     )
 
 class OnlineFeatures(Base):
     __tablename__ = 'online_features'
-    
+
     idFeature = Column('idFeature', Integer , primary_key=True)
     valor = Column('valor', VARCHAR(255))
-    
+
     def __init__(self, valor):
         self.valor = util.decode(valor).strip()
 
     def __repr__(self):
         return "%s" % (self.valor)
 
-try:    
-    Index('idUnico_online_features', OnlineFeatures.valor, unique=True)
-except:
-    Index('idUnico_online_features', OnlineFeatures.c.valor, unique=True)
+Index('idUnico_online_features', OnlineFeatures.valor, unique=True)
 
-rel_online_features_juego = Table("rel_online_features_juego", Base.metadata, 
+rel_online_features_juego = Table("rel_online_features_juego", Base.metadata,
     Column("idJuegoWIITDB", Integer, ForeignKey('juego_wiitdb.idJuegoWIITDB')),
     Column("idFeature", Integer, ForeignKey('online_features.idFeature'))
     )
-    
+
 
 class JuegoDescripcion(Base):
     __tablename__ = 'juego_descripcion'
-    
+
     idDescripcion = Column('idDescripcion', Integer , primary_key=True)
     idJuegoWIITDB = Column('idJuegoWIITDB', Integer , ForeignKey('juego_wiitdb.idJuegoWIITDB'))
     lang = Column('lang', VARCHAR(2))
     title = Column('title', Unicode(255))
     synopsis = Column('synopsis', Unicode(5000), nullable = False)
-    
+
     def __init__(self, lang='', title='', synopsis=''):
         self.lang = lang
         self.title = util.decode(title)
         self.synopsis = util.decode(synopsis)
-        
+
     def __repr__(self):
         return "%s (%s)" % (self.title, self.lang)
-        
+
     def __setattr__(self, name, value):
         if isinstance(value, str):
             value = util.decode(value)
         object.__setattr__(self, name, value)
 
-try:
-    Index('idUnico_juego_descripcion', JuegoDescripcion.idJuegoWIITDB, JuegoDescripcion.lang, unique=True)
-except:
-    Index('idUnico_juego_descripcion', JuegoDescripcion.c.idJuegoWIITDB, JuegoDescripcion.c.lang, unique=True)
+Index('idUnico_juego_descripcion', JuegoDescripcion.idJuegoWIITDB, JuegoDescripcion.lang, unique=True)
 
 class Rom(Base):
     __tablename__ = 'rom'
@@ -216,29 +187,26 @@ class Rom(Base):
 
 class Genero(Base):
     __tablename__ = 'genero'
-    
+
     idGenero = Column('idGenero', Integer, primary_key=True)
     nombre = Column('nombre', Unicode(255))
-    
+
     def __init__(self,  nombre):
         self.nombre = util.decode(nombre).strip()
-        
+
     def __repr__(self):
         return "%s" % (self.nombre)
 
-try:
-    Index('idUnico_genero', Genero.nombre, unique=True)
-except:
-    Index('idUnico_genero', Genero.c.nombre, unique=True)
-        
-rel_juego_genero = Table("rel_juego_genero", Base.metadata, 
+Index('idUnico_genero', Genero.nombre, unique=True)
+
+rel_juego_genero = Table("rel_juego_genero", Base.metadata,
     Column("idJuegoWIITDB", Integer, ForeignKey('juego_wiitdb.idJuegoWIITDB')),
     Column("idGenero", Integer, ForeignKey('genero.idGenero'))
     )
 
 class Accesorio(Base):
     __tablename__ = 'accesorio'
-    
+
     idAccesorio = Column('idAccesorio', Integer, primary_key=True)
     nombre = Column('nombre', Unicode(255))
     descripcion = Column('descripcion', Unicode(512))
@@ -250,17 +218,14 @@ class Accesorio(Base):
     def __repr__(self):
         return "%s %s" % (self.nombre, self.descripcion)
 
-try:        
-    Index('idUnico_accesorio', Accesorio.nombre, unique=True)
-except:
-    Index('idUnico_accesorio', Accesorio.c.nombre, unique=True)
+Index('idUnico_accesorio', Accesorio.nombre, unique=True)
 
-rel_accesorio_juego_obligatorio = Table("rel_accesorio_juego_obligatorio", Base.metadata, 
+rel_accesorio_juego_obligatorio = Table("rel_accesorio_juego_obligatorio", Base.metadata,
     Column("idJuegoWIITDB", Integer, ForeignKey('juego_wiitdb.idJuegoWIITDB')),
     Column("idAccesorio", Integer, ForeignKey('accesorio.idAccesorio'))
     )
-    
-rel_accesorio_juego_opcional = Table("rel_accesorio_juego_opcional", Base.metadata, 
+
+rel_accesorio_juego_opcional = Table("rel_accesorio_juego_opcional", Base.metadata,
     Column("idJuegoWIITDB", Integer, ForeignKey('juego_wiitdb.idJuegoWIITDB')),
     Column("idAccesorio", Integer, ForeignKey('accesorio.idAccesorio'))
     )
@@ -284,11 +249,11 @@ class JuegoWIITDB(Base):
     rating_value = relationship(RatingValue)
     idRatingType = Column('idRatingType',   Integer , ForeignKey('rating_type.idRatingType'), nullable=True)
     idRatingValue = Column("idRatingValue", Integer , ForeignKey('rating_value.idRatingValue'), nullable=True)
-    
+
     #   1:N
     descripciones = relationship(JuegoDescripcion)
     roms = relationship(Rom)
-    
+
     #   N:M
     rating_contents = relationship(RatingContent, secondary=rel_rating_content_juego)
     features = relationship(OnlineFeatures, secondary=rel_online_features_juego)
@@ -315,7 +280,7 @@ class JuegoWIITDB(Base):
 
     def __repr__(self):
         return "%s - %s" % (self.idgame, self.name)
-        
+
     def getTextPlayersWifi(self, corto = False):
         buffer = ""
         if self.wifi_players == 0:
@@ -339,7 +304,7 @@ class JuegoWIITDB(Base):
                 else:
                     buffer = _("Si, %d jugadores (%s)") % (self.wifi_players, buffer)
         return buffer
-        
+
     def getTextPlayersLocal(self, corto = False):
         buffer = ""
         if self.input_players == 1:
@@ -378,10 +343,7 @@ class JuegoWIITDB(Base):
                 buffer = "%s (%s+)" % ( self.rating_type.tipo,  self.rating_value.valor)
             return util.remove_last_separator(buffer)
 
-try:
-    Index('idUnico_juego_wiitdb', JuegoWIITDB.idgame, unique=True)
-except:
-    Index('idUnico_juego_wiitdb', JuegoWIITDB.c.idgame, unique=True)
+Index('idUnico_juego_wiitdb', JuegoWIITDB.idgame, unique=True)
 
 class Juego(Base):
     __tablename__ = 'juego'
@@ -392,11 +354,6 @@ class Juego(Base):
     size = Column('size', Float)
     idParticion = Column("idParticion", Integer , ForeignKey('particion.idParticion'), nullable=False)
 
-    def __init__(self , idgame , title , size):
-        self.idgame = util.decode(idgame)
-        self.title = util.decode(title)
-        self.size = float(size)
-
     def __init__(self, cachos):
         if(len(cachos)==3):
             self.idgame = util.decode(cachos[0])
@@ -404,7 +361,7 @@ class Juego(Base):
             self.size = float(cachos[2])
         else:
             raise SintaxisInvalida
-            
+
     def __setattr__(self, name, value):
         if isinstance(value, str):
             value = util.decode(value)
@@ -412,7 +369,7 @@ class Juego(Base):
 
     def __repr__(self):
         return "%s (ID: %s) %.2f GB (%s)" % (self.title, self.idgame, self.size, self.particion.device)
-        
+
     def getJuegoWIITDB(self):
         sql = util.decode("juego_wiitdb.idgame=='%s'" % (self.idgame))
         return session.query(JuegoWIITDB).filter(util.sql_text(sql)).first()
@@ -428,26 +385,26 @@ class Particion(Base):
     libre = Column('libre', Float)
     total = Column('total', Float)
     fabricante = Column('fabricante', Unicode(255))
-    
+
     juegos = relationship(Juego, backref='particion')
-    
+
     def __init__(self, cachos):
         if(len(cachos)==6+1):
             # nombre lógico unix (/dev/sda1)
             self.device = util.decode(cachos[0])
-            
+
             # tipo de particion "fat32|wbfs|dvd"
             self.tipo = util.decode(cachos[1])
-            
+
             # Espacio en GB usados de la partición
             self.usado = float(cachos[2].replace(",",".").replace("G",""))
-            
+
             # Espacio en GB libres de la partición
             self.libre = float(cachos[3].replace(",",".").replace("G",""))
-            
+
             # Espacio en GB total de la partición
             self.total = float(cachos[4].replace(",",".").replace("G",""))
-            
+
             # Nombre del fabricante, requiere udevinfo
             self.fabricante = util.decode(cachos[5])
         else:
@@ -460,9 +417,9 @@ class Particion(Base):
 
     def __repr__(self):
         return "%s %s (%.0f GB)" % (self.device, self.fabricante, self.total)
-        
+
     def getColorForeground(self, core):
-        
+
         numColores = 3
 
         if (((self.idParticion - 1) % numColores) == 0):
@@ -482,7 +439,7 @@ class Particion(Base):
             return core.prefs.COLOR_BACKGROUND2
         else:#if (((self.idParticion - 1) % numColores) == 2):
             return core.prefs.COLOR_BACKGROUND3
-            
+
     def refrescarEspacioLibreUsado(self, core):
         cachos = core.getEspacioLibreUsado(self)
         self.usado = float(cachos[0])
@@ -490,10 +447,7 @@ class Particion(Base):
         self.total = float(cachos[2])
         session.commit()
 
-try:
-    Index('idUnico_particion', Particion.device, unique=True)
-except:
-    Index('idUnico_particion', Particion.c.device, unique=True)
+Index('idUnico_particion', Particion.device, unique=True)
 
 #############################################################################
 

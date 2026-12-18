@@ -26,11 +26,9 @@ import util
 from qt_app import archive
 from qt_app.progress import Progress, parse_progress
 from qt_app.tasks import (
-    CommandError, Priority, ToolUnavailable, require_tool, run_command,
-    tool_available,
+    CommandError, Priority, ToolUnavailable, clone_all_task as _clone_all_task,
+    rar_add_task as _rar_add_task, require_tool, run_command,
 )
-from qt_app.tasks import clone_all_task as _clone_all_task
-from qt_app.tasks import rar_add_task as _rar_add_task
 from wiitdb_schema import (
     Juego, JuegoDescripcion, JuegoWIITDB, Particion, Preferencia,
 )
@@ -464,7 +462,6 @@ def _run_checked(command, timeout=600, cwd=None, cancel=None,
 def _cmd(*partes):
     '''Quote every command part (paths/titles may contain spaces or quotes).'''
     return ' '.join(shlex.quote(str(parte)) for parte in partes)
-
 
 
 def _to_gb(valor):
@@ -1911,6 +1908,60 @@ def fat32_add_target(device, image_path, seen_paths=None):
         device, check_add_image(device, image_path, seen_paths=seen_paths))
 
 
+def _fat32_target_layout(comprobacion, idgame, mount_point):
+    '''Dataclass fields naming the folder/file one FAT32 add will create.'''
+    titulo = _fat32_image_title(comprobacion.image_path, comprobacion.format,
+                               idgame)
+    nombre, fichero = _fat32_game_name(titulo, idgame)
+    root = os.path.join(mount_point, _WBFS_LIBRARY_DIR) if mount_point else ''
+    directorio = os.path.join(root, nombre) if root else ''
+    salida = os.path.join(directorio, fichero) if directorio else ''
+    return {
+        'title': _fat32_safe_title(titulo) or (idgame or ''),
+        'mount_point': mount_point,
+        'library_path': root,
+        'directory': directorio,
+        'path': salida,
+    }
+
+
+def _fat32_target_duplicate(root, directorio, idgame, device):
+    '''``(kind, detail)`` for a game/folder the library already stores.'''
+    if not idgame or not os.path.isdir(root):
+        return None
+    if _fat32_find_game(root, idgame, required=False) is not None:
+        return ('idgame',
+                'Game %s is already on the FAT32 library of %s'
+                % (idgame, device))
+    if os.path.exists(directorio):
+        return 'folder', '%s already exists' % directorio
+    return None
+
+
+def _fat32_source_problems(comprobacion):
+    '''``(errors, warnings)`` about the source image of one FAT32 add.'''
+    errores = []
+    avisos = []
+    if comprobacion.format == 'wbfs':
+        if comprobacion.size_bytes > _FAT_MAX_FILE_BYTES:
+            errores.append(
+                '%s is over the 4 GiB FAT32 per-file limit'
+                % comprobacion.image_path)
+        if _fat32_companions(comprobacion.image_path):
+            errores.append(
+                '%s is a split WBFS volume (.wbf1); split volumes are not '
+                'supported on a FAT32 library'
+                % comprobacion.image_path)
+    elif comprobacion.format in ('iso', 'wdf'):
+        avisos.append(
+            'Free space was checked against the source image size; the '
+            'scrubbed .wbfs is usually smaller')
+        avisos.append(
+            'A .wbfs over the 4 GiB FAT32 per-file limit is rejected after '
+            'the conversion; split .wbf1 volumes are not supported')
+    return errores, avisos
+
+
 def _fat32_add_target(device, comprobacion):
     errores = list(comprobacion.errors)
     avisos = list(comprobacion.warnings)
@@ -1947,15 +1998,7 @@ def _fat32_add_target(device, comprobacion):
             'Could not read the game ID of %s' % comprobacion.image_path)
 
     punto = _mount_point_for(device)
-    titulo = _fat32_image_title(comprobacion.image_path, comprobacion.format,
-                                idgame)
-    nombre, fichero = _fat32_game_name(titulo, idgame)
-    root = os.path.join(punto, _WBFS_LIBRARY_DIR) if punto else ''
-    directorio = os.path.join(root, nombre) if root else ''
-    salida = os.path.join(directorio, fichero) if directorio else ''
-    datos.update(title=_fat32_safe_title(titulo) or (idgame or ''),
-                 mount_point=punto, library_path=root,
-                 directory=directorio, path=salida)
+    datos.update(_fat32_target_layout(comprobacion, idgame, punto))
 
     if not punto:
         errores.append(
@@ -1963,43 +2006,23 @@ def _fat32_add_target(device, comprobacion):
         return Fat32AddTarget(errors=tuple(errores), warnings=tuple(avisos),
                               **datos)
 
+    root = datos['library_path']
     if os.path.exists(root) and not os.path.isdir(root):
         errores.append('%s is not a folder' % root)
     carpeta = root if os.path.isdir(root) else punto
     if not os.access(carpeta, os.W_OK):
         errores.append('%s is not writable' % carpeta)
 
-    if idgame and os.path.isdir(root):
-        if _fat32_find_game(root, idgame, required=False) is not None:
-            datos.update(
-                duplicate=True, duplicate_kind='idgame',
-                duplicate_detail='Game %s is already on the FAT32 library of %s'
-                                 % (idgame, device))
-            errores.append(datos['duplicate_detail'])
-        elif os.path.exists(directorio):
-            datos.update(
-                duplicate=True, duplicate_kind='folder',
-                duplicate_detail='%s already exists' % directorio)
-            errores.append(datos['duplicate_detail'])
+    duplicado = _fat32_target_duplicate(
+        root, datos['directory'], idgame, device)
+    if duplicado is not None:
+        datos.update(duplicate=True, duplicate_kind=duplicado[0],
+                     duplicate_detail=duplicado[1])
+        errores.append(duplicado[1])
 
-    if comprobacion.format == 'wbfs':
-        if comprobacion.size_bytes > _FAT_MAX_FILE_BYTES:
-            errores.append(
-                '%s is over the 4 GiB FAT32 per-file limit'
-                % comprobacion.image_path)
-        companeros = _fat32_companions(comprobacion.image_path)
-        if companeros:
-            errores.append(
-                '%s is a split WBFS volume (.wbf1); split volumes are not '
-                'supported on a FAT32 library'
-                % comprobacion.image_path)
-    elif comprobacion.format in ('iso', 'wdf'):
-        avisos.append(
-            'Free space was checked against the source image size; the '
-            'scrubbed .wbfs is usually smaller')
-        avisos.append(
-            'A .wbfs over the 4 GiB FAT32 per-file limit is rejected after '
-            'the conversion; split .wbf1 volumes are not supported')
+    problemas, avisos_origen = _fat32_source_problems(comprobacion)
+    errores.extend(problemas)
+    avisos.extend(avisos_origen)
 
     requerido = _fat32_required_bytes(comprobacion)
     libre = _free_bytes(punto)
@@ -2443,6 +2466,24 @@ def scan_add_directory(directory):
                          tuple(errores))
 
 
+def _add_archive_image(device, imagen):
+    '''Run one unpacked image through the regular add flow.
+
+    Returns ``(game, skip_message, error_message)``: *game* is the stored
+    `GameInfo`, *skip_message* explains a duplicate (the image is skipped, not
+    failed) and *error_message* a rejected image.
+    '''
+    comprobacion = check_add_image(device, imagen)
+    if not comprobacion.ok:
+        if comprobacion.duplicate:
+            return None, comprobacion.message, ''
+        return None, '', comprobacion.message
+    try:
+        return add_game(device, imagen), '', ''
+    except RepositoryError as error:
+        return None, '', str(error)
+
+
 def add_archive(device, archive_path, cancel_event=None, on_progress=None,
                 tool=None, temp_parent=None):
     '''Unpack one RAR/7z archive and add its images to *device*.
@@ -2501,19 +2542,12 @@ def add_archive(device, archive_path, cancel_event=None, on_progress=None,
                 _reportar(Progress(
                     percent=100.0 * indice / len(imagenes),
                     message='Adding %s' % os.path.basename(imagen)))
-                comprobacion = check_add_image(device, imagen)
-                if not comprobacion.ok:
-                    if comprobacion.duplicate:
-                        omitidos.append((imagen, comprobacion.message))
-                    else:
-                        errores.append(comprobacion.message)
-                    continue
-                try:
-                    juego = add_game(device, imagen)
-                except RepositoryError as error:
-                    errores.append(str(error))
-                    continue
-                if juego is not None:
+                juego, omitido, error = _add_archive_image(device, imagen)
+                if omitido:
+                    omitidos.append((imagen, omitido))
+                elif error:
+                    errores.append(error)
+                elif juego is not None:
                     agregados.append(juego)
     except archive.ArchiveCancelled:
         cancelado = True
@@ -2587,6 +2621,27 @@ def _extraction_outputs(destination, parent, extension):
     return encontrados
 
 
+def _adopt_created_output(salida, destination, extension, before, action):
+    '''Return the file a bundled tool wrote when *salida* does not exist.
+
+    The tools name WBFS/WDF outputs from the on-disc title, which may differ
+    from the stored one, so a single new file with the expected extension is
+    adopted.  No candidate, or several, raises `RepositoryError`; *action* is
+    the finished verb used in the message ("Extraction", "Conversion").
+    '''
+    padre = os.path.dirname(salida)
+    creados = sorted(
+        _extraction_outputs(destination, padre, extension) - before)
+    if len(creados) == 1:
+        return creados[0]
+    if not creados:
+        raise RepositoryError(
+            '%s finished but %s was not created' % (action, salida))
+    raise RepositoryError(
+        '%s finished but the output file is ambiguous: %s'
+        % (action, ', '.join(creados)))
+
+
 def extract_game(game, destination, formato='iso',
                  wbfs_format=DEFAULT_WBFS_OUTPUT, overwrite=False,
                  cancel_event=None):
@@ -2637,17 +2692,8 @@ def extract_game(game, destination, formato='iso',
         _run_checked(comando, timeout=3600, cwd=destino,
                      cancel=cancel_event)
         if not os.path.exists(salida):
-            creados = sorted(_extraction_outputs(destino, padre, extension)
-                             - antes)
-            if len(creados) == 1:
-                salida = creados[0]
-            elif not creados:
-                raise RepositoryError(
-                    'Extraction finished but %s was not created' % salida)
-            else:
-                raise RepositoryError(
-                    'Extraction finished but the output file is ambiguous: %s'
-                    % ', '.join(creados))
+            salida = _adopt_created_output(salida, destino, extension, antes,
+                                           'Extraction')
     return salida
 
 
@@ -2810,6 +2856,30 @@ class CloneAllResult:
         return self.message
 
 
+def _clone_partition_errors(origen, destino):
+    '''Errors that block cloning between two partitions.
+
+    Shared by `clone_target()` and `clone_all_target()` so the 1:1 clone and
+    the batch keep reporting the same partition-type and same-device problems.
+    '''
+    errores = []
+    if origen.device == destino.device:
+        errores.append(
+            'The source and target partitions are the same: %s'
+            % origen.device)
+    if (origen.tipo or '') != 'wbfs':
+        errores.append(
+            'The source partition %s is %s; cloning needs a WBFS partition '
+            '(the FAT32 wbfs/ folder layout cannot be read by the wrapper)'
+            % (origen.device, origen.tipo or 'not WBFS'))
+    if (destino.tipo or '') != 'wbfs':
+        errores.append(
+            'The target partition %s is %s; format it as WBFS first, the '
+            'wrapper cannot clone into a FAT32 wbfs/ folder'
+            % (destino.device, destino.tipo or 'not WBFS'))
+    return errores
+
+
 def clone_target(game, target):
     '''Validate a 1:1 clone of *game* into the *target* partition.
 
@@ -2820,7 +2890,6 @@ def clone_target(game, target):
     '''
     origen_device = _as_device(game)
     destino_device = _as_device(target)
-    vacio = CloneTarget(source=origen_device, target=destino_device)
 
     if not origen_device or not destino_device:
         return CloneTarget(
@@ -2836,25 +2905,10 @@ def clone_target(game, target):
             return CloneTarget(origen_device, destino_device,
                                errors=(str(error),))
 
-        errores = []
+        errores = _clone_partition_errors(origen, destino)
         avisos = []
         idgame = juego.idgame or ''
         titulo = juego.title or ''
-
-        if origen.device == destino.device:
-            errores.append(
-                'The source and target partitions are the same: %s'
-                % origen.device)
-        if (origen.tipo or '') != 'wbfs':
-            errores.append(
-                'The source partition %s is %s; cloning needs a WBFS partition '
-                '(the FAT32 wbfs/ folder layout cannot be read by the wrapper)'
-                % (origen.device, origen.tipo or 'not WBFS'))
-        if (destino.tipo or '') != 'wbfs':
-            errores.append(
-                'The target partition %s is %s; format it as WBFS first, the '
-                'wrapper cannot clone into a FAT32 wbfs/ folder'
-                % (destino.device, destino.tipo or 'not WBFS'))
 
         existente = session.query(Juego).filter(
             Juego.idParticion == destino.idParticion,
@@ -2968,23 +3022,8 @@ def clone_all_target(source, target):
             return CloneAllTarget(origen_device, destino_device,
                                   errors=(str(error),))
 
-        errores = []
+        errores = _clone_partition_errors(origen, destino)
         avisos = []
-
-        if origen.device == destino.device:
-            errores.append(
-                'The source and target partitions are the same: %s'
-                % origen.device)
-        if (origen.tipo or '') != 'wbfs':
-            errores.append(
-                'The source partition %s is %s; cloning needs a WBFS partition '
-                '(the FAT32 wbfs/ folder layout cannot be read by the wrapper)'
-                % (origen.device, origen.tipo or 'not WBFS'))
-        if (destino.tipo or '') != 'wbfs':
-            errores.append(
-                'The target partition %s is %s; format it as WBFS first, the '
-                'wrapper cannot clone into a FAT32 wbfs/ folder'
-                % (destino.device, destino.tipo or 'not WBFS'))
 
         juegos = tuple(
             _game_info(juego) for juego in
@@ -3258,6 +3297,49 @@ def convert_output_path(origin, target_format, output_dir):
     return os.path.join(destino, '%s.%s' % (nombre, target_format))
 
 
+def _convert_required_bytes(origen, target_format):
+    '''``(required_bytes, warnings)`` for one conversion destination.'''
+    avisos = []
+    if target_format == 'iso':
+        requerido = _ISO_REQUIRED_BYTES
+        try:
+            tamano_origen = os.path.getsize(origen)
+        except OSError:
+            tamano_origen = 0
+        if tamano_origen > _ISO_REQUIRED_BYTES:
+            avisos.append(
+                'The source is larger than a single-layer disc; the ISO may '
+                'need more space than estimated')
+        return requerido, avisos
+    try:
+        requerido = os.path.getsize(origen)
+    except OSError:
+        requerido = 0
+    if requerido <= 0:
+        avisos.append(
+            'The size of %s is unknown; free space was not verified'
+            % os.path.basename(origen))
+    return requerido, avisos
+
+
+def _convert_space_errors(requerido, sistema, libre, target_format):
+    '''FAT 4 GiB and free-space errors of one conversion destination.'''
+    errores = []
+    if requerido > 0 and sistema in _FAT_FILESYSTEMS \
+            and requerido > _FAT_MAX_FILE_BYTES:
+        errores.append(
+            '%s cannot store a %s file larger than 4 GiB; use NTFS/ext4 or '
+            'convert to WBFS/WDF instead'
+            % (sistema, target_format.upper()))
+    if requerido > 0 and libre >= 0 and libre < requerido:
+        errores.append(
+            'Not enough free space to convert to %s: %.2f GiB required, '
+            '%.2f GiB available'
+            % (target_format.upper(), requerido / 1024 ** 3,
+               libre / 1024 ** 3))
+    return errores
+
+
 def convert_target(origin, target_format, output_dir, overwrite=False):
     '''Validate an ISO/WBFS/WDF conversion without writing anything.
 
@@ -3316,38 +3398,11 @@ def convert_target(origin, target_format, output_dir, overwrite=False):
 
     sistema = _filesystem_of(destino)
     libre = _free_bytes(destino)
-    if target_format == 'iso':
-        requerido = _ISO_REQUIRED_BYTES
-        try:
-            tamano_origen = os.path.getsize(origen)
-        except OSError:
-            tamano_origen = 0
-        if tamano_origen > _ISO_REQUIRED_BYTES:
-            avisos.append(
-                'The source is larger than a single-layer disc; the ISO may '
-                'need more space than estimated')
-    else:
-        try:
-            requerido = os.path.getsize(origen)
-        except OSError:
-            requerido = 0
-        if requerido <= 0:
-            avisos.append(
-                'The size of %s is unknown; free space was not verified'
-                % os.path.basename(origen))
+    requerido, avisos_tamano = _convert_required_bytes(origen, target_format)
+    avisos.extend(avisos_tamano)
 
-    if requerido > 0 and sistema in _FAT_FILESYSTEMS \
-            and requerido > _FAT_MAX_FILE_BYTES:
-        errores.append(
-            '%s cannot store a %s file larger than 4 GiB; use NTFS/ext4 or '
-            'convert to WBFS/WDF instead'
-            % (sistema, target_format.upper()))
-    if requerido > 0 and libre >= 0 and libre < requerido:
-        errores.append(
-            'Not enough free space to convert to %s: %.2f GiB required, '
-            '%.2f GiB available'
-            % (target_format.upper(), requerido / 1024 ** 3,
-               libre / 1024 ** 3))
+    errores.extend(_convert_space_errors(requerido, sistema, libre,
+                                         target_format))
 
     return ConvertTarget(
         path=salida,
@@ -3438,17 +3493,8 @@ def convert_image(origin, target_format, output_dir, overwrite=False,
             raise
 
         if not os.path.exists(salida):
-            creados = sorted(_extraction_outputs(destino, padre, extension)
-                             - antes)
-            if len(creados) == 1:
-                salida = creados[0]
-            elif not creados:
-                raise RepositoryError(
-                    'Conversion finished but %s was not created' % salida)
-            else:
-                raise RepositoryError(
-                    'Conversion finished but the output file is ambiguous: %s'
-                    % ', '.join(creados))
+            salida = _adopt_created_output(salida, destino, extension, antes,
+                                           'Conversion')
 
     try:
         tamano = os.path.getsize(salida)

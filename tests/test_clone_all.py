@@ -149,7 +149,7 @@ def test_clone_all_clones_every_game_with_current_over_total_progress(
     source = [('RAAA01', 'A', 1.0), ('RBBB02', 'B', 2.0),
               ('RCCC03', 'C', 3.0)]
     _seed(source)
-    herramienta = _install(fake_tool, monkeypatch, tmp_path, source)
+    _install(fake_tool, monkeypatch, tmp_path, source)
     progreso = []
 
     resultado = repository.clone_all(
@@ -216,7 +216,7 @@ def test_clone_all_cancels_a_running_clone_and_keeps_the_summary(
         fake_tool, monkeypatch, tmp_path):
     source = [('RAAA01', 'A', 1.0)]
     _seed(source)
-    herramienta = _install(fake_tool, monkeypatch, tmp_path, source)
+    _install(fake_tool, monkeypatch, tmp_path, source)
     pidfile = tmp_path / 'pid'
     monkeypatch.setenv('FAKE_WBFS_CLONE_SLEEP', '30')
     monkeypatch.setenv('FAKE_WBFS_CLONE_PID', str(pidfile))

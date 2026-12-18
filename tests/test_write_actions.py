@@ -222,7 +222,7 @@ def test_delete_is_cancelled_without_touching_the_game(make_window, qapp,
 def test_delete_runs_in_a_worker_and_refreshes(make_window, qapp,
                                                refresh_mock):
     window = make_window()
-    juego = window._selected_game()
+    window._selected_game()
     hilos = []
     eventos = []
 
