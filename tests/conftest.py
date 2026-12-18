@@ -1,45 +1,65 @@
 #!/usr/bin/python3
 # -*- coding: utf-8 -*-
 
-'''Test setup shared by the task-layer tests.
+'''Shared fixtures for the whole Wiithon test suite (Qt shell + data layer).
 
-The legacy business modules (``config``/``util``/``wiitdb_schema``) are reused
-by the regression tests, but ``util`` imports GTK at module level.  GTK is not
-available in CI, so a minimal ``gi_compat`` stand-in is installed *before* any
-of those modules is imported.  ``HOME`` is redirected to a temporary folder so
-``config`` writes its database and cover folders there instead of in the real
-user profile.
+`config` has import-time side effects (it creates ~/.wiithon, deletes older
+database versions and copies bundled covers), so HOME is redirected to a
+throw-away directory before any project module is imported.  ``util`` loads GTK
+lazily, therefore no PyGObject/GTK3 stand-in is needed here: the Qt front-end
+and the tests run on GTK-free hosts.
 '''
 
 import os
+import shutil
 import sys
 import tempfile
-import types
+import textwrap
+from pathlib import Path
 
 import pytest
 
-_HOME = tempfile.mkdtemp(prefix='wiithon-tests-')
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+TESTS = Path(__file__).resolve().parent
+if str(TESTS) not in sys.path:
+    sys.path.insert(0, str(TESTS))
+
+_HOME = tempfile.mkdtemp(prefix='wiithon-test-home-')
+_RUNTIME = tempfile.mkdtemp(prefix='wiithon-test-runtime-')
 os.environ['HOME'] = _HOME
+os.environ['WIITHON_TEST_HOME'] = _HOME
+os.environ.setdefault('XDG_RUNTIME_DIR', _RUNTIME)
+os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
 
-class _Meta(type):
-    '''Metaclass returning another dummy class for any attribute lookup.'''
-
-    def __getattr__(cls, name):
-        if name.startswith('__'):
-            raise AttributeError(name)
-        return _Meta(name, (), {})
+@pytest.fixture(scope='session', autouse=True)
+def _throwaway_home():
+    yield
+    shutil.rmtree(_HOME, ignore_errors=True)
+    shutil.rmtree(_RUNTIME, ignore_errors=True)
 
 
-if 'gi_compat' not in sys.modules:
-    _stub = types.ModuleType('gi_compat')
-    _stub.gtk = _Meta('gtk', (), {})
-    _stub.gobject = _Meta('gobject', (), {})
-    _stub.pango = _Meta('pango', (), {})
-    sys.modules['gi_compat'] = _stub
+@pytest.fixture(scope='session')
+def qapp():
+    pytest.importorskip('PySide6', reason='PySide6 is not installed')
+    from PySide6.QtWidgets import QApplication
+    return QApplication.instance() or QApplication([])
 
 
-@pytest.fixture
+@pytest.fixture()
+def empty_library():
+    '''Reset the SQLite library and return the repository module.'''
+    from qt_app import repository
+    from wiitdb_schema import Base
+    Base.metadata.drop_all(repository._engine)
+    Base.metadata.create_all(repository._engine)
+    return repository
+
+
+@pytest.fixture()
 def fake_tool(tmp_path):
     '''Create an executable Python helper and return its path.'''
 
@@ -52,4 +72,51 @@ def fake_tool(tmp_path):
         ruta.chmod(0o755)
         return str(ruta)
 
+    return _make
+
+
+@pytest.fixture()
+def script_factory(tmp_path):
+    '''Write an executable Python stand-in for a bundled helper.'''
+    def _write(name, source):
+        path = tmp_path / name
+        path.write_text(
+            '#!/usr/bin/env python3\n' + textwrap.dedent(source).lstrip(),
+            encoding='utf-8')
+        path.chmod(0o755)
+        return str(path)
+    return _write
+
+
+@pytest.fixture()
+def detector_factory(script_factory):
+    '''Build a fake `wiithon_autodetectar.sh` printing the given lines.'''
+    def _make(*lines):
+        source = 'for line in %r:\n    print(line)\n' % (lines,)
+        return script_factory('fake_detector.py', source)
+    return _make
+
+
+@pytest.fixture()
+def wrapper_factory(script_factory):
+    '''Build a fake `wiithon_wrapper` answering `-p DEVICE ls`.
+
+    `outputs` maps device -> iterable of `id;@;title;@;size` lines;
+    devices in `failing` exit with status 1.
+    '''
+    def _make(outputs=None, failing=()):
+        source = (
+            'import sys\n'
+            'OUTPUTS = %r\n'
+            'FAILING = set(%r)\n'
+            'args = sys.argv[1:]\n'
+            'if len(args) < 3 or args[2] != "ls":\n'
+            '    sys.exit(0)\n'
+            'device = args[1]\n'
+            'if device in FAILING:\n'
+            '    sys.exit(1)\n'
+            'for line in OUTPUTS.get(device, ()):\n'
+            '    print(line)\n'
+        ) % (dict(outputs or {}), sorted(failing))
+        return script_factory('fake_wrapper.py', source)
     return _make

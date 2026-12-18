@@ -1,0 +1,57 @@
+#!/usr/bin/python3
+# -*- coding: utf-8 -*-
+
+'''Guards the hard rule that the Qt side never imports GTK.
+
+`util.py` loads GTK lazily, so importing `qt_app.repository` (and therefore the
+whole Qt shell) must work on hosts without PyGObject/GTK3 installed.
+'''
+
+import ast
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+QT_SOURCES = sorted((ROOT / 'qt_app').glob('*.py')) + [ROOT / 'wiithon_qt.py']
+GTK_MODULES = {'gi', 'gtk', 'gobject', 'pango', 'gi_compat'}
+
+
+def _imported_modules(source):
+    tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                yield alias.name
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            yield node.module
+
+
+@pytest.mark.parametrize('path', QT_SOURCES, ids=lambda path: path.name)
+def test_qt_sources_do_not_import_gtk(path):
+    imports = list(_imported_modules(path.read_text(encoding='utf-8')))
+    offenders = sorted({
+        name for name in imports if name.split('.')[0] in GTK_MODULES})
+    assert not offenders, '%s imports GTK modules: %s' % (path.name, offenders)
+
+
+def test_repository_imports_without_gtk(tmp_path):
+    code = (
+        'import importlib.abc, sys\n'
+        'class Block(importlib.abc.MetaPathFinder):\n'
+        '    def find_spec(self, name, path=None, target=None):\n'
+        '        if name == "gi" or name.startswith("gi.") '
+        'or name == "gi_compat":\n'
+        '            raise ImportError("GTK disabled for this test")\n'
+        'sys.meta_path.insert(0, Block())\n'
+        'import qt_app.repository\n'
+    )
+    env = dict(os.environ, HOME=str(tmp_path), PYTHONPATH=str(ROOT))
+    resultado = subprocess.run(
+        [sys.executable, '-c', code], cwd=str(ROOT), env=env,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        universal_newlines=True, timeout=60)
+    assert resultado.returncode == 0, resultado.stderr

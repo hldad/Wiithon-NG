@@ -302,6 +302,8 @@ class MainWindow(QMainWindow):
             cabecera.resizeSection(columna, ancho)
         cabecera.sectionResized.connect(self._on_column_resized)
 
+        # The table starts sorted by title A->Z (same default as the model).
+        cabecera.setSortIndicator(0, Qt.SortOrder.AscendingOrder)
         self.table.setSortingEnabled(True)
         self.table.selectionModel().selectionChanged.connect(self._on_game_selected)
         return self.table

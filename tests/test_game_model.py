@@ -5,9 +5,7 @@
 
 import unittest
 
-import qt_app.tests.support as support
-
-support.install()
+import qt_support as support
 
 from PySide6.QtCore import Qt
 

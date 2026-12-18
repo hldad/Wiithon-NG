@@ -23,11 +23,15 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if REPO_ROOT not in sys.path:
     sys.path.insert(0, REPO_ROOT)
 
-# The data layer must not migrate/delete databases or copy covers on import,
-# and it has to run in its own profile during the tests.
+# The data layer must not migrate/delete databases or copy covers on import.
 os.environ['WIITHON_CONFIG_AUTOINIT'] = '0'
-_TEST_HOME = tempfile.mkdtemp(prefix='wiithon-data-layer-')
-os.environ['HOME'] = _TEST_HOME
+# tests/conftest.py already redirects HOME for the whole pytest session and
+# owns its cleanup; only the standalone `python -m unittest` run needs its own
+# throw-away profile (deleting it would break the shared SQLite file otherwise).
+_OWN_HOME = 'WIITHON_TEST_HOME' not in os.environ
+if _OWN_HOME:
+    _TEST_HOME = tempfile.mkdtemp(prefix='wiithon-data-layer-')
+    os.environ['HOME'] = _TEST_HOME
 
 import config  # noqa: E402
 import qt_app.repository as repository  # noqa: E402
@@ -84,7 +88,8 @@ with open(estado_path, 'w') as fichero:
 
 
 def tearDownModule():
-    shutil.rmtree(_TEST_HOME, ignore_errors=True)
+    if _OWN_HOME:
+        shutil.rmtree(_TEST_HOME, ignore_errors=True)
 
 
 class RepositoryWriteTest(unittest.TestCase):

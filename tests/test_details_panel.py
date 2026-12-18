@@ -6,9 +6,7 @@
 import unittest
 from unittest import mock
 
-import qt_app.tests.support as support
-
-support.install()
+import qt_support as support
 
 from qt_app import repository
 from qt_app.main_window import MainWindow
