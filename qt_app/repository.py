@@ -1686,6 +1686,12 @@ def convert_output_path(origin, target_format, output_dir):
             % (formato.upper(), str(target_format or '?').upper()))
     destino = os.path.abspath(output_dir or '.')
     if (formato, target_format) in _WBFS_CONVERT_PAIRS:
+        if destino.lower().endswith('.%s' % target_format):
+            # wbfs_file treats a destination ending with the target extension
+            # as a full file name, which would break the layout prediction.
+            raise RepositoryError(
+                'The output directory %s ends with .%s; choose another name'
+                % (destino, target_format))
         cabecera = read_disc_header(origen)
         return os.path.join(destino, _wbfs_layout_name(
             cabecera.title, cabecera.idgame, _CONVERT_WBFS_LAYOUT,

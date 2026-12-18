@@ -377,6 +377,17 @@ def test_convert_output_path_follows_the_tool_rules(tmp_path):
             str(salida), 'game.iso')
 
 
+def test_convert_output_path_rejects_a_directory_ending_with_the_extension(
+        tmp_path):
+    iso = _iso(tmp_path)
+
+    with pytest.raises(repository.RepositoryError) as error:
+        repository.convert_output_path(
+            str(iso), 'wbfs', os.path.join(str(tmp_path), 'out.wbfs'))
+
+    assert 'ends with .wbfs' in str(error.value)
+
+
 def test_convert_output_path_rejects_unsupported_pairs(tmp_path):
     wbfs = _wbfs(tmp_path)
     wdf = _wdf(tmp_path)
