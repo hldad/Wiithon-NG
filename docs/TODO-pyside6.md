@@ -29,7 +29,11 @@
 | `qt_app/app.py` | `QApplication` 启动、主题、主窗口 |
 | `qt_app/main_window.py` | 主窗口：工具栏/菜单、分区栏、列表、详情、状态栏、刷新线程 |
 | `qt_app/models.py` | `GameTableModel`：内存过滤（分区 + 搜索）、封面图标缓存 |
-| `qt_app/repository.py` | 数据访问：分区/游戏/WIITDB 元数据读取，检测与同步，返回 dataclass |
+| `qt_app/repository.py` | 数据访问：分区/游戏/WIITDB 元数据读取，检测与同步，事务化写操作，返回 dataclass |
+| `qt_app/tasks.py` | 后台任务队列：命令构建、优先级、分区锁、进度解析与取消 |
+| `qt_app/task_qt.py` | 任务队列 → Qt 信号桥（`TaskBridge`） |
+| `qt_app/progress.py` | 工具输出解析（`ls`/`df`/百分比） |
+| `qt_app/device.py` | 每分区写锁 `PartitionLocks` |
 | `qt_app/theme.py` | QSS 主题与字体 |
 | `qt_app/i18n.py` | 语言偏好解析与 `QTranslator` 装载（跟随系统 / English / 简体中文） |
 | `qt_app/translations/` | Qt 翻译源 `wiithon_zh_CN.ts` 与运行时 `wiithon_zh_CN.qm` |
@@ -65,8 +69,8 @@
       `tests/test_game_model.py`
 - [x] 选中列表项联动详情——`tests/test_details_panel.py` 覆盖无元数据、无封面，
       `tests/test_smoke_offscreen.py` 覆盖端到端
-- [ ] 重命名标题 / IDGAME，删除游戏（确认框 + 错误回显）
-- [ ] 提取 ISO/WBFS/WDF，结束后刷新列表
+- [x] 重命名标题 / IDGAME，删除游戏（确认框 + 错误回显）
+- [x] 提取 ISO/WBFS/WDF，结束后刷新列表
 - [x] 打包依赖补 PySide6，安装 `qt_app/` 与 `wiithon_qt.py`（Arch PKGBUILD；
       实体安装验证待做）
 
@@ -74,8 +78,8 @@
 
 - [x] 列排序、列宽持久化、按分区过滤的状态记忆
 - [ ] 列表封面缩略图占位图与加载失败降级
-- [ ] 添加 ISO/WBFS/WDF（文件选择 + 任务进度）
-- [ ] 分区格式化（二次确认，默认禁用）
+- [x] 添加 ISO/WBFS/WDF（文件选择 + 任务进度）
+- [x] 分区格式化（二次确认，默认禁用）
 - [x] 设置对话框覆盖 `preferencias.py` 常用项
 - [ ] 状态栏显示空间占用与最近同步时间
 
@@ -126,7 +130,7 @@ w.close(); app.processEvents()
 print("smoke ok")
 PY
 
-# 单元测试（数据层写操作、同步矩阵、任务队列、模型、设置、详情、无头 UI）
+# 单元测试（数据层写操作、同步矩阵、任务队列、模型、设置、详情、写操作集成、无头 UI）
 QT_QPA_PLATFORM=offscreen python3 -m pytest -q
 ```
 
@@ -178,14 +182,26 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
 - 集成（`rewrite/integration`）：四份补丁按序合并，测试统一到根目录 `tests/`
   （`pytest.ini` 的 `testpaths = tests`），无 GTK 依赖、无 xfail；
   `python -m pytest -q` 105 项全部通过；`compileall` 与 offscreen 冒烟通过。
-- 已知样例限制：写操作尚未接入主窗口菜单/工具栏（仍是 `repository` 能力），
-  UI 中的增删改入口待后续接线。
+- 写操作接线（`rewrite/mainwindow-write-actions`）：主窗口菜单/工具栏新增
+  添加 ISO、提取、重命名、删除、格式化为 WBFS；详情面板三个按钮同步启用。
+  添加/提取走 `tasks.TaskManager` + `task_qt.TaskBridge`（`max_workers=1`），
+  显示进度、可取消；重命名/删除/格式化在 `QThread` 中调用
+  `repository.rename_title`/`rename_idgame`/`delete_game`/`format_partition`，
+  失败回显 `RepositoryError`。删除与格式化有确认框（格式化需两次确认），
+  写操作期间互斥并禁用刷新，完成后刷新列表并按设备+IDGAME（或原行号）
+  恢复选择；FAT32 `wbfs/` 目录分区仍只读。`tests/test_write_actions.py`
+  覆盖启用规则、确认取消、进度/取消、成功刷新与失败路径；当前
+  `python -m pytest -q` 157 项全部通过。
+- 已知样例限制：旧 GTK 的批量复制/克隆、封面与磁盘图下载、WIITDB 导入、
+  RAR 解包添加、转换器、数据库格式化、拖放导入等尚未接入 Qt（见第 5 节 P2）。
+
 - 翻译增量（`rewrite/i18n-zh-cn`）：`qt_app/i18n.py` 按 `APPLICATION_LANGUAGE`
   装载 `QTranslator`（`system` 跟随桌面 locale，`en` 用源文案，`zh_CN` 用
   `qt_app/translations/wiithon_zh_CN.qm`），同时装载 Qt 自带的 `qtbase_zh_CN`
   以本地化标准按钮；设置对话框语言项接入该逻辑并在语言变化后提示重启。
   覆盖主窗口、菜单/工具栏、搜索、空状态、列表表头、详情面板、设置与关于、刷新
-  失败提示；`tests/test_i18n.py` 校验 `.qm` 可被 `QTranslator` 加载、`.ts` 无
+  失败提示；写操作新增的菜单、确认框、进度与错误文案也已补入 `.ts`/`.qm`。
+  `tests/test_i18n.py` 校验 `.qm` 可被 `QTranslator` 加载、`.ts` 无
   未完成条目、zh_CN 下关键文案与英文回退。GTK 界面与 `po/` 未改动。
 
 ## 9. 已知风险
