@@ -1,13 +1,13 @@
-# Wiithon
+# Wiithon-NG
 
-Wiithon 是 GNU/Linux 上的 Wii 备份管理工具：把 ISO/WBFS/WDF 镜像写入 WBFS 分区或
+Wiithon-NG 是 GNU/Linux 上的 Wii 备份管理工具：把 ISO/WBFS/WDF 镜像写入 WBFS 分区或
 FAT32 分区的 `wbfs/` 目录，并管理其中的游戏（重命名、删除、提取、克隆、封面与
 元数据）。
 
-当前版本 **1.36**。界面层正在从 GTK3 迁移到 **PySide6**：
+当前版本 **0.2**。界面层从 GTK3 迁移到 **PySide6**：
 
-- `wiithon_qt.py` — PySide6 界面，默认入口，主流程不依赖 GTK；
-- `wiithon.py` — 旧 GTK3 界面与命令行，保留作行为参考，功能逐步对齐后退役。
+- `wiithon_ng.py` — PySide6 界面，默认入口，主流程不依赖 GTK；
+- `wiithon_ng_gtk.py` — 旧 GTK3 界面与命令行，保留作行为参考，功能逐步对齐后退役。
 
 路线图与剩余工作见 [docs/TODO-pyside6.md](docs/TODO-pyside6.md)。
 
@@ -28,9 +28,9 @@ FAT32 分区的 `wbfs/` 目录，并管理其中的游戏（重命名、删除�
 
 | 路径 | 说明 |
 | --- | --- |
-| `wiithon_qt.py` | PySide6 入口（开发期直接运行） |
-| `qt_app/` | Qt 外壳：主窗口、模型、数据访问、任务队列、封面、WIITDB、设置、主题、翻译 |
-| `wiithon.py`、`gui.py`、`cli.py` | 旧 GTK3 界面与命令行入口 |
+| `wiithon_ng.py` | PySide6 入口（开发期直接运行） |
+| `wiithon_ng/` | Qt 外壳：主窗口、模型、数据访问、任务队列、封面、WIITDB、设置、主题、翻译 |
+| `wiithon_ng_gtk.py`、`gui.py`、`cli.py` | 旧 GTK3 界面与命令行入口 |
 | `config.py`、`util.py`、`core.py`、`trabajo.py`、`wiitdb_schema.py` | 复用的业务层 |
 | `libwbfs_binding/`、`wbfs_file_2.9/`、`unrar-nonfree/`、`wiimms-wbfs-tool/` | 随源码附带的 C 辅助工具 |
 | `tests/` | pytest 套件（数据层、任务层、无头 UI） |
@@ -68,7 +68,7 @@ make libwbfs_binding/wiithon_wrapper unrar-nonfree/wiithon_unrar \
      wiimms-wbfs-tool/wdf2iso wiimms-wbfs-tool/iso2wdf
 
 # 启动 PySide6 界面
-python3 wiithon_qt.py
+python3 wiithon_ng.py
 # 或 make run-qt
 ```
 
@@ -79,8 +79,8 @@ python3 wiithon_qt.py
 旧 GTK3 界面与命令行：
 
 ```bash
-python3 wiithon.py          # GTK3 界面
-python3 wiithon.py -l       # 命令行列出游戏，其余参数见 -h
+python3 wiithon_ng_gtk.py          # GTK3 界面
+python3 wiithon_ng_gtk.py -l       # 命令行列出游戏，其余参数见 -h
 ```
 
 ### Arch Linux
@@ -90,8 +90,8 @@ cd packaging/arch
 makepkg -si
 ```
 
-包会安装 `/usr/bin/wiithon`、`/usr/bin/wiithon-qt`、`/usr/bin/wiithon-gtk`，
-以及 `/usr/share/wiithon/` 下的 Python 代码、`qt_app/`、翻译目录与原生工具。
+包会安装 `/usr/bin/wiithon-ng`、`/usr/bin/wiithon-ng-gtk`，以及
+`/usr/share/wiithon-ng/` 下的 Python 代码、`wiithon_ng/`、翻译目录与原生工具。
 PKGBUILD 里的 `pkgver` 是静态占位值，CI 会按 tag 覆盖；本地打包需要时先手动改
 `pkgver`/`pkgrel`。`.SRCINFO` 需与 PKGBUILD 保持同步：
 
@@ -110,7 +110,7 @@ make libwbfs_binding/wiithon_wrapper unrar-nonfree/wiithon_unrar \
      wiimms-wbfs-tool/wdf2iso wiimms-wbfs-tool/iso2wdf
 
 bash packaging/debian/build-deb.sh \
-  --distro debian --suite trixie --version 1.36 --output dist
+  --distro debian --suite trixie --version 0.2 --output dist
 ```
 
 ## 测试
@@ -128,7 +128,7 @@ make qt-check
 
 预期结果见 [docs/TESTING.md](docs/TESTING.md)（当前为
 `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` 全绿）。测试不读写真实的
-`~/.wiithon`，也不要求 GTK3。真实 USB/WBFS/FAT32 介质上的写操作、取消与失败
+`~/.wiithon-ng`，也不要求 GTK3。真实 USB/WBFS/FAT32 介质上的写操作、取消与失败
 恢复按 [docs/ACCEPTANCE-hardware.md](docs/ACCEPTANCE-hardware.md) 人工验收。
 
 ## 打包与 CI
@@ -143,22 +143,28 @@ make qt-check
 ## 版本与发布
 
 - 版本号由 `doc/VERSION`（按 `doc/REVISION` 的修订号映射到版本）与
-  `doc/REVISION` 共同决定，当前为 `1.36`。
+  `doc/REVISION` 共同决定，当前为 `0.2`（revision `1`）。
 - 版本变更记录在 [CHANGELOG.md](CHANGELOG.md)，格式为 Added / Changed / Fixed /
   Removed，最新版本在最上面。
 - 发版步骤：
   1. 在 `CHANGELOG.md` 顶部新增 `## [X] - YYYY-MM-DD` 段落；
   2. 更新 `doc/VERSION` 的修订映射与 `doc/REVISION`；
   3. 提交：`chore(release): bump version to X`；
-  4. 在 `main` 最新提交上打 annotated tag：`git tag -a vX -m "Wiithon X"`，
+  4. 在 `main` 最新提交上打 annotated tag：`git tag -a vX -m "Wiithon-NG X"`，
      先推 `main` 再推 tag；
   5. tag 触发 `build-packages.yml` 构建并发布，Release 正文自动取
      `CHANGELOG.md` 的 `## [X]` 段落。
-- tag 命名统一为 `vX`（如 `v1.36`）。仓库里另有一个历史遗留的无前缀 tag
-  `1.32`，发布以 `v1.32` 为准，不要复用或移动已有 tag。
+- tag 命名统一为 `vX`（如 `v0.2`）。已有 tag 不要复用或移动。
 - 仓库 Actions 需要 Read and write 权限，`release` job 依赖
   `permissions: contents: write`。
 
 ## 许可证
 
-GPLv3，全文见 [doc/LICENCIA](doc/LICENCIA)。
+本项目采用 GNU General Public License v3（GPLv3），全文见 [LICENSE](LICENSE)。
+
+## Acknowledgements
+
+Wiithon-NG 基于原 **Wiithon** 项目（<https://launchpad.net/wiithon>）的代码与设计，
+感谢原项目作者及所有贡献者的工作。本项目是独立延续的全新版本，采用
+GNU General Public License v3（GPLv3）发布；原项目的版权与许可信息保留在
+[doc/LICENCIA](doc/LICENCIA) 与 [debian/copyright](debian/copyright) 中。
