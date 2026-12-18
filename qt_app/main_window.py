@@ -6,23 +6,35 @@
 Layout: partition sidebar on the left, game list with search in the middle and
 a details panel on the right. Refresh work runs in a worker thread so the UI
 stays responsive while drives are probed.
+
+Write operations use two paths: add/extract go through the shared task queue
+(``qt_app.tasks``) so they can report progress and be cancelled, while rename,
+delete and format call the transactional helpers of ``qt_app.repository`` in a
+worker thread. The window allows only one write operation at a time and keeps
+the game selection across the refresh that follows a successful write.
 '''
 
 import os
 
-from PySide6.QtCore import QObject, Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QAction, QKeySequence, QPixmap
+from PySide6.QtCore import QObject, QRegularExpression, Qt, QThread, QTimer, Signal
+from PySide6.QtGui import (
+    QAction, QKeySequence, QPixmap, QRegularExpressionValidator,
+)
 from PySide6.QtWidgets import (
-    QAbstractItemView, QFrame, QGridLayout, QHBoxLayout, QHeaderView,
+    QAbstractItemView, QDialog, QDialogButtonBox, QFileDialog,
+    QFormLayout, QFrame, QGridLayout, QHBoxLayout, QHeaderView, QInputDialog,
     QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
-    QPushButton, QScrollArea, QSizePolicy, QSplitter, QStackedWidget,
-    QTableView, QToolBar, QVBoxLayout, QWidget,
+    QProgressDialog, QPushButton, QScrollArea, QSizePolicy, QSplitter,
+    QStackedWidget, QTableView, QToolBar, QVBoxLayout, QWidget,
 )
 
 import config
+import util
 from qt_app import repository
 from qt_app.models import GameTableModel
 from qt_app.settings_dialog import SettingsDialog
+from qt_app.task_qt import TaskBridge
+from qt_app.tasks import JobKind, Priority, Task, TaskManager, TaskStatus, Toolchain
 
 APP_TITLE = 'Wiithon'
 
@@ -30,6 +42,91 @@ DEVICE_PREF = 'device_seleccionado'
 COLUMN_WIDTHS_PREF = 'qt_column_widths'
 COLUMN_WIDTHS_COLUMNS = (1, 2, 3)
 DEFAULT_COLUMN_WIDTHS = (95, 90, 130)
+
+ADD_DIR_PREF = 'ruta_anadir'
+EXTRACT_DIR_PREF = 'ruta_extraer_iso'
+WBFS_OUTPUT_PREF = 'FORMATO_WBFS_SALIDA'
+
+EXTRACT_FORMATS = ('iso', 'wbfs', 'wdf')
+
+
+class RenameDialog(QDialog):
+    '''Ask for a new title and/or IDGAME for one game.'''
+
+    def __init__(self, game, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(self.tr('Rename game'))
+        self.setModal(True)
+        self.setMinimumWidth(420)
+
+        formulario = QFormLayout(self)
+        formulario.setContentsMargins(18, 16, 18, 12)
+        formulario.setSpacing(10)
+
+        self.title_edit = QLineEdit(game.title)
+        self.title_edit.setMaxLength(config.TITULO_LONGITUD_MAX - 1)
+        formulario.addRow(self.tr('Title'), self.title_edit)
+
+        self.id_edit = QLineEdit(game.idgame)
+        self.id_edit.setMaxLength(6)
+        self.id_edit.setValidator(
+            QRegularExpressionValidator(QRegularExpression('[A-Za-z0-9]{6}'), self))
+        formulario.addRow(self.tr('IDGAME'), self.id_edit)
+
+        botones = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok
+            | QDialogButtonBox.StandardButton.Cancel)
+        botones.accepted.connect(self.accept)
+        botones.rejected.connect(self.reject)
+        formulario.addRow(botones)
+
+    def values(self):
+        '''Return the trimmed title and the upper-cased IDGAME.'''
+        return self.title_edit.text().strip(), self.id_edit.text().strip().upper()
+
+    def accept(self):
+        titulo, idgame = self.values()
+        if not titulo:
+            QMessageBox.warning(
+                self, self.tr('Rename game'),
+                self.tr('The title cannot be empty.'))
+            return
+        if len(idgame) != 6:
+            QMessageBox.warning(
+                self, self.tr('Rename game'),
+                self.tr('The IDGAME must be 6 letters or digits.'))
+            return
+        super().accept()
+
+
+class WriteWorker(QObject):
+    '''Run one repository write helper away from the GUI thread.'''
+
+    finished = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, funcion, *args):
+        super().__init__()
+        self._funcion = funcion
+        self._args = args
+
+    def run(self):
+        try:
+            resultado = self._funcion(*self._args)
+        except Exception as error:  # noqa: BLE001 - report every failure to the UI
+            self.failed.emit(str(error) or error.__class__.__name__)
+            return
+        self.finished.emit(resultado)
+
+
+def _apply_rename(game, title, new_idgame):
+    '''Rename the title and/or the IDGAME, in that order.'''
+    resultado = game
+    if title != game.title:
+        resultado = repository.rename_title(game, title)
+    if new_idgame != game.idgame:
+        resultado = repository.rename_idgame(resultado, new_idgame)
+    return resultado
 
 
 class RefreshWorker(QObject):
@@ -64,7 +161,27 @@ class MainWindow(QMainWindow):
         self._restoring_columns = False
         self._remembered_device = repository.get_preference(DEVICE_PREF, '')
 
+        self._write_thread = None
+        self._write_worker = None
+        self._write_ok = None
+        self._write_result = None
+        self._write_error = ''
+        self._write_after = None
+        self._pending_selection = None
+        self._batch = None
+        self._progress = None
+        self._tasks_shutdown = False
+
         self.model = GameTableModel(self)
+
+        # One worker keeps hardware writes strictly sequential; progress and
+        # cancel events are re-emitted as Qt signals by the bridge.
+        self.tasks = TaskBridge(
+            TaskManager(Toolchain.from_config(), max_workers=1), self)
+        self.tasks.taskStarted.connect(self._on_task_started)
+        self.tasks.taskProgress.connect(self._on_task_progress)
+        self.tasks.taskFinished.connect(self._on_task_finished)
+        self.tasks.taskCancelled.connect(self._on_task_cancelled)
 
         self._columns_timer = QTimer(self)
         self._columns_timer.setSingleShot(True)
@@ -80,6 +197,7 @@ class MainWindow(QMainWindow):
             self.setWindowState(
                 self.windowState() | Qt.WindowState.WindowMaximized)
 
+        self._update_actions()
         QTimer.singleShot(0, self.refresh_library)
 
     # ------------------------------------------------------------------ setup
@@ -99,13 +217,29 @@ class MainWindow(QMainWindow):
         self.refresh_action.triggered.connect(self.refresh_library)
 
         self.add_action = QAction(self.tr('Add ISO…'), self)
-        self.add_action.setToolTip(self.tr('Not available yet (milestone M3)'))
-        self.add_action.setEnabled(False)
+        self.add_action.setToolTip(
+            self.tr('Add ISO, WBFS or WDF images to the selected partition'))
+        self.add_action.triggered.connect(self.add_games)
 
-        self.extract_action = QAction(self.tr('Extract'), self)
+        self.extract_action = QAction(self.tr('Extract…'), self)
         self.extract_action.setToolTip(
-            self.tr('Not available yet (milestone M3)'))
-        self.extract_action.setEnabled(False)
+            self.tr('Extract the selected game as ISO, WBFS or WDF'))
+        self.extract_action.triggered.connect(self.extract_game)
+
+        self.rename_action = QAction(self.tr('Rename…'), self)
+        self.rename_action.setToolTip(
+            self.tr('Change the title or the IDGAME of the selected game'))
+        self.rename_action.triggered.connect(self.rename_game)
+
+        self.delete_action = QAction(self.tr('Delete'), self)
+        self.delete_action.setToolTip(
+            self.tr('Delete the selected game from its partition'))
+        self.delete_action.triggered.connect(self.delete_game)
+
+        self.format_action = QAction(self.tr('Format as WBFS…'), self)
+        self.format_action.setToolTip(
+            self.tr('Format the selected FAT32 partition as WBFS'))
+        self.format_action.triggered.connect(self.format_partition)
 
         self.settings_action = QAction(self.tr('Settings…'), self)
         self.settings_action.setToolTip(self.tr('Configure Wiithon'))
@@ -120,6 +254,13 @@ class MainWindow(QMainWindow):
 
         menu_archivo = self.menuBar().addMenu(self.tr('File'))
         menu_archivo.addAction(self.refresh_action)
+        menu_archivo.addSeparator()
+        menu_archivo.addAction(self.add_action)
+        menu_archivo.addAction(self.extract_action)
+        menu_archivo.addAction(self.rename_action)
+        menu_archivo.addAction(self.delete_action)
+        menu_archivo.addSeparator()
+        menu_archivo.addAction(self.format_action)
         menu_archivo.addSeparator()
         menu_archivo.addAction(self.settings_action)
         menu_archivo.addSeparator()
@@ -141,6 +282,8 @@ class MainWindow(QMainWindow):
         barra.addAction(self.refresh_action)
         barra.addAction(self.add_action)
         barra.addAction(self.extract_action)
+        barra.addAction(self.rename_action)
+        barra.addAction(self.delete_action)
 
         espaciador = QWidget()
         espaciador.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
@@ -412,16 +555,20 @@ class MainWindow(QMainWindow):
         acciones.setContentsMargins(16, 10, 16, 12)
         acciones.setSpacing(8)
 
-        self.action_buttons = []
-        for texto, tooltip in (
-                (self.tr('Extract'), self.tr('Not available yet (milestone M3)')),
-                (self.tr('Rename'), self.tr('Not available yet (milestone M3)')),
-                (self.tr('Delete'), self.tr('Not available yet (milestone M3)'))):
-            boton = QPushButton(texto)
-            boton.setEnabled(False)
-            boton.setToolTip(tooltip)
-            acciones.addWidget(boton)
-            self.action_buttons.append(boton)
+        self.extract_button = QPushButton(self.tr('Extract'))
+        self.extract_button.clicked.connect(self.extract_game)
+        acciones.addWidget(self.extract_button)
+
+        self.rename_button = QPushButton(self.tr('Rename'))
+        self.rename_button.clicked.connect(self.rename_game)
+        acciones.addWidget(self.rename_button)
+
+        self.delete_button = QPushButton(self.tr('Delete'))
+        self.delete_button.clicked.connect(self.delete_game)
+        acciones.addWidget(self.delete_button)
+
+        self.action_buttons = [
+            self.extract_button, self.rename_button, self.delete_button]
         acciones.addStretch(1)
         return self.actions_bar
 
@@ -467,6 +614,10 @@ class MainWindow(QMainWindow):
     def refresh_library(self):
         if self._thread is not None:
             return
+        if self._write_thread is not None or self._batch is not None:
+            self.statusBar().showMessage(
+                self.tr('Wait for the current operation to finish'), 3000)
+            return
         self._set_busy(True, self.tr('Scanning drives…'))
 
         self._thread = QThread(self)
@@ -486,7 +637,9 @@ class MainWindow(QMainWindow):
         self._worker = None
         if hilo is not None:
             hilo.deleteLater()
-        if self._close_pending:
+        self._update_actions()
+        if self._close_pending and self._batch is None \
+                and self._write_thread is None:
             self._close_pending = False
             QTimer.singleShot(0, self.close)
 
@@ -496,6 +649,7 @@ class MainWindow(QMainWindow):
         self.model.set_games(self._games)
         self._populate_sidebar()
         self._update_center()
+        self._restore_selection()
         self._set_busy(False)
         self.status_counts.setText(
             self._counts_text(len(self._partitions), len(self._games)))
@@ -511,10 +665,89 @@ class MainWindow(QMainWindow):
             self.tr('Refresh failed: %s') % mensaje, 8000)
 
     def _set_busy(self, ocupado, mensaje=''):
-        self.refresh_action.setEnabled(not ocupado)
         self.status_busy.setVisible(ocupado)
+        self._update_actions()
         if ocupado and mensaje:
             self.statusBar().showMessage(mensaje)
+
+    # ------------------------------------------------------------- write state
+
+    def _write_busy(self):
+        return (self._thread is not None or self._write_thread is not None
+                or self._batch is not None)
+
+    def _selected_game(self):
+        indices = self.table.selectionModel().selectedRows()
+        if not indices:
+            return None
+        return self.model.game_at(indices[0].row())
+
+    def _selected_row(self):
+        indices = self.table.selectionModel().selectedRows()
+        return indices[0].row() if indices else -1
+
+    def _current_partition(self):
+        dispositivo = self._current_device()
+        for particion in self._partitions:
+            if particion.device == dispositivo:
+                return particion
+        return None
+
+    def _partition_writable(self, device):
+        '''A WBFS partition accepts writes; FAT32 ``wbfs`` folders do not.'''
+        for particion in self._partitions:
+            if particion.device == device:
+                return particion.kind == 'wbfs' and not particion.library_path
+        return True
+
+    def _update_actions(self):
+        ocupado = self._write_busy()
+        juego = None if ocupado else self._selected_game()
+        particion = None if ocupado else self._current_partition()
+        puede_juego = bool(juego and self._partition_writable(juego.device))
+
+        self.refresh_action.setEnabled(not ocupado)
+        self.add_action.setEnabled(
+            bool(particion and particion.kind == 'wbfs'
+                 and not particion.library_path and not ocupado))
+        self.extract_action.setEnabled(puede_juego)
+        self.rename_action.setEnabled(puede_juego)
+        self.delete_action.setEnabled(puede_juego)
+        self.format_action.setEnabled(
+            bool(particion and particion.kind == 'fat32' and not ocupado))
+        for boton in self.action_buttons:
+            boton.setEnabled(puede_juego)
+
+    def _remember_selection(self):
+        juego = self._selected_game()
+        if juego is not None:
+            self._pending_selection = ('game', juego.device, juego.idgame)
+        else:
+            self._pending_selection = ('row', self._selected_row())
+
+    def _restore_selection(self):
+        '''Re-select the game remembered before the refresh, if it still exists.'''
+        spec = self._pending_selection
+        self._pending_selection = None
+        if spec is None or spec[0] == 'row':
+            fila = -1 if spec is None else spec[1]
+            if self.model.rowCount():
+                self.table.selectRow(
+                    min(max(fila, 0), self.model.rowCount() - 1))
+            else:
+                self._show_game(None)
+            return
+        _, device, idgame = spec
+        for fila in range(self.model.rowCount()):
+            juego = self.model.game_at(fila)
+            if juego.idgame == idgame and (not device or juego.device == device):
+                self.table.selectRow(fila)
+                return
+        self._select_first()
+
+    def _refresh_after_write(self, spec=None):
+        self._pending_selection = spec
+        self.refresh_library()
 
     # ---------------------------------------------------------------- sidebar
 
@@ -567,6 +800,7 @@ class MainWindow(QMainWindow):
         self._update_center()
         self._update_view_header()
         self._select_first()
+        self._update_actions()
 
     def _update_view_header(self):
         dispositivo = self._current_device()
@@ -638,6 +872,7 @@ class MainWindow(QMainWindow):
         indices = self.table.selectionModel().selectedRows()
         juego = self.model.game_at(indices[0].row()) if indices else None
         self._show_game(juego)
+        self._update_actions()
 
     def _show_game(self, juego):
         if juego is None:
@@ -694,6 +929,408 @@ class MainWindow(QMainWindow):
             detalles.synopsis
             or self.tr('No description available for this game yet.'))
 
+    # ---------------------------------------------------------------- writes
+
+    def add_games(self):
+        '''Pick images and queue one ADD task per file for the current partition.'''
+        particion = self._current_partition()
+        if particion is None:
+            QMessageBox.information(
+                self, self.tr('Add games'),
+                self.tr('Select a WBFS partition first.'))
+            return
+        if particion.kind != 'wbfs' or particion.library_path:
+            QMessageBox.information(
+                self, self.tr('Add games'),
+                self.tr('Adding games is only available on WBFS partitions.'))
+            return
+
+        inicio = repository.get_preference(ADD_DIR_PREF, os.getcwd())
+        ficheros, _ = QFileDialog.getOpenFileNames(
+            self, self.tr('Add games'), inicio,
+            self.tr('Wii images (*.iso *.wbfs *.wdf)'))
+        if not ficheros:
+            return
+        repository.set_preference(
+            ADD_DIR_PREF, os.path.dirname(ficheros[0]), 'string')
+
+        validos = []
+        descartados = []
+        for ruta in ficheros:
+            if repository.detect_format(ruta):
+                validos.append(ruta)
+            else:
+                descartados.append(os.path.basename(ruta))
+        if descartados:
+            QMessageBox.warning(
+                self, self.tr('Add games'),
+                self.tr('Unsupported files were skipped:\n%s')
+                % '\n'.join(descartados))
+        if not validos:
+            return
+
+        tareas = [
+            (Task(JobKind.ADD, (particion.device, ruta),
+                  priority=Priority.HIGH), os.path.basename(ruta))
+            for ruta in validos
+        ]
+        self._start_batch('add', tareas, self.tr('Adding games…'))
+
+    def extract_game(self):
+        '''Extract the selected game through the task queue.'''
+        juego = self._selected_game()
+        if juego is None:
+            return
+
+        inicio = repository.get_preference(EXTRACT_DIR_PREF, os.getcwd())
+        destino = QFileDialog.getExistingDirectory(
+            self, self.tr('Extract game'), inicio)
+        if not destino:
+            return
+
+        etiquetas = [self.tr('ISO image'), self.tr('WBFS image'),
+                     self.tr('WDF image')]
+        etiqueta, aceptado = QInputDialog.getItem(
+            self, self.tr('Extract game'), self.tr('Output format'),
+            etiquetas, 0, False)
+        if not aceptado or not etiqueta:
+            return
+        formato = EXTRACT_FORMATS[etiquetas.index(etiqueta)]
+
+        destino = os.path.abspath(destino)
+        salida = repository.extracted_path(juego, destino, formato)
+        if os.path.exists(salida):
+            if QMessageBox.question(
+                    self, self.tr('Extract game'),
+                    self.tr('%s already exists. Overwrite it?') % salida,
+                    QMessageBox.StandardButton.Yes
+                    | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No) \
+                    != QMessageBox.StandardButton.Yes:
+                return
+            try:
+                os.remove(salida)
+            except OSError as error:
+                QMessageBox.critical(
+                    self, self.tr('Extract game'), str(error))
+                return
+        if formato == 'iso' and not util.space_for_dvd_iso_wii(destino):
+            QMessageBox.warning(
+                self, self.tr('Extract game'),
+                self.tr('Not enough free space to extract the ISO.'))
+            return
+
+        repository.set_preference(EXTRACT_DIR_PREF, destino, 'string')
+        formato_salida = repository.get_preference(
+            WBFS_OUTPUT_PREF, repository.DEFAULT_WBFS_OUTPUT)
+        tarea = Task(
+            JobKind.EXTRACT,
+            (juego.device, juego.idgame, formato, destino, formato_salida),
+            priority=Priority.HIGH)
+
+        def _verify(_tarea):
+            if formato == 'wbfs':
+                # The wrapper names the file after FORMATO_WBFS_SALIDA, so the
+                # path cannot be predicted here; the exit code is authoritative.
+                return None
+            if not os.path.exists(salida):
+                return self.tr('%s was not created') % salida
+            return None
+
+        self._start_batch(
+            'extract', [(tarea, juego.title or juego.idgame)],
+            self.tr('Extracting game…'), verify=_verify)
+
+    def rename_game(self):
+        '''Edit the title and/or IDGAME of the selected game.'''
+        juego = self._selected_game()
+        if juego is None:
+            return
+        dialogo = RenameDialog(juego, self)
+        if not dialogo.exec():
+            return
+        titulo, nuevo_id = dialogo.values()
+        if titulo == juego.title and nuevo_id == juego.idgame:
+            self.statusBar().showMessage(self.tr('Nothing to rename'), 3000)
+            return
+        self._start_write(
+            _apply_rename, juego, titulo, nuevo_id,
+            on_success=lambda _resultado: self._refresh_after_write(
+                ('game', juego.device, nuevo_id)),
+            busy=self.tr('Renaming %s…') % (juego.title or juego.idgame))
+
+    def delete_game(self):
+        '''Delete the selected game after an explicit confirmation.'''
+        juego = self._selected_game()
+        if juego is None:
+            return
+        pregunta = self.tr(
+            'Delete “%s” from %s?\n\nThe game is removed from the '
+            'partition and from the library.') % (
+                juego.title or juego.idgame, juego.device)
+        if QMessageBox.question(
+                self, self.tr('Delete game'), pregunta,
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No) \
+                != QMessageBox.StandardButton.Yes:
+            return
+        fila = self._selected_row()
+        self._start_write(
+            repository.delete_game, juego,
+            on_success=lambda _resultado: self._refresh_after_write(
+                ('row', fila)),
+            busy=self.tr('Deleting %s…') % (juego.title or juego.idgame))
+
+    def format_partition(self):
+        '''Format the selected FAT32 partition after two confirmations.'''
+        particion = self._current_partition()
+        if particion is None or particion.kind != 'fat32':
+            return
+        aviso = self.tr(
+            'Format %s as WBFS?\n\nEvery file on the partition will be '
+            'lost, including games that are not in the library.') \
+            % particion.device
+        if QMessageBox.warning(
+                self, self.tr('Format as WBFS'), aviso,
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No) \
+                != QMessageBox.StandardButton.Yes:
+            return
+        seguro = self.tr('This cannot be undone. Format %s now?') \
+            % particion.device
+        if QMessageBox.warning(
+                self, self.tr('Confirm format'), seguro,
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No) \
+                != QMessageBox.StandardButton.Yes:
+            return
+        self._start_write(
+            repository.format_partition, particion,
+            on_success=lambda _resultado: self._refresh_after_write(('row', 0)),
+            busy=self.tr('Formatting %s…') % particion.device)
+
+    # ----------------------------------------------------- write thread glue
+
+    def _start_write(self, funcion, *args, on_success=None, busy=''):
+        '''Run a repository write helper in a worker thread.'''
+        if self._write_busy():
+            self.statusBar().showMessage(
+                self.tr('Wait for the current operation to finish'), 3000)
+            return False
+        self._write_thread = QThread(self)
+        self._write_worker = WriteWorker(funcion, *args)
+        self._write_worker.moveToThread(self._write_thread)
+        self._write_thread.started.connect(self._write_worker.run)
+        self._write_worker.finished.connect(self._on_write_succeeded)
+        self._write_worker.failed.connect(self._on_write_failed)
+        self._write_worker.finished.connect(self._write_thread.quit)
+        self._write_worker.failed.connect(self._write_thread.quit)
+        self._write_thread.finished.connect(self._on_write_thread_finished)
+
+        self._write_ok = None
+        self._write_result = None
+        self._write_error = ''
+        self._write_after = on_success
+        if busy:
+            self.statusBar().showMessage(busy)
+        self._update_actions()
+        self._write_thread.start()
+        return True
+
+    def _on_write_succeeded(self, resultado):
+        self._write_ok = True
+        self._write_result = resultado
+
+    def _on_write_failed(self, mensaje):
+        self._write_ok = False
+        self._write_error = mensaje
+
+    def _on_write_thread_finished(self):
+        hilo = self._write_thread
+        self._write_thread = None
+        self._write_worker = None
+        if hilo is not None:
+            hilo.deleteLater()
+        despues = self._write_after
+        self._write_after = None
+        correcto = self._write_ok
+        mensaje = self._write_error
+        self._write_ok = None
+        self._write_error = ''
+        self._update_actions()
+
+        if self._close_pending:
+            self._close_pending = False
+            QTimer.singleShot(0, self.close)
+            return
+        if correcto:
+            if despues is not None:
+                despues(self._write_result)
+        else:
+            QMessageBox.critical(
+                self, self.tr('Operation failed'),
+                mensaje or self.tr('Unknown error'))
+
+    # ------------------------------------------------------------ task queue
+
+    def _start_batch(self, kind, tareas, titulo, verify=None):
+        '''Submit a list of (Task, label) pairs and show one progress dialog.'''
+        if self._write_busy():
+            self.statusBar().showMessage(
+                self.tr('Wait for the current operation to finish'), 3000)
+            return False
+        self._remember_selection()
+        self._batch = {
+            'kind': kind,
+            'tasks': {tarea.id: (tarea, etiqueta)
+                      for tarea, etiqueta in tareas},
+            'total': len(tareas),
+            'done': 0,
+            'added': 0,
+            'cancelled': 0,
+            'failures': [],
+            'percent': 0.0,
+            'verify': verify,
+            'cancelling': False,
+            'selection': self._pending_selection,
+        }
+        self._pending_selection = None
+        self._show_progress(titulo)
+        self._update_actions()
+        for tarea, _etiqueta in tareas:
+            self.tasks.submit(tarea)
+        return True
+
+    def _show_progress(self, titulo):
+        self._progress = QProgressDialog(
+            titulo, self.tr('Cancel'), 0, 0, self)
+        self._progress.setWindowTitle(self.tr('Wiithon'))
+        self._progress.setWindowModality(Qt.WindowModality.WindowModal)
+        self._progress.setMinimumDuration(0)
+        self._progress.setAutoClose(False)
+        self._progress.setAutoReset(False)
+        self._progress.canceled.connect(self._cancel_batch)
+        self._progress.show()
+
+    def _on_task_started(self, tarea):
+        lote = self._batch
+        entrada = lote['tasks'].get(tarea.id) if lote is not None else None
+        dialogo = self._progress
+        if entrada is None or dialogo is None:
+            return
+        plantilla = (self.tr('Adding %s…') if lote['kind'] == 'add'
+                     else self.tr('Extracting %s…'))
+        dialogo.setLabelText(plantilla % entrada[1])
+
+    def _on_task_progress(self, tarea, progreso):
+        # ``QProgressDialog.setValue`` pumps the event loop, so a FINISHED
+        # event may arrive re-entrantly and close/clear the batch: always use
+        # local references and re-check the state after every Qt call.
+        lote = self._batch
+        entrada = lote['tasks'].get(tarea.id) if lote is not None else None
+        dialogo = self._progress
+        if entrada is None or dialogo is None:
+            return
+        lote['percent'] = progreso.percent
+        if dialogo.maximum() == 0:
+            dialogo.setRange(0, lote['total'] * 100)
+            if self._batch is not lote:
+                return
+        dialogo.setValue(int(lote['done'] * 100 + progreso.percent))
+        if self._batch is not lote or self._progress is not dialogo:
+            return
+        dialogo.setLabelText(
+            self.tr('%s (%d%%)') % (entrada[1], int(progreso.percent)))
+
+    def _on_task_finished(self, tarea):
+        self._complete_batch_task(tarea)
+
+    def _on_task_cancelled(self, tarea):
+        self._complete_batch_task(tarea)
+
+    def _complete_batch_task(self, tarea):
+        lote = self._batch
+        entrada = lote['tasks'].get(tarea.id) if lote is not None else None
+        if entrada is None:
+            return
+        etiqueta = entrada[1]
+        lote['done'] += 1
+        if tarea.status is TaskStatus.DONE:
+            error = None
+            if lote['verify'] is not None:
+                error = lote['verify'](tarea)
+            if error:
+                lote['failures'].append('%s: %s' % (etiqueta, error))
+            else:
+                lote['added'] += 1
+        elif tarea.status is TaskStatus.CANCELLED:
+            lote['cancelled'] += 1
+        else:
+            lote['failures'].append(
+                '%s: %s' % (etiqueta,
+                            tarea.error or self.tr('Unknown error')))
+        dialogo = self._progress
+        if dialogo is not None:
+            if dialogo.maximum() == 0:
+                dialogo.setRange(0, lote['total'] * 100)
+            dialogo.setValue(lote['done'] * 100)
+            if self._batch is not lote:
+                return
+        if lote['done'] >= lote['total']:
+            self._finish_batch(lote)
+
+    def _finish_batch(self, lote):
+        if self._batch is not lote:
+            return
+        self._batch = None
+        if self._progress is not None:
+            self._progress.close()
+            self._progress.deleteLater()
+            self._progress = None
+        self._update_actions()
+
+        if lote['failures'] and not self._close_pending:
+            detalle = '\n'.join(lote['failures'][:5])
+            if len(lote['failures']) > 5:
+                detalle += '\n' + self.tr('… and %d more') \
+                    % (len(lote['failures']) - 5)
+            QMessageBox.critical(
+                self, self.tr('Operation failed'), detalle)
+
+        if lote['kind'] == 'add':
+            if lote['added'] == 1:
+                self.statusBar().showMessage(
+                    self.tr('Added %d game') % lote['added'], 5000)
+            elif lote['added'] > 1:
+                self.statusBar().showMessage(
+                    self.tr('Added %d games') % lote['added'], 5000)
+            elif lote['cancelled']:
+                self.statusBar().showMessage(
+                    self.tr('Operation cancelled'), 5000)
+        elif lote['added']:
+            self.statusBar().showMessage(
+                self.tr('Extraction finished'), 5000)
+        elif lote['cancelled']:
+            self.statusBar().showMessage(
+                self.tr('Operation cancelled'), 5000)
+
+        if self._close_pending:
+            self._close_pending = False
+            QTimer.singleShot(0, self.close)
+            return
+        if lote['added'] or lote['cancelled']:
+            self._refresh_after_write(lote['selection'])
+
+    def _cancel_batch(self):
+        if self._batch is None or self._batch['cancelling']:
+            return
+        self._batch['cancelling'] = True
+        if self._progress is not None:
+            self._progress.setLabelText(self.tr('Cancelling…'))
+        for tarea, _etiqueta in self._batch['tasks'].values():
+            if not tarea.finish():
+                self.tasks.cancel(tarea.id)
+
     # ------------------------------------------------------ column widths
 
     def _on_column_resized(self, *_):
@@ -744,6 +1381,16 @@ class MainWindow(QMainWindow):
             % (config.VER, config.REV, config.URI_ENGINE.replace('sqlite:///', ''),
                config.HOME_WIITHON))
 
+    def _shutdown_tasks(self):
+        if self._tasks_shutdown:
+            return
+        self._tasks_shutdown = True
+        if self._progress is not None:
+            self._progress.close()
+            self._progress.deleteLater()
+            self._progress = None
+        self.tasks.shutdown(timeout=5)
+
     def closeEvent(self, evento):
         if self._columns_timer.isActive():
             self._columns_timer.stop()
@@ -755,4 +1402,13 @@ class MainWindow(QMainWindow):
             self.hide()
             evento.ignore()
             return
+        if self._write_thread is not None or self._batch is not None:
+            # A hardware write cannot be interrupted safely: let it finish (or
+            # cancel queued tasks) before the window goes away.
+            self._cancel_batch()
+            self._close_pending = True
+            self.hide()
+            evento.ignore()
+            return
+        self._shutdown_tasks()
         super().closeEvent(evento)
