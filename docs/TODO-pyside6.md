@@ -355,7 +355,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   IDGAME 与图片类型。新增 `tests/test_covers_ui.py`（缓存命中、占位图后
   台加载、开关、失败状态、下载/替换/删除、批量部分失败、取消、设置生效、
   自定义 provider 与右键菜单）。zh_CN 同步新增 36 条文案；当前
-  `QT_QPA_PLATFORM=offscreen python -m pytest -q` 371 项通过、1 项跳过
+  `QT_QPA_PLATFORM=offscreen python -m pytest -q` 403 项通过、1 项跳过
   （无 `makepkg`）。
 
 ## 9. 已知风险
