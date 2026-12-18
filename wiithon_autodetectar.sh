@@ -1,6 +1,7 @@
 #!/bin/bash
 
 SEPARADOR=";@;"
+SIN_DATOS="0.0${SEPARADOR}0.0${SEPARADOR}0.0"
 
 # = 1 --> SI tienes udevadm
 # = 0 --> NO tienes udevadm
@@ -10,28 +11,59 @@ function comprobarTienesUDEV()
 	return $?
 }
 
-for i in $(awk 'NR>2 {print "/dev/" $4}' /proc/partitions);
-do
-	MAGICO=`head --bytes=4 $i 2> /dev/null`;
-	LEGIBLE=`echo $MAGICO | wc -c`;
-	# Si hay 5 caracteres = WBFS\n
-	if [ $LEGIBLE -eq 5 ]; then
-		if [ $MAGICO == "WBFS" ]; then
-			USADO_LIBRE_TOTAL=`/usr/share/wiithon/wiithon_wrapper -p $i df 2> /dev/null`
-			if [ comprobarTienesUDEV ]; then
-				NOMBRE=`udevadm info -a -n $i | awk -F "==" 'BEGIN {n=0} $1 ~ /ATTRS{vendor}|ATTRS{model}/ {gsub(/\"/,"",$2);row[n++]=$2} END {print row[0]row[1]}'`
-			else
-				NOMBRE=""
-			fi
-			echo -n $i
-			echo -n $SEPARADOR
-			echo -n "wbfs"
-			echo -n $SEPARADOR
-			echo -n $USADO_LIBRE_TOTAL
-			echo -n $SEPARADOR
-			echo -n $NOMBRE
-			echo -n $SEPARADOR
-			echo ""
-		fi
+# El wrapper de libwbfs puede estar en la ruta que nos pasa wiithon
+# (WIITHON_WRAPPER = config.WBFS_APP), en el propio directorio del script
+# (ejecucion desde el repositorio) o en la instalacion del sistema.
+function localizarWrapper()
+{
+	local candidato
+	if [ -n "$WIITHON_WRAPPER" ] && [ -x "$WIITHON_WRAPPER" ]; then
+		echo "$WIITHON_WRAPPER"
+		return 0
 	fi
+	for candidato in "$(dirname "$0")/wiithon_wrapper" \
+			/usr/share/wiithon/wiithon_wrapper \
+			/usr/games/wiithon_wrapper; do
+		if [ -x "$candidato" ]; then
+			echo "$candidato"
+			return 0
+		fi
+	done
+	return 1
+}
+
+function nombreDeParticion()
+{
+	if comprobarTienesUDEV; then
+		udevadm info -a -n "$1" 2> /dev/null | awk -F "==" 'BEGIN {n=0} $1 ~ /ATTRS{vendor}|ATTRS{model}/ {gsub(/\"/,"",$2);row[n++]=$2} END {print row[0]row[1]}'
+	else
+		echo ""
+	fi
+}
+
+WRAPPER=$(localizarWrapper)
+
+awk 'NR>2 {print "/dev/" $4}' /proc/partitions | while IFS= read -r PARTICION; do
+	[ -n "$PARTICION" ] || continue
+
+	MAGICO=$(head --bytes=4 "$PARTICION" 2> /dev/null)
+	# Si hay 5 caracteres = WBFS\n
+	[ "$MAGICO" = "WBFS" ] || continue
+
+	# El df puede fallar (wrapper ausente, particion ilegible...). En ese caso
+	# se informa igualmente de la particion con espacios a cero para que no se
+	# confunda "particion presente pero no legible" con "no hay particion".
+	USADO_LIBRE_TOTAL="$SIN_DATOS"
+	if [ -n "$WRAPPER" ]; then
+		SALIDA=$("$WRAPPER" -p "$PARTICION" df 2> /dev/null)
+		case "$SALIDA" in
+			*"$SEPARADOR"*"$SEPARADOR"*) USADO_LIBRE_TOTAL="$SALIDA" ;;
+		esac
+	fi
+
+	NOMBRE=$(nombreDeParticion "$PARTICION")
+
+	printf '%s%s%s%s%s%s%s%s\n' \
+		"$PARTICION" "$SEPARADOR" "wbfs" "$SEPARADOR" \
+		"$USADO_LIBRE_TOTAL" "$SEPARADOR" "$NOMBRE" "$SEPARADOR"
 done
