@@ -29,7 +29,6 @@ from PySide6.QtWidgets import (
 )
 
 import config
-import util
 from qt_app import repository
 from qt_app.models import GameTableModel
 from qt_app.settings_dialog import SettingsDialog
@@ -931,6 +930,29 @@ class MainWindow(QMainWindow):
 
     # ---------------------------------------------------------------- writes
 
+    def _precheck_add_images(self, device, ficheros):
+        '''Validate picked images and skip the rejected ones.
+
+        `repository.check_add_image()` reports missing files, unsupported or
+        non-Wii images and games/files already present, so the window groups
+        those reasons and queues only the accepted paths instead of relying on
+        the external helper to fail later.  `seen_paths` makes repeated picks
+        (same path or inode) fail as duplicates inside one batch.
+        '''
+        validos = []
+        problemas = []
+        vistos = []
+        for ruta in ficheros:
+            comprobacion = repository.check_add_image(
+                device, ruta, seen_paths=vistos)
+            if comprobacion.ok:
+                validos.append(comprobacion.image_path)
+                vistos.append(comprobacion.image_path)
+                continue
+            motivo = comprobacion.message.replace('\n', ' ')
+            problemas.append('%s: %s' % (os.path.basename(ruta), motivo))
+        return validos, problemas
+
     def add_games(self):
         '''Pick images and queue one ADD task per file for the current partition.'''
         particion = self._current_partition()
@@ -954,18 +976,13 @@ class MainWindow(QMainWindow):
         repository.set_preference(
             ADD_DIR_PREF, os.path.dirname(ficheros[0]), 'string')
 
-        validos = []
-        descartados = []
-        for ruta in ficheros:
-            if repository.detect_format(ruta):
-                validos.append(ruta)
-            else:
-                descartados.append(os.path.basename(ruta))
-        if descartados:
+        validos, problemas = self._precheck_add_images(
+            particion.device, ficheros)
+        if problemas:
             QMessageBox.warning(
                 self, self.tr('Add games'),
-                self.tr('Unsupported files were skipped:\n%s')
-                % '\n'.join(descartados))
+                self.tr('Some files were skipped:\n%s')
+                % '\n'.join(problemas))
         if not validos:
             return
 
@@ -997,32 +1014,45 @@ class MainWindow(QMainWindow):
             return
         formato = EXTRACT_FORMATS[etiquetas.index(etiqueta)]
 
+        if self._write_busy():
+            self.statusBar().showMessage(
+                self.tr('Wait for the current operation to finish'), 3000)
+            return
+
         destino = os.path.abspath(destino)
-        salida = repository.extracted_path(juego, destino, formato)
-        if os.path.exists(salida):
-            if QMessageBox.question(
-                    self, self.tr('Extract game'),
-                    self.tr('%s already exists. Overwrite it?') % salida,
-                    QMessageBox.StandardButton.Yes
-                    | QMessageBox.StandardButton.No,
-                    QMessageBox.StandardButton.No) \
-                    != QMessageBox.StandardButton.Yes:
+        formato_salida = repository.get_preference(
+            WBFS_OUTPUT_PREF, repository.DEFAULT_WBFS_OUTPUT)
+        objetivo = repository.extract_target(
+            juego, destino, formato, wbfs_format=formato_salida)
+        if objetivo.existing:
+            respuesta = QMessageBox.question(
+                self, self.tr('Extract game'),
+                self.tr('%s already exists. Overwrite it?') % objetivo.path,
+                QMessageBox.StandardButton.Yes
+                | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No)
+            if respuesta != QMessageBox.StandardButton.Yes:
                 return
+            objetivo = repository.extract_target(
+                juego, destino, formato, wbfs_format=formato_salida,
+                overwrite=True)
+        if not objetivo.ok:
+            QMessageBox.critical(
+                self, self.tr('Extract game'),
+                self.tr('The game cannot be extracted to %s:\n%s')
+                % (destino, objetivo.message))
+            return
+
+        salida = objetivo.path
+        if objetivo.existing:
             try:
                 os.remove(salida)
             except OSError as error:
                 QMessageBox.critical(
                     self, self.tr('Extract game'), str(error))
                 return
-        if formato == 'iso' and not util.space_for_dvd_iso_wii(destino):
-            QMessageBox.warning(
-                self, self.tr('Extract game'),
-                self.tr('Not enough free space to extract the ISO.'))
-            return
 
         repository.set_preference(EXTRACT_DIR_PREF, destino, 'string')
-        formato_salida = repository.get_preference(
-            WBFS_OUTPUT_PREF, repository.DEFAULT_WBFS_OUTPUT)
         tarea = Task(
             JobKind.EXTRACT,
             (juego.device, juego.idgame, formato, destino, formato_salida),
@@ -1030,16 +1060,18 @@ class MainWindow(QMainWindow):
 
         def _verify(_tarea):
             if formato == 'wbfs':
-                # The wrapper names the file after FORMATO_WBFS_SALIDA, so the
-                # path cannot be predicted here; the exit code is authoritative.
+                # The tool names the file after the on-disc title, which may
+                # differ from the stored one; the exit code is authoritative.
                 return None
             if not os.path.exists(salida):
                 return self.tr('%s was not created') % salida
             return None
 
-        self._start_batch(
-            'extract', [(tarea, juego.title or juego.idgame)],
-            self.tr('Extracting game…'), verify=_verify)
+        if self._start_batch(
+                'extract', [(tarea, juego.title or juego.idgame)],
+                self.tr('Extracting game…'), verify=_verify) \
+                and self._batch is not None:
+            self._batch['output'] = salida
 
     def rename_game(self):
         '''Edit the title and/or IDGAME of the selected game.'''
@@ -1190,6 +1222,7 @@ class MainWindow(QMainWindow):
             'cancelled': 0,
             'failures': [],
             'percent': 0.0,
+            'output': '',
             'verify': verify,
             'cancelling': False,
             'selection': self._pending_selection,
@@ -1308,8 +1341,13 @@ class MainWindow(QMainWindow):
                 self.statusBar().showMessage(
                     self.tr('Operation cancelled'), 5000)
         elif lote['added']:
-            self.statusBar().showMessage(
-                self.tr('Extraction finished'), 5000)
+            salida = lote.get('output')
+            if salida:
+                self.statusBar().showMessage(
+                    self.tr('Extraction finished: %s') % salida, 5000)
+            else:
+                self.statusBar().showMessage(
+                    self.tr('Extraction finished'), 5000)
         elif lote['cancelled']:
             self.statusBar().showMessage(
                 self.tr('Operation cancelled'), 5000)
