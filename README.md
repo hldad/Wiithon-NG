@@ -7,10 +7,11 @@ to a WBFS partition or to the `wbfs/` directory of a FAT32 partition, and
 manages the games stored there (rename, delete, extract, clone, covers and
 metadata).
 
-Current version **0.5**. The application is a single **PySide6** desktop
+Current version **0.6**. The application is a single **PySide6** desktop
 program: `wiithon_ng.py` is the only entry point and nothing in the project
 depends on GTK. The GTK3 interface and the old command line were retired in
-0.5; the roadmap and remaining work are tracked in
+0.5; the shared business layer moved to `wiithon_ng/core/` in 0.6. The roadmap
+and remaining work are tracked in
 [docs/TODO-pyside6.md](docs/TODO-pyside6.md).
 
 ## Features
@@ -36,8 +37,8 @@ depends on GTK. The GTK3 interface and the old command line were retired in
 | --- | --- |
 | `wiithon_ng.py` | PySide6 entry point (run directly during development) |
 | `wiithon_ng/` | Qt shell: main window, models, data access, task queue, covers, WIITDB, settings, theme, translations |
+| `wiithon_ng/core/` | Shared, GTK-free `config`, `util`, `wiitdb_schema`, XDG and resource-path modules |
 | `scripts/` | Detection/debug scripts resolved by `config.DETECTOR_*` |
-| `config.py`, `util.py`, `wiitdb_schema.py`, `xdg_paths.py` | Shared, GTK-free business layer used by the Qt shell |
 | `libwbfs_binding/`, `wbfs_file_2.9/`, `unrar-nonfree/`, `wiimms-wbfs-tool/` | C helper tools shipped with the source |
 | `tests/` | pytest suite (data layer, task layer, headless UI) |
 | `packaging/arch/` | Arch `PKGBUILD` and `.SRCINFO` |
@@ -95,8 +96,8 @@ makepkg -si
 ```
 
 The package installs `/usr/bin/wiithon-ng` and, under
-`/usr/share/wiithon-ng/`, the Qt entry point, the shared modules,
-`wiithon_ng/` (including the `.qm` translations), `scripts/` (the
+`/usr/share/wiithon-ng/`, the Qt entry point, `wiithon_ng/core/` and the rest
+of `wiithon_ng/` (including the `.qm` translations), `scripts/` (the
 detection/debug scripts, `/usr/share/wiithon-ng/scripts/`), `recursos/` and the
 native tools. `pkgver` in the PKGBUILD is a static placeholder that CI
 overrides from the tag; for local packaging adjust `pkgver`/`pkgrel` manually.
@@ -118,8 +119,20 @@ make libwbfs_binding/wiithon_wrapper unrar-nonfree/wiithon_unrar \
      wiimms-wbfs-tool/wdf2iso wiimms-wbfs-tool/iso2wdf
 
 bash packaging/debian/build-deb.sh \
-  --distro debian --suite trixie --version 0.5 --output dist
+  --distro debian --suite trixie --version 0.6 --output dist
 ```
+
+## Read-only resource paths
+
+`config.WIITHON_FILES` anchors `recursos/`, `doc/`, the native helpers and the
+detection scripts. `wiithon_ng.core.paths` resolves it in this order:
+non-empty `WIITHON_NG_FILES`; the directory containing the `wiithon_ng` package
+(source checkout or `/usr/share/wiithon-ng`); then
+`$sys.prefix/share/wiithon-ng` and `/usr/share/wiithon-ng` for site-packages
+installations. `config.SCRIPTS_DIR` additionally honours
+`WIITHON_NG_SCRIPTS_DIR`, then `<WIITHON_FILES>/scripts`, then
+`WIITHON_FILES`. Version data is read from `<WIITHON_FILES>/doc` first, with
+the installed `share/doc/wiithon-ng` directory as fallback.
 
 ## Data directories
 
@@ -156,7 +169,7 @@ make qt-check
 
 Expected results are documented in [docs/TESTING.md](docs/TESTING.md)
 (currently `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` reports
-`658 passed, 1 skipped`). The tests isolate `HOME` and the XDG directories
+`677 passed, 1 skipped`). The tests isolate `HOME` and the XDG directories
 (config/data/cache/state/runtime), so they never read or write the real user
 directories or the old `~/.wiithon-ng`; they also run without GTK/PyGObject.
 Write operations, cancellation and failure recovery on real USB/WBFS/FAT32 media
@@ -179,7 +192,7 @@ are verified manually according to
 
 - The version is derived from `doc/VERSION` (which maps the revision number in
   `doc/REVISION` to a version) together with `doc/REVISION`; the current one is
-  `0.5` (revision `4`).
+  `0.6` (revision `5`).
 - Version changes are recorded in [CHANGELOG.md](CHANGELOG.md) with Added /
   Changed / Fixed / Removed sections, newest version first.
 - Release steps:

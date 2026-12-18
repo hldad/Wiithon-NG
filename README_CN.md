@@ -6,8 +6,9 @@ Wiithon-NG 是 GNU/Linux 上的 Wii 备份管理工具：把 ISO/WBFS/WDF 镜像
 FAT32 分区的 `wbfs/` 目录，并管理其中的游戏（重命名、删除、提取、克隆、封面与
 元数据）。
 
-当前版本 **0.5**。项目已是单一的 **PySide6** 桌面程序：`wiithon_ng.py` 是唯一
-入口，整个项目不再依赖 GTK。旧 GTK3 界面与命令行在 0.5 中退役；路线图与剩余工作
+当前版本 **0.6**。项目已是单一的 **PySide6** 桌面程序：`wiithon_ng.py` 是唯一
+入口，整个项目不再依赖 GTK。旧 GTK3 界面与命令行在 0.5 中退役；共享业务层在
+0.6 迁入 `wiithon_ng/core/`。路线图与剩余工作
 见 [docs/TODO-pyside6.md](docs/TODO-pyside6.md)。
 
 ## 功能
@@ -29,8 +30,8 @@ FAT32 分区的 `wbfs/` 目录，并管理其中的游戏（重命名、删除�
 | --- | --- |
 | `wiithon_ng.py` | PySide6 入口（开发期直接运行） |
 | `wiithon_ng/` | Qt 外壳：主窗口、模型、数据访问、任务队列、封面、WIITDB、设置、主题、翻译 |
+| `wiithon_ng/core/` | 共享的无 GTK `config`、`util`、`wiitdb_schema`、XDG 与资源路径模块 |
 | `scripts/` | 由 `config.DETECTOR_*` 解析的检测/调试脚本 |
-| `config.py`、`util.py`、`wiitdb_schema.py`、`xdg_paths.py` | Qt 外壳使用的无 GTK 业务层 |
 | `libwbfs_binding/`、`wbfs_file_2.9/`、`unrar-nonfree/`、`wiimms-wbfs-tool/` | 随源码附带的 C 辅助工具 |
 | `tests/` | pytest 套件（数据层、任务层、无头 UI） |
 | `packaging/arch/` | Arch `PKGBUILD` 与 `.SRCINFO` |
@@ -85,7 +86,7 @@ makepkg -si
 ```
 
 包会安装 `/usr/bin/wiithon-ng`，以及 `/usr/share/wiithon-ng/` 下的 Qt 入口、
-共享模块、`wiithon_ng/`（含 `.qm` 翻译）、`scripts/`（检测/调试脚本，位于
+`wiithon_ng/core/` 与 `wiithon_ng/` 其余模块（含 `.qm` 翻译）、`scripts/`（检测/调试脚本，位于
 `/usr/share/wiithon-ng/scripts/`）、`recursos/` 与原生工具。PKGBUILD 里的
 `pkgver` 是静态占位值，CI 会按 tag 覆盖；本地打包需要时先手动改
 `pkgver`/`pkgrel`。`.SRCINFO` 需与 PKGBUILD 保持同步：
@@ -105,8 +106,18 @@ make libwbfs_binding/wiithon_wrapper unrar-nonfree/wiithon_unrar \
      wiimms-wbfs-tool/wdf2iso wiimms-wbfs-tool/iso2wdf
 
 bash packaging/debian/build-deb.sh \
-  --distro debian --suite trixie --version 0.5 --output dist
+  --distro debian --suite trixie --version 0.6 --output dist
 ```
+
+## 只读资源路径
+
+`config.WIITHON_FILES` 是 `recursos/`、`doc/`、原生工具与检测脚本的根锚点。
+`wiithon_ng.core.paths` 依次解析：非空 `WIITHON_NG_FILES`；包含 `wiithon_ng`
+包的目录（源码树或 `/usr/share/wiithon-ng`）；site-packages 安装时的
+`$sys.prefix/share/wiithon-ng` 与 `/usr/share/wiithon-ng`。
+`config.SCRIPTS_DIR` 还支持 `WIITHON_NG_SCRIPTS_DIR`，随后尝试
+`<WIITHON_FILES>/scripts` 与 `WIITHON_FILES`。版本数据优先读取
+`<WIITHON_FILES>/doc`，找不到时回退到已安装的 `share/doc/wiithon-ng`。
 
 ## 数据目录
 
@@ -140,7 +151,7 @@ make qt-check
 ```
 
 预期结果见 [docs/TESTING.md](docs/TESTING.md)（当前
-`QT_QPA_PLATFORM=offscreen python3 -m pytest -q` 为 `658 passed, 1 skipped`）。
+`QT_QPA_PLATFORM=offscreen python3 -m pytest -q` 为 `677 passed, 1 skipped`）。
 测试会隔离 `HOME` 与 XDG 目录（config/data/cache/state/runtime），不读写真实
 用户目录或旧 `~/.wiithon-ng`，也不依赖 GTK/PyGObject。真实 USB/WBFS/FAT32
 介质上的写操作、取消与失败恢复按
@@ -158,7 +169,7 @@ make qt-check
 ## 版本与发布
 
 - 版本号由 `doc/VERSION`（按 `doc/REVISION` 的修订号映射到版本）与
-  `doc/REVISION` 共同决定，当前为 `0.5`（revision `4`）。
+  `doc/REVISION` 共同决定，当前为 `0.6`（revision `5`）。
 - 版本变更记录在 [CHANGELOG.md](CHANGELOG.md)，格式为 Added / Changed / Fixed /
   Removed，最新版本在最上面。
 - 发版步骤：

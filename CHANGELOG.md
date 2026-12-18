@@ -1,3 +1,87 @@
+## [0.6] - 2026-12-19
+
+### English
+
+#### Changed
+
+- Completed phase 4 of `docs/REFACTOR-PLAN.md`: `config.py`, `util.py`,
+  `wiitdb_schema.py` and `xdg_paths.py` moved from the repository root into
+  the new `wiithon_ng/core/` package. Qt modules, repository/task code, the
+  entry-point startup and all tests now import `wiithon_ng.core.*`; no root
+  level compatibility shims remain.
+- Added `wiithon_ng/core/paths.py`. `WIITHON_NG_FILES` has highest priority;
+  otherwise the resource root is the package-adjacent source/install root,
+  followed by `sys.prefix/share/wiithon-ng` and `/usr/share/wiithon-ng`.
+  `SCRIPTS_DIR` retains `WIITHON_NG_SCRIPTS_DIR` override support. Version
+  data comes from `<resource-root>/doc` first and then the installed
+  `share/doc/wiithon-ng` directory, so source checkouts do not report a stale
+  system package version.
+- Removed the `config` ↔ `util` import cycle by moving version/path primitives
+  to `paths.py` and using direct directory creation in `config`. The Qt package
+  now forces `WIITHON_NG_CONFIG_AUTOINIT=0` before importing `config`, even if
+  the environment preset it to `1`; its explicit directory initialisation and
+  XDG behaviour are unchanged.
+- `Makefile`, Arch `PKGBUILD`/`.SRCINFO` and `packaging/debian/build-deb.sh`
+  now install only `wiithon_ng.py` at the application root and copy the whole
+  `wiithon_ng/` tree, including `core/`, instead of copying every root-level
+  `*.py`. `recursos/`, `scripts/`, native helpers and `doc/VERSION` /
+  `doc/REVISION` keep their previous locations.
+- Documentation now points to `wiithon_ng/core/`, records the resource-root
+  rules and marks refactor phase 4 complete with the revised Qt-only scope.
+  HW-00 adds a manual installed-layout/startup check; it is not signed off by
+  this environment.
+
+#### Verification
+
+- `QT_QPA_PLATFORM=offscreen pytest -q` → **677 passed, 1 skipped** (the skip
+  is the `.SRCINFO` comparison requiring `makepkg`). `compileall`,
+  `git diff --check`, `make-srcinfo.py --check` and `bash -n` passed.
+- The real Arch `package()` function was executed into a temporary `pkgdir`,
+  and the Debian script built and extracted a `.deb`; both installed
+  `wiithon_ng/core/` without root shims and resolved `WIITHON_FILES`,
+  `SCRIPTS_DIR` and version `0.6` from the staged `/usr/share/wiithon-ng`.
+  Native executables were placeholders solely to satisfy packaging checks.
+- Not verified here: `makepkg`/full native compilation, a system-wide package
+  installation, real helper operations and WBFS/FAT32 hardware. Those remain
+  release checklist items; no hardware acceptance is claimed.
+
+### 中文
+
+#### 变更
+
+- 完成 `docs/REFACTOR-PLAN.md` 阶段 4：`config.py`、`util.py`、
+  `wiitdb_schema.py`、`xdg_paths.py` 从仓库根目录迁入新的
+  `wiithon_ng/core/` 包。Qt 模块、repository/task 代码、入口启动逻辑与全部
+  测试统一使用 `wiithon_ng.core.*`，根目录不再保留兼容转发模块。
+- 新增 `wiithon_ng/core/paths.py`：优先使用 `WIITHON_NG_FILES`，其次是包相邻的
+  源码/安装根，再尝试 `sys.prefix/share/wiithon-ng` 与
+  `/usr/share/wiithon-ng`。`SCRIPTS_DIR` 仍支持 `WIITHON_NG_SCRIPTS_DIR`。
+  版本数据优先读取 `<资源根>/doc`，再回退到已安装的
+  `share/doc/wiithon-ng`，因此源码运行不会误报旧系统包版本。
+- 将版本/路径原语下沉到 `paths.py`，并让 `config` 直接创建目录，消除了
+  `config` ↔ `util` 循环导入。Qt 包在导入 `config` 前强制设置
+  `WIITHON_NG_CONFIG_AUTOINIT=0`，即使外部预置为 `1` 也会覆盖；随后的显式建目录
+  与 XDG 行为不变。
+- `Makefile`、Arch `PKGBUILD`/`.SRCINFO` 与
+  `packaging/debian/build-deb.sh` 不再复制根目录全部 `*.py`，只在应用根安装
+  `wiithon_ng.py`，并复制包含 `core/` 的完整 `wiithon_ng/` 包。`recursos/`、
+  `scripts/`、原生工具及 `doc/VERSION`/`doc/REVISION` 的位置保持不变。
+- 文档目录表与路径说明已切换到 `wiithon_ng/core/`，记录资源根规则，并按修订后
+  的纯 Qt 范围标记重构阶段 4 完成。真机清单新增 HW-00 安装布局/启动检查，
+  本环境未勾选该项。
+
+#### 验证
+
+- `QT_QPA_PLATFORM=offscreen pytest -q` → **677 passed, 1 skipped**（跳过项为
+  无 `makepkg` 时的 `.SRCINFO` 比对）。`compileall`、`git diff --check`、
+  `make-srcinfo.py --check` 与 `bash -n` 均通过。
+- 在临时 `pkgdir` 中执行了真实 Arch `package()`，并由 Debian 脚本实际生成、
+  解包 `.deb`；两种布局都安装了 `wiithon_ng/core/`、没有根目录 shim，并能从
+  暂存的 `/usr/share/wiithon-ng` 解析资源根、脚本目录与 `0.6` 版本。原生可执行
+  文件仅为满足打包检查的占位文件。
+- 本环境未验证：`makepkg`/完整原生编译、系统级安装、真实原生工具操作以及
+  WBFS/FAT32 硬件。这些仍是发布前检查项，不声称已通过真机验收。
+
 ## [0.5] - 2026-12-19
 
 ### English

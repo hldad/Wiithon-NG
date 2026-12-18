@@ -7,14 +7,14 @@
 > The GTK3 interface was retired in 0.5: `wiithon_ng.py` is the only entry point
 > and the project no longer ships or imports GTK.
 
-## 0. Current status (0.5)
+## 0. Current status (0.6)
 
-- Version `0.5` (`doc/REVISION` 4); public documentation is bilingual with
+- Version `0.6` (`doc/REVISION` 5); public documentation is bilingual with
   English first: `README.md` (English) and `README_CN.md` (Chinese),
   `CHANGELOG.md` with `### English` / `### 中文` subsections per version, and
   complete English versions ahead of the Chinese text in the `docs/` files.
 - Tests: `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` →
-  **658 passed, 1 skipped** (the skip is `makepkg` being unavailable).
+  **677 passed, 1 skipped** (the skip is `makepkg` being unavailable).
 - The GTK/CLI front-end, the gettext catalogues and the Python 2 packaging are
   gone (`docs/REFACTOR-PLAN.md` phases 1-5). All P0 items are complete; P1 only
   lacks the FAT32 `wbfs/` library UI wiring; P2 still has dark theme / keyboard
@@ -68,11 +68,12 @@
 | `wiithon_ng/settings_dialog.py` | Settings dialog, reads and writes the shared `preferencias` table |
 | `wiithon_ng/theme.py` | QSS theme and fonts |
 | `wiithon_ng/i18n.py` | Language preference resolution and `QTranslator` loading (follow system / English / Simplified Chinese) |
+| `wiithon_ng/core/` | Shared GTK-free `config`, `util`, `wiitdb_schema`, `xdg_paths` and `paths` (resource-root/version resolution); import as `wiithon_ng.core.*`, with no root-level shims |
 | `wiithon_ng/translations/` | Qt translation source `wiithon_ng_zh_CN.ts` and runtime `wiithon_ng_zh_CN.qm` |
 | `tests/` | Single pytest suite: data layer, task layer, models, settings and headless UI |
 | `docs/TODO-pyside6.md` | This file |
 
-Reuse: `repository.py` → `config`, `util`, `wiitdb_schema`; the business layer
+Reuse: `repository.py` → `wiithon_ng.core.config`, `util`, `wiitdb_schema`; the business layer
 never imports a UI toolkit (enforced by `tests/test_no_gtk_in_qt.py`).
 
 ## 4. Dependency order
@@ -229,6 +230,10 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   currently in-process thread locks; the runtime directory is reserved for
   future cross-process locks. The old `~/.wiithon-ng` is **not read, migrated
   or symlinked**.
+- Resource roots: `WIITHON_NG_FILES` overrides the read-only root; otherwise
+  `wiithon_ng.core.paths` prefers the package-adjacent source/install root and
+  then `sys.prefix/share/wiithon-ng` or `/usr/share/wiithon-ng`. Version files
+  are read from `<root>/doc`, with `share/doc/wiithon-ng` as fallback.
 - Test base: all cases live in `tests/` at the repository root (`pytest.ini`
   sets `testpaths = tests`). `tests/conftest.py` points `HOME`,
   `WIITHON_NG_HOME` and all XDG variables at isolated temporary directories so
@@ -241,7 +246,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   shell, shared layer, tests, build scripts) and asserts that the retired
   `legacy/`, `wiithon_ng_gtk.py`, `recursos/glade/`, `po/`, `debian/`,
   `python2_pkgs/` and `wiithon_extract.sh` are gone and unreferenced.
-- Current expectation: **658 passed, 1 skipped** (no `makepkg`). The skip in
+- Current expectation: **677 passed, 1 skipped** (no `makepkg`). The skip in
   `tests/test_srcinfo.py` really runs on an Arch host with `makepkg`.
 - Known flake: `tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   occasionally fails on loaded/slow machines (race between cancellation and
@@ -356,8 +361,14 @@ user confirmed the retirement, so `legacy/`, `wiithon_ng_gtk.py`,
 `recursos/glade/`, `po/`, the root `debian/`, `python2_pkgs/` and
 `wiithon_extract.sh` are deleted, the shared layer lost its GTK hooks
 (`config.LOADING_APP`, `util`'s lazy proxy and `Entry`), and both packagers ship
-the Qt application only. Phase 4 (`wiithon_ng/core/`) is not planned any more:
-with a single front-end the root-level shared modules are no longer ambiguous.
+the Qt application only. **Phase 4 was subsequently executed in 0.6** on
+`refactor/core-package`: the four shared modules moved into
+`wiithon_ng/core/` without compatibility shims, `paths.py` owns resource-root
+and version resolution, and `wiithon_ng/__init__.py` forces
+`WIITHON_NG_CONFIG_AUTOINIT=0` before importing `config`, including an
+external preset of `1`. The old phase-4 plan for GTK migration and temporary
+root shims is superseded by the Qt-only implementation; see REFACTOR-PLAN.md
+§6 for the 0.6 result.
 
 **中文 —** 根目录 Python 模块、Shell 脚本与 Makefile 目标的盘点与分阶段方案见
 [REFACTOR-PLAN.md](REFACTOR-PLAN.md)。0.3 内共享层（`config`、`util`、
@@ -378,8 +389,11 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
 落地**：用户确认退役后，`legacy/`、`wiithon_ng_gtk.py`、`recursos/glade/`、`po/`、
 根目录 `debian/`、`python2_pkgs/` 与 `wiithon_extract.sh` 已删除，共享层去掉 GTK
 挂钩（`config.LOADING_APP`、`util` 的惰性代理与 `Entry`），两个打包入口只发布 Qt
-应用。阶段 4（`wiithon_ng/core/`）不再计划：只剩一个前端后，根目录共享模块不再有
-歧义。
+应用。**阶段 4 随后在 0.6 的 `refactor/core-package` 分支重新执行并完成**：
+四个共享模块无转发 shim 地迁入 `wiithon_ng/core/`，`paths.py` 负责资源根与版本
+解析，`wiithon_ng/__init__.py` 在导入 `config` 前强制设置
+`WIITHON_NG_CONFIG_AUTOINIT=0`（外部预置 `1` 时也覆盖）。旧方案中的 GTK
+迁移与临时根目录 shim 已被纯 Qt 实现取代；0.6 结果见 REFACTOR-PLAN.md §6。
 
 ---
 
@@ -392,13 +406,13 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
 > 旧 GTK3 界面已在 0.5 退役：`wiithon_ng.py` 是唯一入口，项目不再随包发布或导入
 > GTK。
 
-## 0. 当前状态（0.5）
+## 0. 当前状态（0.6）
 
-- 版本 `0.5`（`doc/REVISION` 4）；对外文档双语、英语为主：`README.md`（英文）与
+- 版本 `0.6`（`doc/REVISION` 5）；对外文档双语、英语为主：`README.md`（英文）与
   `README_CN.md`（中文），`CHANGELOG.md` 每个版本分 `### English` / `### 中文`，
   `docs/` 下文档在中文正文前提供英文摘要。
 - 测试：`QT_QPA_PLATFORM=offscreen python3 -m pytest -q`
-  → **658 passed, 1 skipped**（跳过项为环境无 `makepkg`）。
+  → **677 passed, 1 skipped**（跳过项为环境无 `makepkg`）。
 - GTK/CLI 前端、gettext 目录与 Python 2 打包已移除
   （`docs/REFACTOR-PLAN.md` 阶段 1-5）。P0 已全部完成；P1 只剩 FAT32 `wbfs/`
   库的界面接线；P2 剩深色主题/键盘导航/拖放。
@@ -441,11 +455,12 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
 | `wiithon_ng/settings_dialog.py` | 设置对话框，读写共享 `preferencias` 表 |
 | `wiithon_ng/theme.py` | QSS 主题与字体 |
 | `wiithon_ng/i18n.py` | 语言偏好解析与 `QTranslator` 装载（跟随系统 / English / 简体中文） |
+| `wiithon_ng/core/` | 共享的无 GTK `config`、`util`、`wiitdb_schema`、`xdg_paths` 与 `paths`（资源根/版本解析）；统一使用 `wiithon_ng.core.*`，不保留根目录转发模块 |
 | `wiithon_ng/translations/` | Qt 翻译源 `wiithon_ng_zh_CN.ts` 与运行时 `wiithon_ng_zh_CN.qm` |
 | `tests/` | 统一 pytest 套件：数据层、任务层、模型、设置与无头 UI |
 | `docs/TODO-pyside6.md` | 本文件 |
 
-复用关系：`repository.py` → `config`、`util`、`wiitdb_schema`；业务层不含任何 UI
+复用关系：`repository.py` → `wiithon_ng.core.config`、`util`、`wiitdb_schema`；业务层不含任何 UI
 工具包（由 `tests/test_no_gtk_in_qt.py` 保证）。
 
 ## 4. 依赖顺序
@@ -581,6 +596,10 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   `WIITHON_NG_HOME=/absolute/root` 优先级最高，并分别使用其下的 `config/`、
   `data/`、`cache/`、`state/`、`runtime/`。当前分区锁是进程内线程锁，runtime
   目录仅为后续跨进程锁预留。**不读取、不迁移也不软链旧 `~/.wiithon-ng`。**
+- 资源根：`WIITHON_NG_FILES` 可覆盖只读资源根；否则 `wiithon_ng.core.paths`
+  优先使用包相邻的源码/安装根，再尝试 `sys.prefix/share/wiithon-ng` 与
+  `/usr/share/wiithon-ng`。版本文件优先读 `<root>/doc`，回退到
+  `share/doc/wiithon-ng`。
 - 测试基座：所有用例集中在仓库根目录 `tests/`（`pytest.ini` 的
   `testpaths = tests`）。`tests/conftest.py` 把 `HOME`、`WIITHON_NG_HOME` 和各
   XDG 变量指向独立临时目录，避免读写开发者真实数据库、封面缓存或
@@ -590,7 +609,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
 - `tests/test_no_gtk_in_qt.py` 扫描全仓 Python 源码（Qt 外壳、共享层、测试与构建
   脚本），并断言 `legacy/`、`wiithon_ng_gtk.py`、`recursos/glade/`、`po/`、
   `debian/`、`python2_pkgs/`、`wiithon_extract.sh` 已删除且无人引用。
-- 当前预期：**658 passed, 1 skipped**（无 `makepkg`）。`tests/test_srcinfo.py`
+- 当前预期：**677 passed, 1 skipped**（无 `makepkg`）。`tests/test_srcinfo.py`
   的跳过项在有 `makepkg` 的 Arch 环境会真正执行。
 - 已知偶发：`tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   在满载/慢机器上偶发失败（取消与 worker 出队的竞争），单独运行稳定；

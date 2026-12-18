@@ -1,13 +1,15 @@
 # Root directory refactor plan (Python modules, shell scripts, Makefile)
 
-> Status: **applied except phase 4**. This file was the deliverable of the
+> Status: **all phases applied**. This file was the deliverable of the
 > planning round and changed no code. Phases 1-3 (dead-file removal, `legacy/`,
 > `scripts/`) were applied on branch `refactor/layout-phase1` on top of `main`
 > `0ab3895e1953f267e751143e9b4f9a38c05765d8` (`v0.3`); phase 5 (GTK/CLI
 > retirement) was applied on branch `refactor/retire-gtk` on top of `main`
-> `7368bc897307fa19e91718c612cf9b64e969731e` (`v0.4`) and shipped in 0.5. Phase 4
-> (`wiithon_ng/core/`) is dropped: with a single front-end the root-level shared
-> modules are no longer ambiguous. Each phase section below records its status.
+> `7368bc897307fa19e91718c612cf9b64e969731e` (`v0.4`) and shipped in 0.5.
+> Phase 4 (`wiithon_ng/core/`) was subsequently executed for 0.6 on
+> `refactor/core-package`, using the Qt-only approach and **no root-level
+> compatibility shims**; the original GTK migration instructions below are
+> historical. Each phase section records its status and deviations.
 > Chinese translation follows the English part: see [§11](#11-中文版).
 
 **Part I — English**
@@ -332,9 +334,27 @@ path, and `tests/test_packaging_layout.py` asserts the packager layout against
   `bash scripts/wiithon_autodetectar_fat32.sh` and an assertion that the
   installed script path in each packager matches `config.DETECTOR_WBFS`.
 
-### Phase 4 — shared layer into `wiithon_ng/core/` (0.4)
+### Phase 4 — shared layer into `wiithon_ng/core/` (implemented in 0.6)
 
-- Scope: move `config.py`, `util.py`, `wiitdb_schema.py`; add `paths.py`;
+**Status: done in 0.6 with a revised Qt-only scope.** `config.py`, `util.py`,
+`wiitdb_schema.py` and `xdg_paths.py` moved to `wiithon_ng/core/`; there are no
+root-level forwarding shims. New `core/paths.py` resolves `WIITHON_NG_FILES`,
+the package-adjacent source/install root, then `sys.prefix/share/wiithon-ng`
+and `/usr/share/wiithon-ng`; it also reads `doc/VERSION`/`REVISION` before the
+installed `share/doc/wiithon-ng` fallback. The circular `config` ↔ `util`
+import was removed by moving version/path primitives into `paths.py`.
+`wiithon_ng/__init__.py` forces `WIITHON_NG_CONFIG_AUTOINIT=0` before importing
+`config` (overriding an external `1`), and its existing explicit directory
+initialisation is unchanged. All Qt, test, Makefile, Arch and deb
+imports/install rules were updated; scripts themselves do not import these
+Python modules. The GTK migration and one-release shims below were obsolete
+after phase 5. Automated
+result: **677 passed, 1 skipped**, plus real Arch `package()` and deb
+build/extraction layout simulations using placeholder native executables.
+Physical native-tool operation and real hardware remain unverified.
+
+- Original scope (historical, superseded where it mentions GTK/shims): move
+  `config.py`, `util.py`, `wiitdb_schema.py`; add `paths.py`;
   remove the `AUTOINIT` import-time block and call
   `inicializar_almacenamiento()` explicitly from `wiithon_ng.py`/`app.py` and
   from the GTK entry (with the legacy defaults).
@@ -362,8 +382,8 @@ shared layer lost `config.LOADING_APP`, the `recursos/glade` paths and
 `util`'s GTK proxy/`Entry`/gettext helpers; `Makefile`, `PKGBUILD`,
 `.SRCINFO`, `build-deb.sh` and the package workflow ship the Qt application
 only. `po/man` disappears with `po/`, so neither packager installs a man page
-any more. Phase 4 (`wiithon_ng/core/`) is dropped together with the second
-front-end.
+any more. Phase 4 was initially dropped with the second front-end, then
+reopened and completed in 0.6 as recorded above.
 
 - Scope: delete `legacy/`, `wiithon_ng_gtk.py`, `recursos/glade/`, `debian/`,
   `python2_pkgs/`, the `wiithon-ng-gtk` launchers, the Bazaar/deb/PPA/py2
@@ -459,7 +479,10 @@ Applied result: after phases 1-3 the suite reported **552 passed, 1 skipped**
 `config.SCRIPTS_DIR` resolution and the "Qt sources never import `legacy`"
 rule); after phase 5 it reports **658 passed, 1 skipped**, because
 `tests/test_no_gtk_in_qt.py` now scans every Python source of the tree and
-pins the retired paths. `docs/TESTING.md` records the current number.
+pins the retired paths. After the 0.6 phase-4 move and its new
+resource-root/startup tests it reports **677 passed, 1 skipped**.
+`docs/TESTING.md` records the current number; the 488 figure above is the
+original phase-4 gate, not a current baseline.
 
 Additional commands used above:
 
@@ -844,8 +867,23 @@ PyGObject）。
   `bash scripts/wiithon_autodetectar_fat32.sh` 并输出 `;@;` 记录，以及断言三个
   打包入口安装的脚本路径与 `config.DETECTOR_WBFS` 一致。
 
-**阶段 4 — 共享层收进 `wiithon_ng/core/`（0.4）**
-- 范围：移动 `config.py`、`util.py`、`wiitdb_schema.py`；新增 `paths.py`；删除
+**阶段 4 — 共享层收进 `wiithon_ng/core/`（0.6 实施）**
+
+**状态：0.6 已按纯 Qt 的修订范围完成。** `config.py`、`util.py`、
+`wiitdb_schema.py`、`xdg_paths.py` 均迁入 `wiithon_ng/core/`，不保留根目录转发
+shim。新增 `core/paths.py`：优先 `WIITHON_NG_FILES`，其次包相邻的源码/安装根，
+再尝试 `sys.prefix/share/wiithon-ng` 与 `/usr/share/wiithon-ng`；版本文件优先读
+`<root>/doc`，再回退到已安装的 `share/doc/wiithon-ng`。`config` ↔ `util` 循环
+通过把版本/路径原语下沉到 `paths.py` 消除。`wiithon_ng/__init__.py` 在导入
+`config` 前强制设置 `WIITHON_NG_CONFIG_AUTOINIT=0`（覆盖外部 `1`），随后只显式
+创建目录。Qt、测试、Makefile、Arch、deb 的导入和安装规则均已更新；Shell 脚本
+本身不导入这些 Python 模块。下述 GTK 迁移与单版本 shim 在阶段 5 后已过时。
+自动验证为
+**677 passed, 1 skipped**；另执行真实 Arch `package()` 与 deb 构建/解包布局
+模拟（原生可执行文件为占位文件）。真实原生工具与硬件未验证。
+
+- 原范围（历史内容；其中 GTK/shim 部分已被上述修订取代）：移动
+  `config.py`、`util.py`、`wiitdb_schema.py`；新增 `paths.py`；删除
   `AUTOINIT` 导入期代码块，改由 `wiithon_ng.py`/`app.py` 与 GTK 入口显式调用
   `inicializar_almacenamiento()`（GTK 传旧默认值）。
 - 导入调整：Qt 侧 8 个模块（`config`）、1 个（`util`）、2 个（`wiitdb_schema`）；
@@ -868,7 +906,7 @@ PyGObject）。
 `recursos/glade` 路径与 `util` 的 GTK 代理/`Entry`/gettext 辅助函数；
 `Makefile`、`PKGBUILD`、`.SRCINFO`、`build-deb.sh` 与打包 workflow 只发布 Qt
 应用。`po/man` 随 `po/` 一起消失，因此两个打包入口都不再安装 man 手册。阶段 4
-（`wiithon_ng/core/`）随第二个前端一起取消。
+曾随第二个前端一起取消，后于 0.6 重新启动并按上文完成。
 
 - 范围：删除 `legacy/`、`wiithon_ng_gtk.py`、`recursos/glade/`、`debian/`、
   `python2_pkgs/`、`wiithon-ng-gtk` 启动器、Bazaar/deb/PPA/py2 相关 Makefile

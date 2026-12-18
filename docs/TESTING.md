@@ -48,19 +48,25 @@ make test        # full suite
 make qt-check    # compileall + headless smoke test
 ```
 
-Expected result for 0.5:
+Expected result for 0.6:
 
 ```text
-658 passed, 1 skipped
+677 passed, 1 skipped
 ```
 
 - `tests/conftest.py` redirects `HOME`, `WIITHON_NG_HOME` and all XDG variables
   (`XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_STATE_HOME`,
   `XDG_RUNTIME_DIR`) to isolated temporary directories, so the real
   `~/.config`, `~/.cache`, `~/.local` and the delete/create side effects of
-  importing `config` are avoided. `tests/test_config_paths.py` covers absolute
-  values, empty/relative fallbacks, missing HOME, the application single-root
-  override and the derived locations.
+  importing `wiithon_ng.core.config` are avoided. `tests/test_config_paths.py`
+  covers absolute values, empty/relative fallbacks, missing HOME, the
+  application single-root override and the derived locations.
+- `tests/test_core_paths.py` pins the absence of root-level
+  `config.py`/`util.py`/`wiitdb_schema.py`/`xdg_paths.py`, source and
+  `WIITHON_NG_FILES` resource roots, package-adjacent and `sys.prefix/share`
+  installed layouts, `doc/VERSION`/`REVISION` lookup, and the Qt package's
+  forced `AUTOINIT=0` guarantee (an old-version database file survives import,
+  including when the environment presets `AUTOINIT=1`).
 - `tests/test_no_gtk_in_qt.py` scans every Python source of the repository (Qt
   shell, shared layer, tests and build scripts) for `gi`/`gtk`/`gobject`/`pango`/
   `gi_compat` imports, asserts that the retired `legacy/`, `wiithon_ng_gtk.py`,
@@ -186,7 +192,8 @@ make qt-compile  # python3 -m compileall -q wiithon_ng wiithon_ng.py
 ```
 
 - Arch: `packaging/arch/PKGBUILD` depends on `pyside6` and installs
-  `wiithon_ng/`, `wiithon_ng.py`, `wiithon_ng/translations/*.qm`, `scripts/`
+  `wiithon_ng/` (including the complete `wiithon_ng/core/` package),
+  `wiithon_ng.py`, `wiithon_ng/translations/*.qm`, `scripts/`
   (`/usr/share/wiithon-ng/scripts/`), the native helpers and a
   `/usr/bin/wiithon-ng` launcher; there is no GTK launcher, gettext catalogue or
   man page any more. `tests/test_packaging_layout.py` parses the install rules,
@@ -253,18 +260,23 @@ make test        # 全量
 make qt-check    # compileall + 无头冒烟
 ```
 
-当前 0.5 的预期结果：
+当前 0.6 的预期结果：
 
 ```text
-658 passed, 1 skipped
+677 passed, 1 skipped
 ```
 
 - `tests/conftest.py` 会把 `HOME` 与 `WIITHON_NG_HOME` 重定向到独立临时目录，
   并设置 `XDG_CONFIG_HOME`、`XDG_DATA_HOME`、`XDG_CACHE_HOME`、
   `XDG_STATE_HOME`、`XDG_RUNTIME_DIR`，避免污染真实 `~/.config`、`~/.cache`、
-  `~/.local` 以及 `config` 导入时的删库/建目录副作用。`tests/test_config_paths.py`
-  覆盖各变量的绝对路径、空值/相对路径回退、HOME 缺失、应用单根覆盖和实际派生
-  路径。
+  `~/.local` 以及 `wiithon_ng.core.config` 导入时的删库/建目录副作用。
+  `tests/test_config_paths.py` 覆盖各变量的绝对路径、空值/相对路径回退、HOME
+  缺失、应用单根覆盖和实际派生路径。
+- `tests/test_core_paths.py` 断言根目录不再保留
+  `config.py`/`util.py`/`wiitdb_schema.py`/`xdg_paths.py`，覆盖源码根、
+  `WIITHON_NG_FILES`、包相邻安装根与 `sys.prefix/share` 布局、
+  `doc/VERSION`/`REVISION` 查找，以及 Qt 包强制 `AUTOINIT=0`（即使外部预置
+  `1`，导入后旧版本数据库文件仍保留）。
 - `tests/test_no_gtk_in_qt.py` 扫描全仓 Python 源码（Qt 外壳、共享层、测试与构建
   脚本）禁止 `gi`/`gtk`/`gobject`/`pango`/`gi_compat` 导入，断言
   `legacy/`、`wiithon_ng_gtk.py`、`recursos/glade/`、`po/`、`debian/`、
@@ -370,8 +382,9 @@ make run-qt      # 启动 PySide6 界面：python3 wiithon_ng.py
 make qt-compile  # python3 -m compileall -q wiithon_ng wiithon_ng.py
 ```
 
-- Arch：`packaging/arch/PKGBUILD` 依赖已加 `pyside6`，会安装 `wiithon_ng/`、
-  `wiithon_ng.py`、`wiithon_ng/translations/*.qm`、`scripts/`（位于
+- Arch：`packaging/arch/PKGBUILD` 依赖已加 `pyside6`，会安装 `wiithon_ng/`
+  （含完整的 `wiithon_ng/core/` 包）、`wiithon_ng.py`、
+  `wiithon_ng/translations/*.qm`、`scripts/`（位于
   `/usr/share/wiithon-ng/scripts/`）、原生工具与 `/usr/bin/wiithon-ng` 启动器；
   不再有 GTK 启动器、gettext 翻译与 man 手册。`tests/test_packaging_layout.py`
   解析安装规则、模拟 `install` 布局，并校验 `Makefile`、`build-deb.sh` 与

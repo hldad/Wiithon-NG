@@ -31,7 +31,7 @@ there (rename, delete, extract, clone, covers, metadata).
 | --- | --- |
 | `wiithon_ng.py` | PySide6 entry point; calls `wiithon_ng.app.main()`. |
 | `wiithon_ng/` | Qt shell: `app.py`, `main_window.py`, `models.py`, `repository.py`, `tasks.py`, `task_qt.py`, `device.py`, `progress.py`, `covers.py`, `cover_ui.py`, `archive.py`, `wiitdb_import.py`, `wiitdb_ui.py`, `settings_dialog.py`, `theme.py`, `i18n.py`, `translations/`. |
-| `config.py`, `xdg_paths.py`, `util.py`, `wiitdb_schema.py` | Shared, GTK-free business layer used by the Qt shell (XDG settings paths, helpers, WIITDB schema). |
+| `wiithon_ng/core/` | Shared, GTK-free business layer: `config.py`, `xdg_paths.py`, `util.py`, `wiitdb_schema.py`, plus `paths.py` for resource-root/version resolution. Import these as `wiithon_ng.core.*`; no root-level compatibility modules are provided. |
 | `scripts/` | Detection/debug shell scripts resolved by `config.SCRIPTS_DIR` (`DETECTOR_*`). |
 | `docs/` | Rewrite TODO (`TODO-pyside6.md`), test guide (`TESTING.md`), hardware acceptance checklist (`ACCEPTANCE-hardware.md`), directory refactor plan (`REFACTOR-PLAN.md`). |
 | `tests/` | Unified pytest suite: data layer, task queue, models, settings, headless UI. |
@@ -100,7 +100,7 @@ for f in scripts/*.sh packaging/debian/build-deb.sh; do
 done
 ```
 
-- Expected result (0.5): `658 passed, 1 skipped` (the skip is the real
+- Expected result (0.6): `677 passed, 1 skipped` (the skip is the real
   `.SRCINFO` check when `makepkg` is unavailable).
 - Known flaky test: `tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   may fail under heavy load; rerun in isolation before investigating.
@@ -115,8 +115,9 @@ done
   layer, tests, build scripts) must never import `gi`, `gtk`, `gobject`, `pango`
   or `gi_compat`, and the retired `legacy` package must not come back. This is
   enforced by the whole-tree scan in `tests/test_no_gtk_in_qt.py`.
-- **GTK-free data layer.** `wiithon_ng/repository.py` may reuse `config`,
-  `util`, and `wiitdb_schema`; keep the business layer free of UI toolkits and
+- **GTK-free data layer.** `wiithon_ng/repository.py` may reuse
+  `wiithon_ng.core.config`, `wiithon_ng.core.util`, and
+  `wiithon_ng.core.wiitdb_schema`; keep the business layer free of UI toolkits and
   implement new behavior in the data/task layer instead of the widgets.
 - **Writes go through the repository.** Database and filesystem mutations are
   wrapped in repository transactions and per-partition locks
@@ -153,8 +154,8 @@ done
 
 ## Version and release
 
-- Current version: `0.5` (`doc/VERSION` maps revision `4` to `0.5`; see
-  `doc/REVISION`). Next release: `0.6` (increment by `0.1`).
+- Current version: `0.6` (`doc/VERSION` maps revision `5` to `0.6`; see
+  `doc/REVISION`). Next release: `0.7` (increment by `0.1`).
 - Every push to `main` must ship a release. On top of the latest `main`:
   1. Add the new `## [X] - YYYY-MM-DD` section at the top of `CHANGELOG.md`.
   2. Update the revision mapping in `doc/VERSION` and bump `doc/REVISION`.
