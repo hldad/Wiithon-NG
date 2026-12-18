@@ -71,8 +71,14 @@
       `tests/test_smoke_offscreen.py` 覆盖端到端
 - [x] 重命名标题 / IDGAME，删除游戏（确认框 + 错误回显）
 - [x] 提取 ISO/WBFS/WDF，结束后刷新列表
-- [x] 打包依赖补 PySide6，安装 `qt_app/` 与 `wiithon_qt.py`（Arch PKGBUILD；
-      实体安装验证待做）
+- [x] 打包依赖补 PySide6，安装 `qt_app/`、`wiithon_qt.py` 与
+      `qt_app/translations/*.qm`（Arch PKGBUILD；实体安装验证待做）
+- [x] GitHub Actions CI 在 push/PR 到 `main` 时跑无头 pytest
+      （`.github/workflows/ci.yml`，与发布 workflow 分离）
+- [x] 打包安装布局回归：`tests/test_packaging_layout.py` 校验 PKGBUILD 的
+      `qt_app/translations/*.qm` 安装规则并模拟安装布局
+- [x] 发布前真机验收清单：`docs/ACCEPTANCE-hardware.md`（WBFS/FAT32 写操作、
+      取消/失败/空间不足）
 
 ### P1 — 重要（体验与完整性）
 
@@ -191,7 +197,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   写操作期间互斥并禁用刷新，完成后刷新列表并按设备+IDGAME（或原行号）
   恢复选择；FAT32 `wbfs/` 目录分区仍只读。`tests/test_write_actions.py`
   覆盖启用规则、确认取消、进度/取消、成功刷新与失败路径；当前
-  `python -m pytest -q` 157 项全部通过。
+  `python -m pytest -q` 160 项全部通过。
 - 已知样例限制：旧 GTK 的批量复制/克隆、封面与磁盘图下载、WIITDB 导入、
   RAR 解包添加、转换器、数据库格式化、拖放导入等尚未接入 Qt（见第 5 节 P2）。
 
@@ -203,6 +209,14 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   失败提示；写操作新增的菜单、确认框、进度与错误文案也已补入 `.ts`/`.qm`。
   `tests/test_i18n.py` 校验 `.qm` 可被 `QTranslator` 加载、`.ts` 无
   未完成条目、zh_CN 下关键文案与英文回退。GTK 界面与 `po/` 未改动。
+
+- CI 与打包测试增量（`rewrite/ci-p0`）：新增独立 `.github/workflows/ci.yml`，
+  push/PR 到 `main` 时安装 Python、PySide6、SQLAlchemy、pytest 与
+  `libegl1`/`libgl1`，执行 `QT_QPA_PLATFORM=offscreen python -m pytest -q`；
+  发布 workflow 未混入。新增 `tests/test_packaging_layout.py`，解析 Arch
+  PKGBUILD 的翻译安装规则并模拟 `install` 布局，锁住
+  `qt_app/translations/*.qm` 的运行时相对路径。新增
+  `docs/ACCEPTANCE-hardware.md`，供发布前在真实 WBFS/FAT32 介质上人工执行。
 
 ## 9. 已知风险
 
@@ -229,8 +243,11 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   `tests/test_no_gtk_in_qt.py` 已验证（不再 xfail）。
 - Qt 层刻意不导入 `core.py`，写操作落地时需把相关逻辑重写到 `repository`
   或拆分 `core` 的 GTK 依赖，避免直接复用。
-- PySide6 已进入 Arch `PKGBUILD` 依赖，但仍未纳入 CI；跨线程数据库访问依赖
-  “每线程独立 session”约定。
-- `packaging/arch/PKGBUILD` 目前只安装 `qt_app/*.py`，新增的
-  `qt_app/translations/*.qm` 尚未打进包；打包文件由集成负责人维护，安装规则需
-  补 `install -dm755 .../qt_app/translations` 与 `install -m644 qt_app/translations/*.qm ...`。
+- 跨线程数据库访问依赖“每线程独立 session”约定；CI 只跑无头测试，真实 USB
+  热插拔、I/O 失败与格式化破坏性场景仍需按 `docs/ACCEPTANCE-hardware.md`
+  人工验收。
+- `packaging/arch/.SRCINFO` 仍是旧 GTK 版本的元数据（未含 `pyside6`），AUR
+  发布前需用 `makepkg --printsrcinfo` 重新生成；本轮未改，避免越过打包维护边界。
+- 安装布局测试只模拟 `install` 规则，不等于 `makepkg` 实体安装；发布前仍需在
+  Arch 环境实际安装包，并确认 `QTranslator` 能加载安装后的
+  `/usr/share/wiithon/qt_app/translations/*.qm`。

@@ -45,7 +45,7 @@ make qt-check    # compileall + 无头冒烟
 本集成分支的预期结果：
 
 ```text
-157 passed
+160 passed
 ```
 
 - `tests/conftest.py` 会把 `HOME` 重定向到临时目录，避免污染 `~/.wiithon`
@@ -54,6 +54,11 @@ make qt-check    # compileall + 无头冒烟
   `qt_app.repository`，并静态扫描 Qt 源码的 import；A 号的 util 解耦落地后
   该用例正常通过（不再有 xfail）。
 - 不依赖 GTK3，因此没有 skip；缺少 PySide6 时只有 UI 用例会带原因跳过。
+
+CI 由独立的 `.github/workflows/ci.yml` 承担：push/PR 到 `main` 时安装
+Python 3.13、PySide6、SQLAlchemy、pytest 以及 Qt 运行库 `libegl1`/`libgl1`，
+然后执行与本地一致的 `QT_QPA_PLATFORM=offscreen python -m pytest -q`。发布
+workflow `build-packages.yml` 保持独立，不在 CI 中构建包。
 
 ## 3. 场景矩阵（假 detector / wrapper）
 
@@ -126,7 +131,16 @@ make run-qt      # 启动 PySide6 界面：python3 wiithon_qt.py
 make qt-compile  # python3 -m compileall -q qt_app wiithon_qt.py
 ```
 
-- Arch：`packaging/arch/PKGBUILD` 依赖已加 `python-pyside6`，会安装
-  `qt_app/`、`wiithon_qt.py`，并提供 `/usr/bin/wiithon-qt` 启动器。
+- Arch：`packaging/arch/PKGBUILD` 依赖已加 `pyside6`，会安装 `qt_app/`、
+  `wiithon_qt.py` 与 `qt_app/translations/*.qm`，并提供 `/usr/bin/wiithon-qt`
+  启动器。`tests/test_packaging_layout.py` 解析安装规则并模拟 `install` 布局，
+  防止“源码有 `.qm`、装好的包却没有”的回归。
 - Debian：`debian/control` 仅保留旧的 GTK3 入口，已标注不再积极维护；
   Qt 成果请走 Arch 打包或直接 `python3 wiithon_qt.py`。
+
+## 6. 发布前真机验收
+
+自动化测试使用假 detector/wrapper，无法覆盖真实 USB、分区格式与失败恢复。
+发布前按 [ACCEPTANCE-hardware.md](ACCEPTANCE-hardware.md) 在 WBFS 与 FAT32
+介质上人工执行添加、删除、重命名、提取、格式化，以及取消、失败、空间不足
+场景，并保留记录作为发布依据。
