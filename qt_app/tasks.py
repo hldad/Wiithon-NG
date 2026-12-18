@@ -24,6 +24,7 @@ import itertools
 import logging
 import os
 import queue
+import shutil
 import signal
 import subprocess
 import threading
@@ -84,6 +85,38 @@ class CommandError(RuntimeError):
     '''The helper could not be started at all.'''
 
 
+class ToolUnavailable(CommandError):
+    '''A bundled helper is missing or not executable on this machine.'''
+
+
+def tool_available(path):
+    '''True when *path* names an executable helper.
+
+    Bundled helpers are absolute paths inside the checkout/installation, but a
+    bare command name is looked up on ``PATH`` so an out-of-tree build works.
+    '''
+    if not path:
+        return False
+    if os.sep in path or (os.altsep and os.altsep in path):
+        return os.path.isfile(path) and os.access(path, os.X_OK)
+    return shutil.which(path) is not None
+
+
+def require_tool(path, label=None):
+    '''Return *path* if the helper can run, else raise `ToolUnavailable`.
+
+    The message names the missing helper and how to build it: the bundled C
+    tools are not part of a plain checkout, so a forgotten ``make compile``
+    must be reported as such instead of as a generic spawn failure.
+    '''
+    if tool_available(path):
+        return path
+    nombre = label or os.path.basename(path) or str(path)
+    raise ToolUnavailable(
+        '%s is not available at %s; build the bundled tools with make compile'
+        % (nombre, path or '<unset>'))
+
+
 @dataclass(frozen=True)
 class Toolchain:
     '''Paths of the bundled helpers, injected so tests need no binary build.'''
@@ -125,7 +158,13 @@ class CommandResult:
 
 @dataclass
 class Task:
-    '''A queued command, its scheduling metadata and its result.'''
+    '''A queued command, its scheduling metadata and its result.
+
+    *device* is the partition the job writes to; *extra_devices* holds any
+    further partition the job touches (a clone also reads its source).  Both
+    are locked by the scheduler so a clone cannot race a delete/add on either
+    side.
+    '''
 
     kind: JobKind
     args: tuple = ()
@@ -137,6 +176,7 @@ class Task:
     output: list = field(default_factory=list)
     error: str = ''
     progress: Progress = None
+    extra_devices: tuple = ()
     cancel_event: threading.Event = field(default_factory=threading.Event,
                                          repr=False)
     started_at: float = None
@@ -146,10 +186,41 @@ class Task:
     def __post_init__(self):
         self.kind = JobKind(self.kind)
         self.args = tuple(self.args)
+        self.extra_devices = tuple(self.extra_devices)
         if not self.device:
             indice = _DEVICE_ARG.get(self.kind)
             if indice is not None and len(self.args) > indice:
                 self.device = str(self.args[indice])
+        if self.kind is JobKind.CLONE and len(self.args) >= 1:
+            origen = str(self.args[0])
+            if origen and origen not in self.extra_devices:
+                self.extra_devices = (origen,) + self.extra_devices
+
+    @property
+    def lock_devices(self):
+        '''Every partition this job must hold, without repetitions.'''
+        vistos = []
+        for device in (self.device,) + tuple(self.extra_devices):
+            if device and device not in vistos:
+                vistos.append(device)
+        return tuple(vistos)
+
+    @property
+    def refresh_devices(self):
+        '''Partitions whose stored game list is stale once this job ends.
+
+        The UI uses this as the "refresh the library after the task"
+        hint: a clone only changes the target, a conversion changes no
+        partition, and the other write jobs change the partition they run on.
+        '''
+        if self.kind is JobKind.CLONE:
+            if len(self.args) > 2 and self.args[2]:
+                return (str(self.args[2]),)
+            return ()
+        if self.kind in (JobKind.ADD, JobKind.DELETE, JobKind.RENAME_TITLE,
+                         JobKind.RENAME_IDGAME, JobKind.FORMAT):
+            return (self.device,) if self.device else ()
+        return ()
 
     def cancel(self):
         self.cancel_event.set()
@@ -214,7 +285,7 @@ def build_invocation(toolchain, kind, args):
     ``ADD``                    ``(device, path)``
     ``EXTRACT``                ``(device, idgame, formato, destination, out_fmt)``
     ``CLONE``                  ``(source_device, idgame, target_device)``
-    ``CONVERT``                ``(origin, target_format, output_dir)``
+    ``CONVERT``                ``(origin, target_format, output_dir[, overwrite])``
     '''
     kind = JobKind(kind)
 
@@ -281,12 +352,14 @@ def build_invocation(toolchain, kind, args):
                            destino))
 
     if kind is JobKind.CONVERT:
-        origen, destino_formato, directorio = args
+        origen, destino_formato, directorio = args[:3]
+        sobreescribir = bool(args[3]) if len(args) > 3 else False
         formato_origen = _extension(origen)
         if destino_formato == 'iso':
             if formato_origen == 'wbfs':
-                return Invocation((toolchain.wbfs_file, origen, 'convert',
-                                   directorio))
+                extra = ('-w',) if sobreescribir else ()
+                return Invocation((toolchain.wbfs_file,) + extra
+                                  + (origen, 'convert', directorio))
             if formato_origen == 'wdf':
                 salida = os.path.join(directorio, '%s.iso'
                                       % os.path.splitext(os.path.basename(origen))[0])
@@ -306,6 +379,35 @@ def build_invocation(toolchain, kind, args):
                                    % (formato_origen or '?', destino_formato))
 
     raise UnsupportedOperation('unknown job kind: %s' % kind)
+
+
+def clone_task(source_device, idgame, target_device, priority=Priority.LOW):
+    '''Build a 1:1 clone job (source on the left, target on the right).
+
+    The job locks both partitions while it runs and reports the target through
+    ``Task.refresh_devices``.  The target must be a WBFS partition and the
+    source must be a WBFS partition too; `repository.clone_target()` is the
+    pre-check that enforces it (format, duplicate, free space) before the job
+    is queued.
+    '''
+    return Task(JobKind.CLONE, (source_device, idgame, target_device),
+                priority=priority)
+
+
+def convert_task(origin, target_format, output_dir, overwrite=False,
+                 priority=Priority.LOW):
+    '''Build an ISO/WBFS/WDF conversion job.
+
+    `repository.convert_target()` is the pre-check for the supported pairs,
+    the output path rule, the tool availability and the free space; this
+    factory only rejects an unknown target format early.
+    '''
+    if target_format not in ('iso', 'wbfs', 'wdf'):
+        raise UnsupportedOperation(
+            'unsupported conversion target: %s' % target_format)
+    return Task(JobKind.CONVERT,
+                (origin, target_format, output_dir, bool(overwrite)),
+                priority=priority)
 
 
 class CommandRunner:
@@ -593,7 +695,13 @@ class TaskManager:
                 self._ready.put(tarea)
 
     def _take_eligible(self, canceladas):
-        '''Pick the best pending job whose partition is free (lock held).'''
+        '''Pick the best pending job whose partitions are all free.
+
+        Every lock of the job is taken (``lock_devices``); a job that would
+        need a busy partition is skipped, and the locks it did take are
+        released at once, so another job can use them.  Locks are tried
+        non-blocking, which makes a clone (source + target) deadlock-free.
+        '''
         for tarea in sorted(self._pending,
                             key=lambda t: (t.priority.value, t._order)):
             if tarea.cancel_event.is_set():
@@ -604,7 +712,7 @@ class TaskManager:
                 tarea.finished_at = time.time()
                 canceladas.append(tarea)
                 continue
-            if tarea.device and not self.locks.try_acquire(tarea.device):
+            if not self._acquire_all(tarea.lock_devices):
                 continue
             self._pending.remove(tarea)
             tarea.status = TaskStatus.RUNNING
@@ -612,6 +720,18 @@ class TaskManager:
             self._active[tarea.id] = tarea
             return tarea
         return None
+
+    def _acquire_all(self, devices):
+        '''Take every lock in *devices*, rolling back on the first busy one.'''
+        adquiridos = []
+        for device in devices:
+            if self.locks.try_acquire(device):
+                adquiridos.append(device)
+                continue
+            for tomado in adquiridos:
+                self.locks.release(tomado)
+            return False
+        return True
 
     def _work(self):
         while True:
@@ -621,8 +741,8 @@ class TaskManager:
             try:
                 self._execute(tarea)
             finally:
-                if tarea.device:
-                    self.locks.release(tarea.device)
+                for device in tarea.lock_devices:
+                    self.locks.release(device)
                 with self._cond:
                     self._active.pop(tarea.id, None)
                     self._cond.notify_all()
@@ -636,6 +756,7 @@ class TaskManager:
         try:
             invocacion = build_invocation(self.toolchain, tarea.kind,
                                           tarea.args)
+            require_tool(invocacion.argv[0])
         except Exception as error:  # noqa: BLE001 - report, do not crash workers
             self._complete(tarea, TaskStatus.FAILED, error=str(error))
             return

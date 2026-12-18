@@ -99,16 +99,45 @@ def parse_ls(lines):
     return juegos
 
 
+def _parse_tool_record(texto):
+    '''Parse the progress record the bundled copy helpers print.
+
+    ``wiithon_wrapper`` (libwbfs) and ``wiithon_wbfs_file`` write
+    ``<percent>;@;<hours>;@;<minutes>;@;<seconds>`` while a copy runs and
+    ``FIN;@;<h>;@;<m>;@;<s>`` when it ends.  ``wiithon_wdf2iso`` and
+    ``wiithon_iso2wdf`` print the same numeric record with ``-P``.  ``ls``
+    and ``df`` records are not 4 fields or do not start with a number, so
+    they never match here.
+    '''
+    campos = split_fields(texto)
+    if len(campos) != 4:
+        return None
+    primero = campos[0]
+    if primero.upper() == 'FIN':
+        return Progress(percent=100.0, message=texto)
+    try:
+        valor = float(primero.replace(',', '.'))
+    except ValueError:
+        return None
+    if not 0.0 <= valor <= 100.0:
+        return None
+    return Progress(percent=valor, message=texto)
+
+
 def parse_progress(line):
     '''Best-effort extraction of a percentage from one output line.
 
-    Returns ``None`` when the line carries no percentage.  Values are clamped
-    to 0..100 because a few tools print transient values above 100 while
-    finishing a copy.
+    Returns ``None`` when the line carries no percentage.  Both a ``NN%``
+    token and the ``;@;`` record printed by the bundled helpers are accepted.
+    Values are clamped to 0..100 because a few tools print transient values
+    above 100 while finishing a copy.
     '''
     texto = line.strip()
     if not texto:
         return None
+    registro = _parse_tool_record(texto)
+    if registro is not None:
+        return registro
     encontrado = _PERCENT.search(texto)
     if encontrado is None:
         return None
