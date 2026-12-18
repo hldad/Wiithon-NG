@@ -43,11 +43,6 @@ packaging/arch/pkg/
 packaging/arch/src/
 packaging/arch/*.tar.gz
 
-# --- Rust (rewrite) ---
-/target/
-**/*.rs.bk
-Cargo.lock.bak
-
 # --- misc ---
 *~
 *.swp
