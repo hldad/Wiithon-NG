@@ -132,7 +132,8 @@ non-empty `WIITHON_NG_FILES`; the directory containing the `wiithon_ng` package
 installations. `config.SCRIPTS_DIR` additionally honours
 `WIITHON_NG_SCRIPTS_DIR`, then `<WIITHON_FILES>/scripts`, then
 `WIITHON_FILES`. Version data is read from `<WIITHON_FILES>/doc` first, with
-the installed `share/doc/wiithon-ng` directory as fallback.
+the corresponding `share/doc/wiithon-ng` directory beside the resource root,
+`sys.prefix`, or `/usr` as fallback.
 
 ## Data directories
 

@@ -117,7 +117,8 @@ bash packaging/debian/build-deb.sh \
 `$sys.prefix/share/wiithon-ng` 与 `/usr/share/wiithon-ng`。
 `config.SCRIPTS_DIR` 还支持 `WIITHON_NG_SCRIPTS_DIR`，随后尝试
 `<WIITHON_FILES>/scripts` 与 `WIITHON_FILES`。版本数据优先读取
-`<WIITHON_FILES>/doc`，找不到时回退到已安装的 `share/doc/wiithon-ng`。
+`<WIITHON_FILES>/doc`，找不到时依次回退到资源根对应的同级
+`share/doc/wiithon-ng`、`sys.prefix` 与 `/usr` 下的文档目录。
 
 ## 数据目录
 

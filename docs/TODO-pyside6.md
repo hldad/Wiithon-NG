@@ -233,7 +233,8 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
 - Resource roots: `WIITHON_NG_FILES` overrides the read-only root; otherwise
   `wiithon_ng.core.paths` prefers the package-adjacent source/install root and
   then `sys.prefix/share/wiithon-ng` or `/usr/share/wiithon-ng`. Version files
-  are read from `<root>/doc`, with `share/doc/wiithon-ng` as fallback.
+  are read from `<root>/doc`, with the resource root's sibling `share/doc`,
+  `sys.prefix/share/doc` and `/usr/share/doc` as fallbacks.
 - Test base: all cases live in `tests/` at the repository root (`pytest.ini`
   sets `testpaths = tests`). `tests/conftest.py` points `HOME`,
   `WIITHON_NG_HOME` and all XDG variables at isolated temporary directories so
@@ -598,8 +599,8 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   目录仅为后续跨进程锁预留。**不读取、不迁移也不软链旧 `~/.wiithon-ng`。**
 - 资源根：`WIITHON_NG_FILES` 可覆盖只读资源根；否则 `wiithon_ng.core.paths`
   优先使用包相邻的源码/安装根，再尝试 `sys.prefix/share/wiithon-ng` 与
-  `/usr/share/wiithon-ng`。版本文件优先读 `<root>/doc`，回退到
-  `share/doc/wiithon-ng`。
+  `/usr/share/wiithon-ng`。版本文件优先读 `<root>/doc`，再回退到资源根同级
+  `share/doc`、`sys.prefix/share/doc` 与 `/usr/share/doc`。
 - 测试基座：所有用例集中在仓库根目录 `tests/`（`pytest.ini` 的
   `testpaths = tests`）。`tests/conftest.py` 把 `HOME`、`WIITHON_NG_HOME` 和各
   XDG 变量指向独立临时目录，避免读写开发者真实数据库、封面缓存或

@@ -74,10 +74,11 @@ def read_version_revision(resource_root):
     historical helper this checks the bundled source root first, so running a
     checkout never reports the version of an older system installation.
     '''
-    candidates = [
-        resolve_doc_dir(resource_root),
-        os.path.join(sys.prefix, 'share', 'doc', APP_DIR),
-    ]
+    candidates = [resolve_doc_dir(resource_root)]
+    share_dir = os.path.dirname(os.path.abspath(resource_root))
+    if os.path.basename(share_dir) == 'share':
+        candidates.append(os.path.join(share_dir, 'doc', APP_DIR))
+    candidates.append(os.path.join(sys.prefix, 'share', 'doc', APP_DIR))
     if sys.prefix != '/usr':
         candidates.append('/usr/share/doc/wiithon-ng')
     for directory in candidates:

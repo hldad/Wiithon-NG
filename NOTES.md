@@ -367,3 +367,18 @@
   `compileall`、`git diff --check` 通过；shell 语法检查通过；入口冒烟通过。
 - **未解决：** 未创建 `v0.6` tag、未推送、未改 `main`（任务要求）；真机、
   `makepkg`、完整原生构建与系统级安装仍按上一条记录为未验证。
+
+### `fix(core): read version beside custom prefix share` 审查
+
+- **范围：** `wiithon_ng/core/paths.py` 的版本目录回退与
+  `tests/test_core_paths.py` 的自定义 PREFIX 场景。
+- **发现：** 报告整理时发现 `make PREFIX=/usr/local` 把 `VERSION`/`REVISION`
+  装到 `/usr/local/share/doc/wiithon-ng`，但 Python 的 `sys.prefix` 可能是
+  `/usr`，导致 `getVersionRevision()` 返回 `?`。先在测试中把 `sys.prefix`
+  固定为 `/usr` 并复现 `('?', '')`，再从 `<resource-root>/../doc/wiithon-ng`
+  （仅当资源根父目录名为 `share`）增加回退。
+- **结果：** 修复后该场景与全部 `test_core_paths.py`/`test_config_paths.py`
+  共 **56 passed**；`compileall` 与 `git diff --check` 通过。未改变测试数量、
+  XDG 路径或 `/usr` 包布局。
+- **未解决：** 无新增 Critical/Important；自定义 PREFIX 的实体 `make install`
+  仍因环境没有 `make` 而未执行，仅由该目录级测试覆盖版本读取。

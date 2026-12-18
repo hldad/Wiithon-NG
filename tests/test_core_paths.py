@@ -144,7 +144,9 @@ def test_version_falls_back_to_prefix_share_doc(tmp_path, monkeypatch):
     resource_root = prefix / 'share' / 'wiithon-ng'
     doc_dir = prefix / 'share' / 'doc' / 'wiithon-ng'
     _copy_version_files(doc_dir)
-    monkeypatch.setattr(sys, 'prefix', str(prefix))
+    # A custom Makefile PREFIX (for example /usr/local) need not be Python's
+    # sys.prefix, so the resource-root prefix must be considered too.
+    monkeypatch.setattr(sys, 'prefix', '/usr')
 
     assert tuple(read_version_revision(str(resource_root))) == (
         _expected_version_revision())

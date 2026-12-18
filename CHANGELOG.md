@@ -14,8 +14,9 @@
   followed by `sys.prefix/share/wiithon-ng` and `/usr/share/wiithon-ng`.
   `SCRIPTS_DIR` retains `WIITHON_NG_SCRIPTS_DIR` override support. Version
   data comes from `<resource-root>/doc` first and then the installed
-  `share/doc/wiithon-ng` directory, so source checkouts do not report a stale
-  system package version.
+  `share/doc/wiithon-ng` beside the resource root, `sys.prefix` or `/usr`, so
+  source checkouts do not report a stale system package version and custom
+  `make PREFIX` documentation remains readable.
 - Removed the `config` ↔ `util` import cycle by moving version/path primitives
   to `paths.py` and using direct directory creation in `config`. The Qt package
   now forces `WIITHON_NG_CONFIG_AUTOINIT=0` before importing `config`, even if
@@ -56,8 +57,9 @@
 - 新增 `wiithon_ng/core/paths.py`：优先使用 `WIITHON_NG_FILES`，其次是包相邻的
   源码/安装根，再尝试 `sys.prefix/share/wiithon-ng` 与
   `/usr/share/wiithon-ng`。`SCRIPTS_DIR` 仍支持 `WIITHON_NG_SCRIPTS_DIR`。
-  版本数据优先读取 `<资源根>/doc`，再回退到已安装的
-  `share/doc/wiithon-ng`，因此源码运行不会误报旧系统包版本。
+  版本数据优先读取 `<资源根>/doc`，再回退到资源根对应的同级
+  `share/doc/wiithon-ng`、`sys.prefix` 与 `/usr` 文档目录，因此源码运行不会
+  误报旧系统包版本，自定义 `make PREFIX` 也能读取版本。
 - 将版本/路径原语下沉到 `paths.py`，并让 `config` 直接创建目录，消除了
   `config` ↔ `util` 循环导入。Qt 包在导入 `config` 前强制设置
   `WIITHON_NG_CONFIG_AUTOINIT=0`，即使外部预置为 `1` 也会覆盖；随后的显式建目录
