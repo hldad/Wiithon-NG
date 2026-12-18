@@ -1,0 +1,292 @@
+#!/usr/bin/python3
+# -*- coding: utf-8 -*-
+
+'''Smoke tests for the GTK-free data layer (qt_app.repository).
+
+Run from the repository root:
+
+    python -m unittest tests.test_data_layer -v
+
+No WBFS hardware is needed: the bundled wrapper is replaced by a small fake
+that keeps its library in a JSON file.  The tests use a temporary HOME so the
+real user profile is never touched.
+'''
+
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
+
+# The data layer must not migrate/delete databases or copy covers on import,
+# and it has to run in its own profile during the tests.
+os.environ['WIITHON_CONFIG_AUTOINIT'] = '0'
+_TEST_HOME = tempfile.mkdtemp(prefix='wiithon-data-layer-')
+os.environ['HOME'] = _TEST_HOME
+
+import config  # noqa: E402
+import qt_app.repository as repository  # noqa: E402
+from wiitdb_schema import Juego, Particion  # noqa: E402
+
+FAKE_TOOL = '''#!/usr/bin/env python3
+import json, os, sys
+
+estado_path = os.environ['FAKE_WBFS_STATE']
+estado = {'juegos': {}, 'formateos': 0}
+if os.path.exists(estado_path):
+    with open(estado_path) as fichero:
+        estado = json.load(fichero)
+
+args = sys.argv[1:]
+
+if 'ls' in args:
+    for juego in estado['juegos'].values():
+        print('%s;@;%s;@;%s' % (juego['idgame'], juego['title'], juego['size']))
+elif 'df' in args:
+    print('1.5G;@;2.5G;@;4G')
+elif 'formatear' in args:
+    estado['juegos'] = {}
+    estado['formateos'] += 1
+elif 'rename_idgame' in args:
+    indice = args.index('rename_idgame')
+    viejo, nuevo = args[indice + 1], args[indice + 2]
+    juego = estado['juegos'].pop(viejo, {'title': viejo, 'size': 1.0})
+    juego['idgame'] = nuevo
+    estado['juegos'][nuevo] = juego
+elif 'rename' in args:
+    indice = args.index('rename')
+    viejo, nuevo = args[indice + 1], args[indice + 2]
+    juego = estado['juegos'].setdefault(
+        viejo, {'idgame': viejo, 'size': 1.0})
+    juego['title'] = nuevo
+elif 'rm' in args:
+    estado['juegos'].pop(args[args.index('rm') + 1], None)
+elif 'add' in args:
+    with open(args[args.index('add') + 1], 'rb') as fichero:
+        idgame = fichero.read(6).decode('ascii', 'replace')
+    estado['juegos'][idgame] = {
+        'idgame': idgame, 'title': 'Added game', 'size': 1.0}
+elif 'extract' in args:
+    idgame = args[args.index('extract') + 1]
+    juego = estado['juegos'].get(idgame, {'title': idgame})
+    nombre = juego['title'].replace(' ', '_').replace('/', '_').replace(':', '_')
+    with open(nombre + '.iso', 'wb') as fichero:
+        fichero.write(b'fake iso')
+
+with open(estado_path, 'w') as fichero:
+    json.dump(estado, fichero)
+'''
+
+
+def tearDownModule():
+    shutil.rmtree(_TEST_HOME, ignore_errors=True)
+
+
+class RepositoryWriteTest(unittest.TestCase):
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix='wiithon-smoke-')
+        self.state = os.path.join(self.tmp, 'state.json')
+        os.environ['FAKE_WBFS_STATE'] = self.state
+
+        self.tool = os.path.join(self.tmp, 'wiithon_wrapper')
+        with open(self.tool, 'w') as fichero:
+            fichero.write(FAKE_TOOL)
+        os.chmod(self.tool, 0o755)
+
+        self._paths = (config.WBFS_APP, config.WBFS_FILE, config.WWT)
+        config.WBFS_APP = config.WBFS_FILE = config.WWT = self.tool
+
+        self._limpiar_bdd()
+
+    def tearDown(self):
+        config.WBFS_APP, config.WBFS_FILE, config.WWT = self._paths
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    # ---------------------------------------------------------------- helpers
+
+    def _limpiar_bdd(self):
+        with repository._session() as session:
+            session.query(Juego).delete()
+            session.query(Particion).delete()
+
+    def _particion(self, device='/dev/fake1', tipo='wbfs'):
+        with repository._session() as session:
+            session.add(Particion([device, tipo, '1G', '2G', '3G', 'Fake', '']))
+
+    def _juego(self, idgame='RABC12', title='Original', size=1.0):
+        self._particion()
+        with repository._session() as session:
+            particion = session.query(Particion).first()
+            juego = Juego([idgame, title, str(size)])
+            juego.particion = particion
+            session.add(juego)
+        self._guardar_estado({'juegos': {
+            idgame: {'idgame': idgame, 'title': title, 'size': size}},
+            'formateos': 0})
+        return repository.GameInfo(
+            idgame=idgame, title=title, size_gb=size, device='/dev/fake1')
+
+    def _estado(self):
+        if not os.path.exists(self.state):
+            return {'juegos': {}, 'formateos': 0}
+        with open(self.state) as fichero:
+            return json.load(fichero)
+
+    def _guardar_estado(self, estado):
+        with open(self.state, 'w') as fichero:
+            json.dump(estado, fichero)
+
+    def _iso(self, contenido=b'RABC12' + b'\0' * 26):
+        ruta = os.path.join(self.tmp, 'game.iso')
+        with open(ruta, 'wb') as fichero:
+            fichero.write(contenido)
+        return ruta
+
+    # ------------------------------------------------------------------ tests
+
+    def test_qt_layer_does_not_import_gtk(self):
+        self.assertNotIn('gi', sys.modules)
+        self.assertNotIn('gi_compat', sys.modules)
+
+    def test_rename_title(self):
+        juego = self._juego()
+
+        renombrado = repository.rename_title(juego, 'New title')
+
+        self.assertEqual(renombrado.title, 'New title')
+        self.assertEqual(renombrado.idgame, 'RABC12')
+        self.assertEqual(repository.load_games()[0].title, 'New title')
+        self.assertEqual(self._estado()['juegos']['RABC12']['title'], 'New title')
+
+    def test_rename_title_rejects_invalid_values(self):
+        juego = self._juego()
+        for invalido in ('', '   ', 'bad;@;title', 'x' * config.TITULO_LONGITUD_MAX):
+            with self.assertRaises(repository.RepositoryError):
+                repository.rename_title(juego, invalido)
+        self.assertEqual(repository.load_games()[0].title, 'Original')
+
+    def test_rename_idgame(self):
+        juego = self._juego()
+
+        renombrado = repository.rename_idgame(juego, 'rzzz99')
+
+        self.assertEqual(renombrado.idgame, 'RZZZ99')
+        self.assertEqual(repository.load_games()[0].idgame, 'RZZZ99')
+        self.assertIn('RZZZ99', self._estado()['juegos'])
+
+    def test_rename_idgame_rejects_duplicates_and_bad_codes(self):
+        self._juego('RABC12')
+        with repository._session() as session:
+            particion = session.query(Particion).first()
+            otro = Juego(['RABC13', 'Other', '1.0'])
+            otro.particion = particion
+            session.add(otro)
+
+        with self.assertRaises(repository.RepositoryError):
+            repository.rename_idgame(
+                repository.GameInfo('RABC12', 'Original', 1.0, '/dev/fake1'),
+                'RABC13')
+        with self.assertRaises(repository.RepositoryError):
+            repository.rename_idgame(
+                repository.GameInfo('RABC12', 'Original', 1.0, '/dev/fake1'),
+                'SHORT')
+
+        ids = {juego.idgame for juego in repository.load_games()}
+        self.assertEqual(ids, {'RABC12', 'RABC13'})
+
+    def test_delete_game(self):
+        juego = self._juego()
+
+        repository.delete_game(juego)
+
+        self.assertEqual(repository.load_games(), [])
+        self.assertNotIn('RABC12', self._estado()['juegos'])
+
+    def test_delete_unknown_game_keeps_database(self):
+        self._juego()
+
+        with self.assertRaises(repository.RepositoryError):
+            repository.delete_game(
+                repository.GameInfo('XXXXXX', 'Ghost', 1.0, '/dev/fake1'))
+
+        self.assertEqual(len(repository.load_games()), 1)
+
+    def test_add_game(self):
+        self._particion()
+        iso = self._iso()
+
+        agregado = repository.add_game('/dev/fake1', iso)
+
+        self.assertEqual(agregado.idgame, 'RABC12')
+        self.assertEqual(agregado.device, '/dev/fake1')
+        self.assertEqual([juego.idgame for juego in repository.load_games()],
+                         ['RABC12'])
+        self.assertIn('RABC12', self._estado()['juegos'])
+
+        particion = repository.load_partitions()[0]
+        self.assertEqual(particion.used_gb, 1.5)
+        self.assertEqual(particion.total_gb, 4.0)
+
+    def test_add_game_rejects_duplicates_and_missing_files(self):
+        self._particion()
+        iso = self._iso()
+        repository.add_game('/dev/fake1', iso)
+
+        with self.assertRaises(repository.RepositoryError):
+            repository.add_game('/dev/fake1', iso)
+        with self.assertRaises(repository.RepositoryError):
+            repository.add_game('/dev/fake1', os.path.join(self.tmp, 'nope.iso'))
+
+    def test_extract_game(self):
+        juego = self._juego(title='My Game')
+        destino = os.path.join(self.tmp, 'out')
+        os.makedirs(destino)
+
+        ruta = repository.extract_game(juego, destino, 'iso')
+
+        self.assertEqual(ruta, os.path.join(destino, 'My_Game.iso'))
+        self.assertTrue(os.path.exists(ruta))
+
+    def test_extract_game_refuses_overwrite(self):
+        juego = self._juego(title='My Game')
+        destino = os.path.join(self.tmp, 'out')
+        os.makedirs(destino)
+        repository.extract_game(juego, destino, 'iso')
+
+        with self.assertRaises(repository.RepositoryError):
+            repository.extract_game(juego, destino, 'iso')
+        self.assertTrue(os.path.exists(
+            repository.extract_game(juego, destino, 'iso', overwrite=True)))
+
+    def test_format_partition(self):
+        self._particion(tipo='fat32')
+        with repository._session() as session:
+            particion = session.query(Particion).first()
+            juego = Juego(['RABC12', 'Original', '1.0'])
+            juego.particion = particion
+            session.add(juego)
+
+        formateada = repository.format_partition(
+            repository.PartitionInfo('/dev/fake1', 'fat32', 1.5, 2.5, 4.0, 'Fake'))
+
+        self.assertEqual(formateada.kind, 'wbfs')
+        self.assertEqual(formateada.games, 0)
+        self.assertEqual(repository.load_games(), [])
+        self.assertEqual(self._estado()['formateos'], 1)
+
+    def test_format_partition_requires_fat32(self):
+        self._particion()
+
+        with self.assertRaises(repository.RepositoryError):
+            repository.format_partition(
+                repository.PartitionInfo('/dev/fake1', 'wbfs', 1.5, 2.5, 4.0, 'Fake'))
+
+
+if __name__ == '__main__':
+    unittest.main()
