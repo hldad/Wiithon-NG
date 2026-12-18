@@ -135,6 +135,15 @@ QLabel#chip {
 QLabel#metaName { color: #9aa0b4; font-size: 12px; }
 QLabel#metaValue { color: #374151; font-size: 12px; }
 QLabel#synopsis { color: #4b5563; font-size: 12px; }
+QLabel#detailNotice {
+    background: #fff7ed;
+    border: 1px solid #fed7aa;
+    border-radius: 8px;
+    color: #9a3412;
+    font-size: 12px;
+    padding: 8px 10px;
+}
+QLabel#settingsHint { color: #9aa0b4; font-size: 11px; }
 QLabel#cover {
     background: #f3f4f8;
     border: 1px solid #e5e7f0;

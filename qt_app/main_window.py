@@ -22,8 +22,14 @@ from PySide6.QtWidgets import (
 import config
 from qt_app import repository
 from qt_app.models import GameTableModel
+from qt_app.settings_dialog import SettingsDialog
 
 APP_TITLE = 'Wiithon'
+
+DEVICE_PREF = 'device_seleccionado'
+COLUMN_WIDTHS_PREF = 'qt_column_widths'
+COLUMN_WIDTHS_COLUMNS = (1, 2, 3)
+DEFAULT_COLUMN_WIDTHS = (95, 90, 130)
 
 META_ROWS = (
     ('size', 'Size'),
@@ -65,12 +71,24 @@ class MainWindow(QMainWindow):
         self._thread = None
         self._worker = None
         self._close_pending = False
+        self._restoring_columns = False
+        self._remembered_device = repository.get_preference(DEVICE_PREF, '')
 
         self.model = GameTableModel(self)
+
+        self._columns_timer = QTimer(self)
+        self._columns_timer.setSingleShot(True)
+        self._columns_timer.setInterval(400)
+        self._columns_timer.timeout.connect(self._save_column_widths)
 
         self._build_actions()
         self._build_central()
         self._build_status_bar()
+        self._restore_column_widths()
+
+        if repository.get_preference('init_minimize', 'False') == 'True':
+            self.setWindowState(
+                self.windowState() | Qt.WindowState.WindowMaximized)
 
         QTimer.singleShot(0, self.refresh_library)
 
@@ -97,9 +115,9 @@ class MainWindow(QMainWindow):
         self.extract_action.setToolTip('Not available yet (milestone M3)')
         self.extract_action.setEnabled(False)
 
-        self.settings_action = QAction('Settings', self)
-        self.settings_action.setToolTip('Not available yet (milestone M5)')
-        self.settings_action.setEnabled(False)
+        self.settings_action = QAction('Settings…', self)
+        self.settings_action.setToolTip('Configure Wiithon')
+        self.settings_action.triggered.connect(self._show_settings)
 
         about = QAction('About', self)
         about.triggered.connect(self._show_about)
@@ -110,6 +128,8 @@ class MainWindow(QMainWindow):
 
         menu_archivo = self.menuBar().addMenu('File')
         menu_archivo.addAction(self.refresh_action)
+        menu_archivo.addSeparator()
+        menu_archivo.addAction(self.settings_action)
         menu_archivo.addSeparator()
         menu_archivo.addAction(quit_action)
 
@@ -276,10 +296,13 @@ class MainWindow(QMainWindow):
         cabecera.setDefaultAlignment(
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         cabecera.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        cabecera.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        cabecera.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-        cabecera.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+        for columna, ancho in zip(COLUMN_WIDTHS_COLUMNS, DEFAULT_COLUMN_WIDTHS):
+            cabecera.setSectionResizeMode(
+                columna, QHeaderView.ResizeMode.Interactive)
+            cabecera.resizeSection(columna, ancho)
+        cabecera.sectionResized.connect(self._on_column_resized)
 
+        self.table.setSortingEnabled(True)
         self.table.selectionModel().selectionChanged.connect(self._on_game_selected)
         return self.table
 
@@ -327,6 +350,12 @@ class MainWindow(QMainWindow):
         chips.addWidget(self.chip_partition)
         chips.addStretch(1)
         layout.addLayout(chips)
+
+        self.detail_notice = QLabel('')
+        self.detail_notice.setObjectName('detailNotice')
+        self.detail_notice.setWordWrap(True)
+        self.detail_notice.setVisible(False)
+        layout.addWidget(self.detail_notice)
 
         layout.addWidget(self._separator())
 
@@ -467,7 +496,7 @@ class MainWindow(QMainWindow):
     # ---------------------------------------------------------------- sidebar
 
     def _populate_sidebar(self):
-        actual = self._current_device()
+        actual = self._current_device() or self._remembered_device
 
         self.sidebar_list.blockSignals(True)
         self.sidebar_list.clear()
@@ -506,7 +535,11 @@ class MainWindow(QMainWindow):
     def _on_partition_changed(self, fila):
         if fila < 0:
             return
-        self.model.set_device_filter(self._current_device())
+        dispositivo = self._current_device()
+        self.model.set_device_filter(dispositivo)
+        if dispositivo != self._remembered_device:
+            self._remembered_device = dispositivo
+            repository.set_preference(DEVICE_PREF, dispositivo, 'string')
         self._update_center()
         self._update_view_header()
         self._select_first()
@@ -585,6 +618,8 @@ class MainWindow(QMainWindow):
         if juego is None:
             self.cover.clear()
             self.cover.setText('No cover')
+            self.cover.setToolTip('Select a game to see its cover.')
+            self.detail_notice.setVisible(False)
             self.detail_title.setText('No game selected')
             self.chip_id.setText('—')
             self.chip_partition.setText('—')
@@ -599,8 +634,11 @@ class MainWindow(QMainWindow):
         if pixmap.isNull():
             self.cover.clear()
             self.cover.setText('No cover')
+            self.cover.setToolTip(
+                'No cover image found for %s.' % (juego.idgame or 'this game'))
         else:
             self.cover.setText('')
+            self.cover.setToolTip('')
             self.cover.setPixmap(pixmap.scaled(
                 196, 276,
                 Qt.AspectRatioMode.KeepAspectRatio,
@@ -609,6 +647,14 @@ class MainWindow(QMainWindow):
         self.detail_title.setText(detalles.game.title or detalles.game.idgame)
         self.chip_id.setText(detalles.game.idgame or '—')
         self.chip_partition.setText(detalles.game.device or '—')
+
+        if detalles.has_metadata:
+            self.detail_notice.setVisible(False)
+        else:
+            self.detail_notice.setText(
+                'No WIITDB metadata for this game. Only the local library '
+                'entry is shown.')
+            self.detail_notice.setVisible(True)
 
         self.meta_values['size'].setText('%.2f GB' % detalles.game.size_gb)
         self.meta_values['region'].setText(detalles.region or '—')
@@ -621,7 +667,41 @@ class MainWindow(QMainWindow):
         self.synopsis.setText(
             detalles.synopsis or 'No description available for this game yet.')
 
+    # ------------------------------------------------------ column widths
+
+    def _on_column_resized(self, *_):
+        if not self._restoring_columns:
+            self._columns_timer.start()
+
+    def _save_column_widths(self):
+        cabecera = self.table.horizontalHeader()
+        valores = ','.join(
+            str(cabecera.sectionSize(columna))
+            for columna in COLUMN_WIDTHS_COLUMNS)
+        repository.set_preference(COLUMN_WIDTHS_PREF, valores, 'string')
+
+    def _restore_column_widths(self):
+        crudo = repository.get_preference(COLUMN_WIDTHS_PREF, '')
+        partes = [parte.strip() for parte in crudo.split(',') if parte.strip()]
+        if len(partes) != len(COLUMN_WIDTHS_COLUMNS):
+            return
+        try:
+            anchos = [int(parte) for parte in partes]
+        except ValueError:
+            return
+        if any(ancho < 40 for ancho in anchos):
+            return
+        self._restoring_columns = True
+        for columna, ancho in zip(COLUMN_WIDTHS_COLUMNS, anchos):
+            self.table.horizontalHeader().resizeSection(columna, ancho)
+        self._restoring_columns = False
+
     # -------------------------------------------------------------- misc slots
+
+    def _show_settings(self):
+        dialogo = SettingsDialog(self)
+        if dialogo.exec():
+            self.statusBar().showMessage('Settings saved', 3000)
 
     def _show_about(self):
         QMessageBox.about(
@@ -634,6 +714,9 @@ class MainWindow(QMainWindow):
                config.HOME_WIITHON))
 
     def closeEvent(self, evento):
+        if self._columns_timer.isActive():
+            self._columns_timer.stop()
+            self._save_column_widths()
         if self._thread is not None and self._thread.isRunning():
             # Never destroy a running QThread: hide the window and close again
             # once the worker reports back.

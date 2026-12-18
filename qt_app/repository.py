@@ -21,7 +21,9 @@ from sqlalchemy.orm import sessionmaker
 
 import config
 import util
-from wiitdb_schema import Juego, JuegoDescripcion, JuegoWIITDB, Particion
+from wiitdb_schema import (
+    Juego, JuegoDescripcion, JuegoWIITDB, Particion, Preferencia,
+)
 
 _engine = util.getBDD()
 _Session = sessionmaker(bind=_engine, expire_on_commit=False)
@@ -88,6 +90,12 @@ class GameDetails:
     genres: str = ''
     players: str = ''
     synopsis: str = ''
+
+    @property
+    def has_metadata(self):
+        '''True when a WIITDB entry with usable fields was found.'''
+        return any((self.region, self.developer, self.publisher,
+                    self.release, self.genres, self.players, self.synopsis))
 
 
 @contextmanager
@@ -337,6 +345,29 @@ def load_details(game):
             players=jugadores,
             synopsis=sinopsis,
         )
+
+
+def get_preference(name, default=''):
+    '''Read a value from the shared `preferencias` table, `default` if unset.'''
+    with _session() as session:
+        preferencia = session.query(Preferencia)\
+            .filter(Preferencia.campo == name).first()
+        if preferencia is None or preferencia.valor is None:
+            return default
+        return preferencia.valor
+
+
+def set_preference(name, value, kind='string'):
+    '''Create or update one preference, keeping the legacy value types.'''
+    texto = str(value)
+    with _session() as session:
+        preferencia = session.query(Preferencia)\
+            .filter(Preferencia.campo == name).first()
+        if preferencia is None:
+            session.add(Preferencia(kind, name, texto))
+        else:
+            preferencia.tipo = kind
+            preferencia.valor = texto
 
 
 def sync_library():
