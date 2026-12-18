@@ -1,14 +1,228 @@
-# Repository contribution instructions
+# Wiithon-NG — Repository Guidelines
 
-Before creating a commit, review all code changes included in that commit. Focus
-on code structure and maintainability, performance, correctness and bug risks,
-and whether the design is appropriately simple. Prioritize readable code and
-measurable performance improvements; do not claim performance gains without
-evidence.
+This file is the entry point for AI coding agents and human contributors. Read it
+before changing code, docs, or packaging. For detailed status and procedures see
+[`docs/TODO-pyside6.md`](docs/TODO-pyside6.md),
+[`docs/TESTING.md`](docs/TESTING.md), and
+[`docs/ACCEPTANCE-hardware.md`](docs/ACCEPTANCE-hardware.md).
 
-Record the review in the root `NOTES.md` before committing. Include the commit
-scope, actionable findings with file and line references (or explicitly state
-that no findings were identified), and the relevant tests or build checks and
-their results. Keep entries concise and append new entries without removing
-previous review history. Fix findings that are in scope before committing;
-clearly record any unresolved findings.
+## Project
+
+Wiithon-NG is a GNU/Linux Wii backup manager, a PySide6 rewrite of the original
+Wiithon project (<https://launchpad.net/wiithon>). It writes ISO/WBFS/WDF images
+to WBFS partitions or to a FAT32 `wbfs/` library and manages the games stored
+there (rename, delete, extract, clone, covers, metadata).
+
+- License: GNU General Public License v3 (GPLv3); see [`LICENSE`](LICENSE).
+- Default entry point: `wiithon_ng.py` (PySide6, GTK-free main flow).
+- Legacy entry point: `wiithon_ng_gtk.py` (GTK3 UI and CLI, kept as a behavior
+  reference until feature parity).
+- Data, cache, and database live in `~/.wiithon-ng`; legacy `~/.wiithon` is not
+  supported.
+
+## Repository map
+
+| Path | Purpose |
+| --- | --- |
+| `wiithon_ng.py` | PySide6 entry point; calls `wiithon_ng.app.main()`. |
+| `wiithon_ng/` | Qt shell: `app.py`, `main_window.py`, `models.py`, `repository.py`, `tasks.py`, `task_qt.py`, `device.py`, `progress.py`, `covers.py`, `cover_ui.py`, `archive.py`, `wiitdb_import.py`, `wiitdb_ui.py`, `settings_dialog.py`, `theme.py`, `i18n.py`, `translations/`. |
+| `config.py`, `util.py`, `wiitdb_schema.py` | Shared business layer reused by the Qt shell (settings paths, helpers, WIITDB schema). `preferencias.py`, `wiitdb_xml.py`, `core.py`, `trabajo.py`, and `cli.py` are legacy/shared modules; see architecture rules before importing them. |
+| `docs/` | Rewrite TODO (`TODO-pyside6.md`), test guide (`TESTING.md`), hardware acceptance checklist (`ACCEPTANCE-hardware.md`). |
+| `tests/` | Unified pytest suite: data layer, task queue, models, settings, headless UI. |
+| `packaging/` | `arch/PKGBUILD`, `.SRCINFO`, `make-srcinfo.py`; `debian/build-deb.sh`. |
+| `Makefile`, `.github/workflows/` | Build helpers (`run-qt`, `qt-check`, `test`) and CI/release workflows. |
+| `CHANGELOG.md`, `doc/VERSION`, `doc/REVISION`, `NOTES.md` | Release notes, version mapping, and the append-only code review log. |
+| `wiithon_ng_gtk.py`, `gui.py`, `recursos/glade/` | Legacy GTK3 UI, reference only; do not add features. |
+| `libwbfs_binding/`, `wbfs_file_2.9/`, `unrar-nonfree/`, `wiimms-wbfs-tool/`, `python2_pkgs/` | Bundled C/C++ helper sources and legacy Python 2 packages; reference/build inputs only unless a task explicitly targets them. |
+
+## Environment
+
+- Python 3.13 in CI (minimum supported is Python 3.10). Use a local virtual
+  environment; never install Python dependencies system-wide with `sudo`.
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -U pip
+pip install PySide6 SQLAlchemy pytest
+```
+
+- Qt runtime libraries: `libegl1 libgl1` on Debian/Ubuntu (`mesa` on Arch).
+  They are required even for headless Qt runs. GTK3/PyGObject is **not** required
+  for the Qt UI or the pytest suite.
+- Native helpers (`wiithon_wrapper`, `wiithon_unrar`, `wiithon_wbfs_file`,
+  `wwt`, `wdf2iso`, `iso2wdf`) are built from the bundled C/C++ sources. The
+  legacy aggregate target is `make compile`; it also runs gettext/bzr steps.
+  Prefer the explicit CI-aligned target set:
+
+```bash
+make libwbfs_binding/wiithon_wrapper unrar-nonfree/wiithon_unrar \
+     wbfs_file_2.9/wiithon_wbfs_file wiimms-wbfs-tool/wwt \
+     wiimms-wbfs-tool/wdf2iso wiimms-wbfs-tool/iso2wdf
+```
+
+- Tests do not require the native helpers (they use fake detector/wrapper
+  scripts). Real add/extract/format operations do.
+- Accessing raw block devices requires membership in the `disk` group.
+
+## Commands
+
+Run these from the repository root unless noted.
+
+```bash
+# Full test suite (conftest also forces offscreen Qt and isolates HOME)
+QT_QPA_PLATFORM=offscreen python3 -m pytest -q
+
+# Headless UI smoke only
+QT_QPA_PLATFORM=offscreen python3 -m pytest -q tests/test_smoke_offscreen.py
+
+# Syntax check
+python3 -m compileall -q wiithon_ng wiithon_ng.py
+
+# Makefile helpers
+make test        # full pytest suite
+make run-qt      # start the PySide6 UI (python3 wiithon_ng.py)
+make qt-compile  # compileall on wiithon_ng and wiithon_ng.py
+make qt-smoke    # headless smoke test
+make qt-check    # qt-compile + qt-smoke
+
+# Arch package metadata consistency (use --write after editing PKGBUILD)
+python3 packaging/arch/make-srcinfo.py --check
+
+# Shell syntax check for maintained scripts
+for f in wiithon_autodetectar*.sh wiithon_debug.sh wiithon_extract.sh \
+         packaging/debian/build-deb.sh; do bash -n "$f"; done
+```
+
+- Expected 0.2 result: `488 passed, 1 skipped` (the skip is the real
+  `.SRCINFO` check when `makepkg` is unavailable).
+- Known flaky test: `tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
+  may fail under heavy load; rerun in isolation before investigating.
+- The manual headless smoke snippet and scenario matrix are in
+  [`docs/TESTING.md`](docs/TESTING.md).
+- Real USB/WBFS/FAT32 writes, cancellation, and failure recovery must be checked
+  manually against [`docs/ACCEPTANCE-hardware.md`](docs/ACCEPTANCE-hardware.md).
+
+## Architecture rules
+
+- **No GTK in Qt.** Code under `wiithon_ng/` and `wiithon_ng.py` must never
+  import `gi`, `gtk`, `gobject`, `pango`, or `gi_compat`. This is enforced by
+  `tests/test_no_gtk_in_qt.py`.
+- **GTK-free data layer.** `wiithon_ng/repository.py` may reuse `config`,
+  `util`, and `wiitdb_schema`, but must not import `core.py` (its top-level
+  `gi_compat` import pulls GTK into the Qt process). Do not copy GTK-dependent
+  logic from `core.py` into the UI; implement Qt-safe behavior in the data/task
+  layer instead.
+- **Writes go through the repository.** Database and filesystem mutations are
+  wrapped in repository transactions and per-partition locks
+  (`wiithon_ng/device.py`, `PartitionLocks`). The UI must never write the
+  database or device files directly; it calls repository functions and renders
+  returned dataclasses.
+- **Tasks own external tools.** `wiithon_ng/tasks.py` (with `task_qt.py` as the
+  Qt signal bridge) owns command construction (argv lists, no `shell=True`),
+  priorities, progress parsing, cancellation, and partition locking. Long
+  operations run in background threads; the UI thread must not block.
+- **Threading.** Database access follows the one-session-per-thread convention.
+  Refresh and write operations must converge cleanly so no QThread warnings are
+  emitted when windows close.
+- **UI scope.** Keep business logic out of widgets; reuse the shared `config` /
+  `util` / `wiitdb_schema` modules and the repository API rather than duplicating
+  logic in the interface.
+
+## Boundaries
+
+- Do not modify the legacy GTK UI (`gui.py`, `wiithon_ng_gtk.py`),
+  `recursos/glade/`, the C source directories, or `python2_pkgs/` unless the task
+  explicitly asks for it.
+- Do not delete user data: never remove `~/.wiithon-ng` or device contents as a
+  side effect, and keep confirmation prompts for destructive operations such as
+  delete and format.
+- Do not commit virtualenvs, `__pycache__`, build outputs, native helper
+  binaries, packaging artifacts, secrets, or tokens. `.gitignore` already covers
+  these paths.
+- `.bzr/` is gone; do not recreate Bazaar metadata or attempt bzr-to-git history
+  conversion. `.bzrignore` is kept for reference.
+- Coordinate before changing shared entry points, CI workflows, or packaging
+  files; keep changes scoped to the task.
+
+## Version and release
+
+- Current version: `0.2` (`doc/VERSION` maps revision `1` to `0.2`; see
+  `doc/REVISION`). Next release: `0.3` (increment by `0.1`).
+- Every push to `main` must ship a release. On top of the latest `main`:
+  1. Add the new `## [X] - YYYY-MM-DD` section at the top of `CHANGELOG.md`.
+  2. Update the revision mapping in `doc/VERSION` and bump `doc/REVISION`.
+  3. Commit with `chore(release): bump version to X`.
+  4. Create an annotated tag: `git tag -a vX -m "Wiithon-NG X"` (for example
+     `v0.3`). Push `main` first, then push the tag.
+  5. Never move or reuse an existing tag.
+- The `build-packages.yml` workflow extracts the GitHub Release body from the
+  matching `## [X]` section of `CHANGELOG.md`; update the changelog before
+  tagging. The release job requires `contents: write` permission.
+- Fast-forward pushes only. Never force-push, and never commit directly to
+  `main`; use a branch and merge back.
+- Keep the remote clean: only `main` and official `vX` tags remain after a
+  release; delete temporary feature branches once merged.
+- Before pushing, run the full offscreen pytest suite, `compileall`, and the
+  headless smoke check.
+
+## Documentation conventions
+
+- User-facing documentation is bilingual with English as the primary language:
+  `README.md` is English and `README_CN.md` is Chinese, and the two files link to
+  each other at the top. (The 0.2 tree still has a Chinese-only `README.md`; the
+  0.3 documentation pass introduces the bilingual split.)
+- `CHANGELOG.md` separates each version into English and Chinese sections.
+- Keep internal docs current with code changes: update
+  `docs/TODO-pyside6.md` checkboxes/status, `docs/TESTING.md` expected results,
+  and `docs/ACCEPTANCE-hardware.md` when behavior changes.
+- `NOTES.md` is the append-only code review log. Add new entries; never remove
+  or rewrite earlier review history.
+
+## Commit and PR rules
+
+- Use Conventional Commits with a scope where useful: `feat(qt):`, `fix(qt):`,
+  `test(qt):`, `docs:`, `ci(pkg):`, and `chore(release): bump version to X`.
+- Make small, focused commits. Never edit `main` directly; branch from the latest
+  `main` (for example `rewrite/<area>` or a task-specific branch) and rebase
+  before merging. Parallel work may use `git worktree`.
+- Code changes must include tests (or a reproducible smoke procedure when a test
+  is not feasible).
+- PR descriptions must state the validation commands run and their actual
+  results, plus known limitations or unverified items.
+- Before creating a commit, review all code changes included in that commit for
+  code structure and maintainability, performance, correctness and bug risks,
+  and whether the design is appropriately simple. Prioritize readable code and
+  measurable performance improvements; do not claim performance gains without
+  evidence.
+- Record that review in the root `NOTES.md` before committing: commit scope,
+  actionable findings with file and line references (or explicitly state that no
+  findings were identified), and the tests or build checks run with their
+  results. Fix in-scope findings before committing and record any unresolved
+  findings. Keep entries concise and append-only.
+
+## Agent checklist
+
+- Before starting, read `docs/TODO-pyside6.md`, `docs/TESTING.md`, and
+  `docs/ACCEPTANCE-hardware.md`, plus the modules relevant to the task.
+- Do not fabricate hardware results. Automated tests use fake detector/wrapper
+  scripts and cannot replace the real-device checklist in
+  `docs/ACCEPTANCE-hardware.md`; mark any unverified item explicitly.
+- Confirm destructive operations (delete, format, overwrite) with the user or
+  the existing UI confirmation flow before proceeding.
+- Keep edits minimal and scoped; do not add unrelated refactors or
+  documentation files.
+- After changes, run the relevant checks and report the actual results,
+  including failures or skips:
+  - `QT_QPA_PLATFORM=offscreen python3 -m pytest -q`
+  - `python3 -m compileall -q wiithon_ng wiithon_ng.py`
+  - `python3 packaging/arch/make-srcinfo.py --check` when packaging changes
+  - `bash -n <script>` when shell scripts change
+
+## Attribution
+
+Wiithon-NG is distributed under the GNU General Public License v3 (GPLv3); the
+full text is in [`LICENSE`](LICENSE). It is based on the original **Wiithon**
+project (<https://launchpad.net/wiithon>); original copyright and license notices
+are preserved in [`doc/LICENCIA`](doc/LICENCIA) and
+[`debian/copyright`](debian/copyright). Contributions are accepted under GPLv3.
