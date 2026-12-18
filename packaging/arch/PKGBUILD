@@ -96,6 +96,11 @@ EOF
 	install -dm755 "${pkgdir}/usr/share/${pkgname}/qt_app"
 	install -m644 qt_app/*.py "${pkgdir}/usr/share/${pkgname}/qt_app/"
 
+	# catalogos de traduccion (.qm) que carga qt_app/app.py
+	install -dm755 "${pkgdir}/usr/share/${pkgname}/qt_app/translations"
+	install -m644 qt_app/translations/*.qm \
+		"${pkgdir}/usr/share/${pkgname}/qt_app/translations/"
+
 	# herramientas C que usa la aplicacion
 	install -m755 libwbfs_binding/wiithon_wrapper "${pkgdir}/usr/share/${pkgname}/wiithon_wrapper"
 	install -m755 unrar-nonfree/wiithon_unrar "${pkgdir}/usr/share/${pkgname}/wiithon_unrar"
