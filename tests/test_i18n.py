@@ -57,6 +57,13 @@ class CatalogueTest(unittest.TestCase):
         self.assertEqual(
             traductor.translate('MainWindow', 'Copy title'), '复制标题')
         self.assertEqual(
+            traductor.translate('MainWindow', 'Add archive…'), '添加压缩包…')
+        self.assertEqual(
+            traductor.translate(
+                'MainWindow',
+                'Clone all: %d succeeded, %d skipped, %d failed') % (2, 1, 0),
+            '克隆全部：成功 2，跳过 1，失败 0')
+        self.assertEqual(
             traductor.translate('SettingsDialog', 'Cover width'), '封面宽度')
         self.assertEqual(
             traductor.translate(

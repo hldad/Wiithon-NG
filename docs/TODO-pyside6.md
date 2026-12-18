@@ -101,6 +101,9 @@
       当前/总数进度、整体取消与成功/失败/取消汇总
 - [x] 列表封面缩略图占位图与加载失败降级
 - [x] 添加 ISO/WBFS/WDF（文件选择 + 任务进度）
+- [x] RAR/7z 压缩包添加、目录递归添加与克隆全部：菜单/工具栏动作、
+      写入可用性规则、解包/扫描/复制进度、取消与成功/跳过/失败汇总，
+      克隆结束后刷新并切到目标分区（`tests/test_archive_clone_ui.py`）
 - [x] 分区格式化（二次确认，默认禁用）
 - [x] 设置对话框覆盖 `preferencias.py` 常用项
 - [x] 状态栏显示空间占用与最近同步时间
@@ -228,7 +231,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   WBFS 布局，成功后状态栏显示该路径。`repository.py` 公开 API 未改动；
   新增 `tests/test_ui_precheck.py` 覆盖预检拒绝/重复跳过/提取目标不可写/已存在/
   成功路径提示；当时 `python -m pytest -q` 202 项全部通过。
-- 已知样例限制：RAR 解包添加、数据库格式化、拖放导入等尚未接入 Qt（见第 5 节 P2）。
+- 已知样例限制：拖放导入、CLI 完全对齐等尚未接入 Qt（见第 5 节 P2）。
 
 - 翻译增量（`rewrite/i18n-zh-cn`）：`qt_app/i18n.py` 按 `APPLICATION_LANGUAGE`
   装载 `QTranslator`（`system` 跟随桌面 locale，`en` 用源文案，`zh_CN` 用
@@ -373,8 +376,27 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   新增 `tests/test_wiitdb_ui.py`（14 项：纯函数、worker 下载/取消/失败/本地导入、
   统计弹窗、失败弹窗、下载取消、设置消费、文件选择、菜单动作、代理持久化），
   另有 `test_no_gtk_in_qt.py` 对新增文件的自动扫描 1 项；
-  zh_CN 同步新增 42 条文案；当前
+  zh_CN 同步新增 42 条文案；当时
   `QT_QPA_PLATFORM=offscreen python -m pytest -q` 441 项通过、1 项跳过
+  （无 `makepkg`）。
+
+- 压缩包/目录添加与克隆全部接线（`rewrite/rar-clone-ui`，基线 `main`
+  `d078df0`）：文件菜单与工具栏新增“添加压缩包…/添加目录…”，文件菜单新增
+  “克隆全部游戏…”。压缩包通过 `repository.rar_add_task()` 进入任务队列，
+  解包百分比与逐镜像“Adding …”阶段共用进度框并可取消；目录由
+  `repository.scan_add_directory()` 递归收集 ISO/WBFS/WDF 与 RAR/7z，
+  镜像先走 `check_add_image()` 预检，压缩包再走 `rar_add_task()`，进度显示
+  当前/总数。克隆全部以当前 WBFS 分区为源、另一个 WBFS 分区为目标，先
+  `repository.clone_all_target()` 预检分区类型、同分区、目标已有 IDGAME 与
+  剩余空间，确认后由 `repository.clone_all_task()` 执行，进度按“当前/总数”
+  显示，结束后汇总成功/跳过/失败并刷新、切换并选中目标分区。三个动作都要求
+  可写 WBFS 分区（克隆全部还需另一个 WBFS 目标与 `config.WBFS_APP`），与
+  现有写操作互斥，FAT32 只读 `wbfs/` 库继续禁用。任务层 `Task.result`
+  保留 `ArchiveAddResult`/`CloneAllResult` 供汇总使用；新增
+  `tests/test_archive_clone_ui.py`（14 项：启用规则、压缩包添加/取消/缺少
+  解包工具、目录递归与重复/坏镜像汇总、目录取消、克隆全部确认/取消/部分
+  失败/预检失败/刷新切换）；zh_CN 同步新增 34 条文案；当前
+  `QT_QPA_PLATFORM=offscreen python -m pytest -q` 455 项通过、1 项跳过
   （无 `makepkg`）。
 
 ## 9. 已知风险
