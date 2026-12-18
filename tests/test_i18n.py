@@ -46,6 +46,11 @@ class CatalogueTest(unittest.TestCase):
             traductor.translate('MainWindow', 'All games'), '全部游戏')
         self.assertEqual(
             traductor.translate('GameTableModel', 'Title'), '标题')
+        self.assertEqual(
+            traductor.translate(
+                'MainWindow',
+                'Batch extraction: %d succeeded, %d failed, %d cancelled'),
+            '批量提取：成功 %d，失败 %d，取消 %d')
 
     def test_source_catalogue_has_no_unfinished_message(self):
         arbol = ET.parse(TS_PATH)
