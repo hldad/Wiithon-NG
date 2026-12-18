@@ -1,0 +1,126 @@
+# 测试与冒烟运行说明
+
+面向 Wiithon 开发与打包：如何在本地跑 pytest、无头启动 Qt 界面，以及各场景
+对应的用例。相关约定见 [TODO-pyside6.md](TODO-pyside6.md) §6。
+
+## 1. 环境准备
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -U pip
+pip install PySide6 SQLAlchemy pytest
+```
+
+- Python 3.10+；本轮集成验证环境为 Python 3.13 + PySide6 6.11.3 + SQLAlchemy 2.0。
+- **GTK3 不是运行前提**：`util.py` 已改为懒加载 GTK，`wiithon_qt.py`、
+  `qt_app.repository` 与整个 pytest 套件都能在未安装 PyGObject/GTK3 的主机上
+  运行。`python -c "import util"` 后 `gi` 不会出现在 `sys.modules` 中。
+- **系统图形库**：PySide6 需要 `libEGL.so.1` / `libGL.so.1`（无头模式同样会加载）。
+  Debian/Ubuntu：`sudo apt install libegl1 libgl1`；Arch：`mesa`。
+- 无需 `make compile`，也不需要 `wwt`/`wbfs_file` 等二进制：测试用假脚本替代
+  detector 与 wrapper。
+- `.venv/`、`.pytest_cache/` 已在 `.gitignore` 中，不要提交。
+
+## 2. 运行测试
+
+全部测试统一放在仓库根目录的 `tests/`（`pytest.ini` 中 `testpaths = tests`），
+一次 `pytest` 即可收集数据层、任务层、模型、设置与无头 UI 用例。
+
+```bash
+# 全量（QT_QPA_PLATFORM=offscreen 由 tests/conftest.py 设置）
+python -m pytest -q
+
+# 只跑数据层（读写与四类同步场景）
+python -m pytest -q tests/test_data_layer.py tests/test_repository_sync.py
+
+# 只跑无头 UI 冒烟
+QT_QPA_PLATFORM=offscreen python -m pytest -q tests/test_smoke_offscreen.py
+
+# 或者用 Makefile
+make test        # 全量
+make qt-check    # compileall + 无头冒烟
+```
+
+本集成分支的预期结果：
+
+```text
+105 passed
+```
+
+- `tests/conftest.py` 会把 `HOME` 重定向到临时目录，避免污染 `~/.wiithon`
+  以及 `config` 导入时的删库/建目录副作用。
+- `tests/test_no_gtk_in_qt.py` 在屏蔽 `gi`/`gi_compat` 的子进程里导入
+  `qt_app.repository`，并静态扫描 Qt 源码的 import；A 号的 util 解耦落地后
+  该用例正常通过（不再有 xfail）。
+- 不依赖 GTK3，因此没有 skip；缺少 PySide6 时只有 UI 用例会带原因跳过。
+
+## 3. 场景矩阵（假 detector / wrapper）
+
+| 场景 | 用例 | 断言要点 |
+| --- | --- | --- |
+| 无硬件 | `test_no_hardware_keeps_existing_library` | `refreshed == False`，原有分区与游戏保留 |
+| 仅 WBFS | `test_wbfs_only_populates_library` | 分区 `kind == wbfs`，游戏数/标题/ID 写入 |
+| FAT32 + WBFS | `test_fat32_and_wbfs_partitions_are_listed_separately` | 两个分区各自列表，按设备过滤正确 |
+| `ls` 失败 | `test_ls_failure_does_not_wipe_games` | 空间数据更新，已有游戏不被清空（TODO §9 回归） |
+
+外加：
+
+- `tests/test_data_layer.py`：写操作（重命名标题/IDGAME、删除、添加、提取、
+  格式化）与假 wrapper 的端到端行为。
+- `tests/test_models.py`、`tests/test_game_model.py`：搜索/分区过滤（大小写
+  不敏感、标题与 IDGAME）与列排序。
+- `tests/test_no_gtk_in_qt.py`：静态扫描 `qt_app/*.py` 与 `wiithon_qt.py`，
+  禁止 `gi` / `gtk` / `gi_compat` 等导入，并在子进程验证无 GTK 导入。
+- `tests/test_settings_dialog.py`、`tests/test_window_state.py`、
+  `tests/test_details_panel.py`：设置对话框、列宽/分区记忆、详情空态。
+- `tests/test_smoke_offscreen.py`：主窗口构建、刷新线程收敛、空状态、
+  有数据时的列表与详情（无 WIITDB 元数据、无封面降级）。
+- `tests/test_tasks_*.py`、`tests/test_progress.py`、`tests/test_device.py`：
+  任务队列、进度解析、取消与分区锁。
+
+## 4. 手工无头冒烟
+
+不依赖 pytest 的最小验证（等价于 TODO §6 的 snippet）：
+
+```bash
+QT_QPA_PLATFORM=offscreen python3 - <<'PY'
+import time
+from PySide6.QtWidgets import QApplication
+from qt_app.main_window import MainWindow
+from qt_app.theme import apply_theme
+app = QApplication([])
+apply_theme(app)
+w = MainWindow(); w.show()
+deadline, started = time.time() + 25, False
+while time.time() < deadline:
+    app.processEvents()
+    started = started or w._thread is not None
+    if started and w._thread is None:
+        break
+    time.sleep(0.02)
+assert started and w._thread is None, "refresh thread did not finish"
+print(w.empty_title.text(), "|", w.status_counts.text())
+w.close(); app.processEvents()
+print("smoke ok")
+PY
+```
+
+真实 detector 下当前输出：
+
+```text
+No WBFS partition found | 0 partitions · 0 games · DB v7
+smoke ok
+```
+
+## 5. 打包相关
+
+```bash
+make run-qt      # 启动 PySide6 界面：python3 wiithon_qt.py
+make qt-compile  # python3 -m compileall -q qt_app wiithon_qt.py
+```
+
+- Arch：`packaging/arch/PKGBUILD` 依赖已加 `python-pyside6`，会安装
+  `qt_app/`、`wiithon_qt.py`，并提供 `/usr/bin/wiithon-qt` 启动器。
+- Debian：`debian/control` 仅保留旧的 GTK3 入口，已标注不再积极维护；
+  Qt 成果请走 Arch 打包或直接 `python3 wiithon_qt.py`。

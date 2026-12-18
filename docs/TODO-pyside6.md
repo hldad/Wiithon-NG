@@ -32,7 +32,7 @@
 | `qt_app/repository.py` | 数据访问：分区/游戏/WIITDB 元数据读取，检测与同步，返回 dataclass |
 | `qt_app/theme.py` | QSS 主题与字体 |
 | `qt_app/settings_dialog.py` | 设置对话框，读写共享 `preferencias` 表 |
-| `qt_app/tests/` | 无头单元测试与最小 `gi` stub（仅测试使用） |
+| `tests/` | 统一 pytest 套件：数据层、任务层、模型、设置与无头 UI |
 | `docs/TODO-pyside6.md` | 本文件 |
 
 复用关系：`repository.py` → `config`、`util`、`wiitdb_schema`；**不**导入 `core.py`
@@ -59,11 +59,14 @@
 - [x] 无分区空状态 + 重新扫描
 - [x] 后台线程刷新，忙碌指示，失败只提示不崩溃
 - [x] `compileall` + `QT_QPA_PLATFORM=offscreen` 冒烟通过
-- [x] 游戏搜索过滤（标题 / IDGAME，大小写不敏感）——模型已支持，补测试
-- [x] 选中列表项联动详情（当前已联动，验收需覆盖无元数据、无封面两种情况）
+- [x] 游戏搜索过滤（标题 / IDGAME，大小写不敏感）——`tests/test_models.py` 与
+      `tests/test_game_model.py`
+- [x] 选中列表项联动详情——`tests/test_details_panel.py` 覆盖无元数据、无封面，
+      `tests/test_smoke_offscreen.py` 覆盖端到端
 - [ ] 重命名标题 / IDGAME，删除游戏（确认框 + 错误回显）
 - [ ] 提取 ISO/WBFS/WDF，结束后刷新列表
-- [ ] 打包依赖补 PySide6，安装后可启动
+- [x] 打包依赖补 PySide6，安装 `qt_app/` 与 `wiithon_qt.py`（Arch PKGBUILD；
+      实体安装验证待做）
 
 ### P1 — 重要（体验与完整性）
 
@@ -113,19 +116,27 @@ w.close(); app.processEvents()
 print("smoke ok")
 PY
 
-# 单元测试（搜索过滤、详情空态、列宽/分区记忆、设置持久化）
-QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s qt_app/tests -t . -v
+# 单元测试（数据层写操作、同步矩阵、任务队列、模型、设置、详情、无头 UI）
+QT_QPA_PLATFORM=offscreen python3 -m pytest -q
 ```
 
-- 测试基座：`qt_app/tests/support.py` 注入最小 `gi` stub 并把 `HOME` 指向临时目录，
-  避免依赖系统 GTK，也不会读写开发者真实数据库。仅测试使用，产品代码不导入 `gi`。
+- 测试基座：所有用例集中在仓库根目录 `tests/`（`pytest.ini` 的
+  `testpaths = tests`），一次 `pytest` 即可收集。`tests/conftest.py` 把 `HOME`
+  指向临时目录，避免读写开发者真实数据库；`util.py` 懒加载 GTK，因此测试
+  不再需要 `gi` stub，也不依赖系统 GTK3。缺 `libEGL.so.1` 时安装
+  `libegl1 libgl1`（Arch：`mesa`），GTK3 不作为运行前提。
 
 
 - 场景矩阵：无硬件 / 仅 WBFS / FAT32+WBFS / 无封面 / 空分区 / 只读介质。
-- 打包：`Makefile` 增加 Qt 入口目标；debian 与 Arch 依赖加 `python3-pyside6`
-  （具体包名按发行版核对），保留旧 GTK 入口直到功能对齐。
-- 不在系统上 `sudo` 安装依赖；开发期使用 `python3 -m venv .venv`（当前环境
-  已全局具备 PySide6 6.12.1）。
+  其中前四类已由 `tests/test_repository_sync.py` 用假 detector/wrapper 覆盖，
+  运行方式与依赖见 [`docs/TESTING.md`](TESTING.md)。
+- 打包：`Makefile` 增加 Qt 入口目标（`run-qt` / `qt-check` / `test`）；
+  Arch `PKGBUILD` 已加 `python-pyside6` 并安装 `qt_app/`、`wiithon_qt.py`
+  与 `/usr/bin/wiithon-qt`。`debian/control` 仅保留旧 GTK3 入口并标注不再
+  积极维护，避免误导。保留旧 GTK 入口直到功能对齐。
+- 不在系统上 `sudo` 安装 Python 依赖；开发期使用 `python3 -m venv .venv`。
+  运行 PySide6 需要系统图形库 `libEGL.so.1`/`libGL.so.1`
+  （Debian/Ubuntu：`libegl1 libgl1`；Arch：`mesa`），与 GTK3 无关。
 
 ## 7. Git 分支与 worktree 约定
 
@@ -150,22 +161,33 @@ QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s qt_app/tests -t . -v
 - UI 增量（`rewrite/ui`）：列排序（标题/ID/大小/分区）、列宽持久化
   （`qt_column_widths`）、分区筛选记忆（`device_seleccionado`）、设置对话框
   （语言/线程/初始排序/打开命令/路径/提示开关，走共享 `preferencias` 表），
-  详情面板补“无 WIITDB 元数据”提示与“无封面”占位；`qt_app/tests/` 24 项测试通过。
-- 已知样例限制：添加/提取/重命名/删除仍为禁用占位；无写操作。
+  详情面板补“无 WIITDB 元数据”提示与“无封面”占位。
+- 数据层增量（`rewrite/data`）：`util` 懒加载 GTK（`import util` 不再加载 `gi`）、
+  `config` 副作用开关 `WIITHON_CONFIG_AUTOINIT`、`repository` 事务化写操作
+  （重命名标题/IDGAME、删除、添加、提取、格式化）与对应测试。
+- 集成（`rewrite/integration`）：四份补丁按序合并，测试统一到根目录 `tests/`
+  （`pytest.ini` 的 `testpaths = tests`），无 GTK 依赖、无 xfail；
+  `python -m pytest -q` 105 项全部通过；`compileall` 与 offscreen 冒烟通过。
+- 已知样例限制：写操作尚未接入主窗口菜单/工具栏（仍是 `repository` 能力），
+  UI 中的增删改入口待后续接线。
 
 ## 9. 已知风险
 
-- `config` 导入即产生副作用：删除旧版本数据库文件、创建目录、复制内置封面。
-  Qt 进程与旧 GTK 进程若同时运行，可能互相删除旧版本 DB。
-- `repository.sync_library()` 只在检测到分区时裁剪数据库；但分区存在而
-  `wiithon_wrapper ls` 失败时不会清空游戏，只更新空间数据——需补回归测试。
+- `config` 导入副作用已由 `WIITHON_CONFIG_AUTOINIT` 开关收敛：Qt 入口设为 0，
+  只创建目录、不删除旧库、不复制封面；旧 GTK 入口保持原行为。
+  Qt 进程与旧 GTK 进程若同时运行，仍可能互相删除旧版本 DB（旧入口默认开关为开）。
+- `repository.sync_library()` 只在检测到分区时裁剪数据库；分区存在而
+  `wiithon_wrapper ls` 失败时不会清空游戏，只更新空间数据——已由
+  `tests/test_repository_sync.py` 的 `ls` 失败用例覆盖。
 - 检测脚本 `wiithon_autodetectar*.sh` 中 wrapper 路径硬编码为
   `/usr/share/wiithon/wiithon_wrapper`，从仓库直接运行无法探测。
 - `Juego`/`Particion` 构造器依赖 `;@;` 分隔的 3/7 字段，字段缺失靠异常兜底；
   上游工具输出格式变化会静默跳过。
 - `wiitdb_schema` 使用 SQLAlchemy 2.0 的 legacy `session.query` API；升级需评估。
-- `util.py` 顶层仍 `from gi_compat import gtk`，无 GTK 环境直接运行 `wiithon_qt.py`
-  会因缺少 `gi` 失败；当前测试用最小 stub 规避，根治需业务层解耦（A 号负责）。
+- ~~`util.py` 顶层 `from gi_compat import gtk`~~ 已修复：GTK 改为懒加载，
+  `import util` / `qt_app.repository` 在无 PyGObject 的主机上可用，
+  `tests/test_no_gtk_in_qt.py` 已验证（不再 xfail）。
 - Qt 层刻意不导入 `core.py`，写操作落地时需把相关逻辑重写到 `repository`
   或拆分 `core` 的 GTK 依赖，避免直接复用。
-- PySide6 未纳入打包依赖与 CI；跨线程数据库访问依赖“每线程独立 session”约定。
+- PySide6 已进入 Arch `PKGBUILD` 依赖，但仍未纳入 CI；跨线程数据库访问依赖
+  “每线程独立 session”约定。
