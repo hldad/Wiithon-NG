@@ -252,7 +252,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   取消数量。FAT32 只读 `wbfs/` 分区仍禁用，写操作期间动作互斥，单条操作
   路径未改动。新增 `tests/test_batch_actions.py` 覆盖多选状态、批量删除
   确认/取消、批量提取进度/整体取消/部分失败/覆盖确认；zh_CN 同步新增文案；
-  当前 `python -m pytest -q` 216 项全部通过。
+  当前 `python -m pytest -q` 249 项全部通过。
 
 ## 9. 已知风险
 
