@@ -129,6 +129,7 @@ WBFS_OUTPUT_FORMATS = (
 
 
 class SettingsDialog(QDialog):
+    '''Tabbed editor for the preferences shared with the GTK front-end.'''
 
     def __init__(self, parent=None):
         super().__init__(parent)

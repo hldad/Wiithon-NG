@@ -208,6 +208,7 @@ class RefreshWorker(QObject):
 
 
 class MainWindow(QMainWindow):
+    '''Three-pane window: partitions, game list and details.'''
 
     def __init__(self, parent=None, cover_service=None):
         super().__init__(parent)

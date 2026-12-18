@@ -21,6 +21,7 @@ PLACEHOLDER_IMAGE = os.path.join(
 
 
 class GameTableModel(QAbstractTableModel):
+    '''Game rows with in-memory filtering, sorting and a cover icon cache.'''
 
     HEADERS = ('Title', 'ID', 'Size', 'Partition')
 
