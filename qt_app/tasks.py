@@ -315,17 +315,26 @@ class CommandRunner:
         self.poll_interval = poll_interval
         self.terminate_timeout = terminate_timeout
 
-    def run(self, argv, cwd=None, cancel=None, on_line=None):
-        argv = list(argv)
+    def run(self, argv, cwd=None, cancel=None, on_line=None, timeout=None,
+            shell=False):
+        '''Run *argv* and return its result once it exits or is stopped.
+
+        With ``shell=True`` *argv* is a command string handed to the shell;
+        otherwise it is an argument list.  A set *cancel* stops the child
+        (SIGTERM, then SIGKILL) and returns ``cancelled=True``.  *timeout*
+        stops the child and raises ``subprocess.TimeoutExpired``.
+        '''
+        comando = argv if shell else list(argv)
         if cancel is not None and cancel.is_set():
             return CommandResult(0, (), True)
         try:
             proceso = subprocess.Popen(
-                argv, cwd=cwd, stdout=subprocess.PIPE,
+                comando, cwd=cwd, stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT, text=True, errors='replace',
-                bufsize=1, start_new_session=True)
+                bufsize=1, start_new_session=True, shell=shell)
         except OSError as error:
-            raise CommandError('cannot run %s: %s' % (argv[0], error)) from error
+            etiqueta = comando if shell else comando[0]
+            raise CommandError('cannot run %s: %s' % (etiqueta, error)) from error
 
         lineas = queue.Queue()
 
@@ -342,13 +351,19 @@ class CommandRunner:
 
         salida = []
         cancelado = False
+        expirado = False
         terminado = False
+        limite = None if timeout is None else time.monotonic() + timeout
         while True:
-            if (cancel is not None and cancel.is_set() and not terminado
-                    and proceso.poll() is None):
-                cancelado = True
-                terminado = True
-                self._terminate(proceso)
+            if not terminado and proceso.poll() is None:
+                if cancel is not None and cancel.is_set():
+                    cancelado = True
+                    terminado = True
+                    self._terminate(proceso)
+                elif limite is not None and time.monotonic() >= limite:
+                    expirado = True
+                    terminado = True
+                    self._terminate(proceso)
 
             try:
                 elemento = lineas.get(timeout=self.poll_interval)
@@ -365,6 +380,8 @@ class CommandRunner:
                 on_line(limpia)
 
         codigo = proceso.wait()
+        if expirado:
+            raise subprocess.TimeoutExpired(comando, timeout)
         return CommandResult(codigo, tuple(salida), cancelado)
 
     def _terminate(self, proceso):
@@ -385,6 +402,22 @@ class CommandRunner:
                 proceso.send_signal(numero)
         except (ProcessLookupError, PermissionError, OSError):
             pass
+
+
+def run_command(command, cwd=None, cancel=None, timeout=None, shell=False,
+                on_line=None, poll_interval=0.1, terminate_timeout=5.0):
+    '''Run one command with an optional cancellation event.
+
+    Convenience wrapper for callers that do not need a ``TaskManager`` (the
+    repository write helpers).  *command* is an argv sequence, or a command
+    string when *shell* is true.  Cancellation is cooperative: a set *cancel*
+    stops the child and returns ``CommandResult(cancelled=True)``, while
+    *timeout* raises ``subprocess.TimeoutExpired``.  ``CommandError`` means the
+    child could not be started at all.
+    '''
+    return CommandRunner(poll_interval, terminate_timeout).run(
+        command, cwd=cwd, cancel=cancel, on_line=on_line, timeout=timeout,
+        shell=shell)
 
 
 _STOP = object()

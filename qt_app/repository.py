@@ -22,6 +22,7 @@ from sqlalchemy.orm import sessionmaker
 
 import config
 import util
+from qt_app.tasks import CommandError, run_command
 from wiitdb_schema import (
     Juego, JuegoDescripcion, JuegoWIITDB, Particion, Preferencia,
 )
@@ -67,6 +68,20 @@ class RepositoryError(RuntimeError):
     Carries a message suitable for showing to the user; callers should not
     inspect the bundled tool output directly.
     '''
+
+
+class RepositoryCancelled(RepositoryError):
+    '''A write operation was cancelled before its helper finished.
+
+    The helper has been terminated and reaped and the database transaction has
+    been rolled back, so no library row is left half updated.  The partition
+    itself is not transactional: the helper may have applied part of the
+    change before it stopped.  Callers must refresh the library
+    (`sync_library`) and treat the affected game/partition as unknown until
+    they do.
+    '''
+
+    cancelled = True
 
 
 @dataclass(frozen=True)
@@ -211,18 +226,36 @@ def _run(command, timeout=60, cwd=None, env=None):
     return proceso.returncode, lineas
 
 
-def _run_checked(command, timeout=600, cwd=None):
-    '''Run a write command, raising RepositoryError with its output on failure.'''
+def _run_checked(command, timeout=600, cwd=None, cancel=None):
+    '''Run a write command, raising RepositoryError with its output on failure.
+
+    The helper runs through `tasks.run_command`, which polls the child instead
+    of blocking, so a set *cancel* event is noticed and the child is terminated
+    and reaped.  Cancellation raises `RepositoryCancelled`; the database
+    transaction is rolled back by `_session`, but the partition may already
+    hold a partial change (the bundled tools are not transactional), so the
+    caller must refresh the library afterwards.
+    '''
+    if cancel is not None and cancel.is_set():
+        raise RepositoryCancelled(
+            '%s was cancelled before it started' % command)
     try:
-        proceso = subprocess.run(command, shell=True, stdout=subprocess.PIPE,
-                                 stderr=subprocess.STDOUT, timeout=timeout,
-                                 cwd=cwd, universal_newlines=True,
-                                 errors='replace')
-    except (OSError, subprocess.SubprocessError) as error:
-        raise RepositoryError('Could not run %s: %s' % (command, error))
-    lineas = [linea.strip() for linea in proceso.stdout.splitlines() if linea.strip()]
-    if proceso.returncode != 0:
-        detalle = '\n'.join(lineas[-3:]) or 'exit code %d' % proceso.returncode
+        resultado = run_command(command, timeout=timeout, cwd=cwd,
+                                cancel=cancel, shell=True)
+    except CommandError as error:
+        raise RepositoryError('Could not run %s: %s' % (command, error))\
+            from error
+    except subprocess.TimeoutExpired:
+        raise RepositoryError(
+            'Could not run %s: timed out after %s seconds'
+            % (command, timeout))
+    lineas = [linea.strip() for linea in resultado.lines if linea.strip()]
+    if resultado.cancelled:
+        raise RepositoryCancelled(
+            '%s was cancelled; the partition may hold a partial change'
+            % command)
+    if resultado.returncode != 0:
+        detalle = '\n'.join(lineas[-3:]) or 'exit code %d' % resultado.returncode
         raise RepositoryError('%s\n%s' % (command, detalle))
     return lineas
 
@@ -1053,20 +1086,32 @@ def sync_library():
 # call takes the writer lock, runs the bundled tool and commits one transaction;
 # failures raise RepositoryError and roll the database back.
 
-def rename_title(game, title):
-    '''Rename the title stored on the partition and in the database.'''
+def rename_title(game, title, cancel_event=None):
+    '''Rename the title stored on the partition and in the database.
+
+    *cancel_event* is an optional ``threading.Event``; setting it stops the
+    helper and raises `RepositoryCancelled`.  The database transaction is
+    rolled back, but the partition may keep a partial change, so the caller
+    must refresh the library.
+    '''
     titulo = _validate_title(title)
     with _write_lock, _session() as session:
         juego = _require_game(session, game)
         _run_checked(_cmd(config.WBFS_APP, '-p', juego.particion.device,
-                          'rename', juego.idgame, titulo), timeout=300)
+                          'rename', juego.idgame, titulo), timeout=300,
+                     cancel=cancel_event)
         juego.title = titulo
         session.flush()
         return _game_info(juego)
 
 
-def rename_idgame(game, new_idgame):
-    '''Rename the IDGAME on the partition and in the database.'''
+def rename_idgame(game, new_idgame, cancel_event=None):
+    '''Rename the IDGAME on the partition and in the database.
+
+    *cancel_event* stops the helper and raises `RepositoryCancelled`; the
+    database is rolled back, but the partition may keep a partial change, so
+    the caller must refresh the library.
+    '''
     codigo = _validate_idgame(new_idgame)
     if codigo == game.idgame:
         return game
@@ -1079,19 +1124,26 @@ def rename_idgame(game, new_idgame):
             raise RepositoryError(
                 'Game %s already exists in %s' % (codigo, game.device))
         _run_checked(_cmd(config.WBFS_APP, '-p', juego.particion.device,
-                          'rename_idgame', juego.idgame, codigo), timeout=300)
+                          'rename_idgame', juego.idgame, codigo), timeout=300,
+                     cancel=cancel_event)
         juego.idgame = codigo
         session.flush()
         return _game_info(juego)
 
 
-def delete_game(game):
-    '''Delete a game from the partition and remove its database row.'''
+def delete_game(game, cancel_event=None):
+    '''Delete a game from the partition and remove its database row.
+
+    *cancel_event* stops the helper and raises `RepositoryCancelled`; the
+    database is rolled back, but the partition may keep a partial change, so
+    the caller must refresh the library.
+    '''
     with _write_lock, _session() as session:
         juego = _require_game(session, game)
         particion = juego.particion
         _run_checked(_cmd(config.WBFS_APP, '-p', particion.device,
-                          'rm', juego.idgame), timeout=300)
+                          'rm', juego.idgame), timeout=300,
+                     cancel=cancel_event)
         session.delete(juego)
         session.flush()
         _refresh_partition_usage(session, particion)
@@ -1236,14 +1288,20 @@ def extract_game(game, destination, formato='iso',
     return salida
 
 
-def format_partition(partition):
-    '''Format a FAT32 partition as WBFS and drop its stored games.'''
+def format_partition(partition, cancel_event=None):
+    '''Format a FAT32 partition as WBFS and drop its stored games.
+
+    *cancel_event* stops the helper and raises `RepositoryCancelled`; the
+    database is rolled back, but the partition may keep a partial format, so
+    the caller must refresh the library (and must not assume the partition is
+    still FAT32).
+    '''
     if partition.kind != 'fat32':
         raise RepositoryError('Only FAT32 partitions can be formatted as WBFS')
     with _write_lock, _session() as session:
         particion = _require_partition(session, partition.device)
         _run_checked(_cmd(config.WBFS_APP, '-p', particion.device, 'formatear'),
-                     timeout=1800)
+                     timeout=1800, cancel=cancel_event)
         session.query(Juego).filter(
             Juego.idParticion == particion.idParticion).delete()
         particion.tipo = 'wbfs'
