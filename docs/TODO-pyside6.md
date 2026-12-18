@@ -374,7 +374,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   统计弹窗、失败弹窗、下载取消、设置消费、文件选择、菜单动作、代理持久化），
   另有 `test_no_gtk_in_qt.py` 对新增文件的自动扫描 1 项；
   zh_CN 同步新增 42 条文案；当前
-  `QT_QPA_PLATFORM=offscreen python -m pytest -q` 418 项通过、1 项跳过
+  `QT_QPA_PLATFORM=offscreen python -m pytest -q` 441 项通过、1 项跳过
   （无 `makepkg`）。
 
 ## 9. 已知风险
