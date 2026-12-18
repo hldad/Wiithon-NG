@@ -1,10 +1,13 @@
 # Root directory refactor plan (Python modules, shell scripts, Makefile)
 
-> Status: **proposal, partially applied**. This file was the deliverable of the
+> Status: **applied except phase 4**. This file was the deliverable of the
 > planning round and changed no code. Phases 1-3 (dead-file removal, `legacy/`,
 > `scripts/`) were applied on branch `refactor/layout-phase1` on top of `main`
-> `0ab3895e1953f267e751143e9b4f9a38c05765d8` (`v0.3`); each phase section below
-> records its status. Phases 4-6 are still proposals.
+> `0ab3895e1953f267e751143e9b4f9a38c05765d8` (`v0.3`); phase 5 (GTK/CLI
+> retirement) was applied on branch `refactor/retire-gtk` on top of `main`
+> `7368bc897307fa19e91718c612cf9b64e969731e` (`v0.4`) and shipped in 0.5. Phase 4
+> (`wiithon_ng/core/`) is dropped: with a single front-end the root-level shared
+> modules are no longer ambiguous. Each phase section below records its status.
 > Chinese translation follows the English part: see [§11](#11-中文版).
 
 **Part I — English**
@@ -350,12 +353,22 @@ path, and `tests/test_packaging_layout.py` asserts the packager layout against
   `wiithon_ng.core` imports without `gi`; packaging layout tests; a manual GTK
   run confirming that old-DB migration still happens on the GTK path.
 
-### Phase 5 — retire the GTK front-end (0.4+, after parity)
+### Phase 5 — retire the GTK front-end (0.5)
+
+**Status: done** (0.5, `refactor/retire-gtk`): the user confirmed the
+retirement, so `legacy/`, `wiithon_ng_gtk.py`, `recursos/glade/`, `po/`, the
+root `debian/`, `python2_pkgs/` and `wiithon_extract.sh` are deleted; the
+shared layer lost `config.LOADING_APP`, the `recursos/glade` paths and
+`util`'s GTK proxy/`Entry`/gettext helpers; `Makefile`, `PKGBUILD`,
+`.SRCINFO`, `build-deb.sh` and the package workflow ship the Qt application
+only. `po/man` disappears with `po/`, so neither packager installs a man page
+any more. Phase 4 (`wiithon_ng/core/`) is dropped together with the second
+front-end.
 
 - Scope: delete `legacy/`, `wiithon_ng_gtk.py`, `recursos/glade/`, `debian/`,
   `python2_pkgs/`, the `wiithon-ng-gtk` launchers, the Bazaar/deb/PPA/py2
-  Makefile targets and the gettext pipeline rules; decide `po/` and
-  `wiithon_extract.sh`.
+  Makefile targets and the gettext pipeline rules; `po/` and
+  `wiithon_extract.sh` go with them.
 - Import changes: none.
 - Shims: none.
 - Tests/packaging/desktop: remove the GTK launcher from both packagers,
@@ -365,7 +378,11 @@ path, and `tests/test_packaging_layout.py` asserts the packager layout against
   so it needs the acceptance sign-off recorded in
   `docs/ACCEPTANCE-hardware.md`.
 - Exit criteria: suite green after the removals, packages build, desktop entry
-  still launches the Qt UI.
+  still launches the Qt UI. **Met in 0.5**: `658 passed, 1 skipped`, the Arch
+  `package()` and `build-deb.sh` staging were simulated into temporary roots
+  (no `legacy/`, GTK launcher, gettext catalogue, man page or `python2_pkgs`
+  entry), and `bash -n`/`make-srcinfo.py --check` pass. A real `makepkg` install
+  and the hardware checklist are still pending.
 
 ### Phase 6 — root hygiene (optional)
 
@@ -437,20 +454,24 @@ in which case the new number must be recorded in `docs/TESTING.md`).
 | 5 (retire GTK) | Suite after removal; `compileall`; `make-srcinfo.py --check`; both package builds (`makepkg` on Arch, `build-deb.sh` on Debian); desktop entry launches the Qt UI; `docs/ACCEPTANCE-hardware.md` sign-off |
 | Every phase | Documentation link check: every Markdown link in `README.md` and `docs/*.md` whose target ends in `.md` must resolve to an existing file; `docs/TODO-pyside6.md` phase status must be updated by the integrator |
 
-Applied result: after phases 1-3 the suite reports **552 passed, 1 skipped**
-(the new cases pin the `legacy/`+`scripts/` packaging layout, the
+Applied result: after phases 1-3 the suite reported **552 passed, 1 skipped**
+(the new cases pinned the `legacy/`+`scripts/` packaging layout, the
 `config.SCRIPTS_DIR` resolution and the "Qt sources never import `legacy`"
-rule); `docs/TESTING.md` records the new number.
+rule); after phase 5 it reports **658 passed, 1 skipped**, because
+`tests/test_no_gtk_in_qt.py` now scans every Python source of the tree and
+pins the retired paths. `docs/TESTING.md` records the current number.
 
 Additional commands used above:
 
 ```bash
-# package layout simulation (no makepkg needed)
+# package layout simulation (no makepkg needed; 0.5 Qt-only layout)
 python3 - <<'PY'
-import re, pathlib
+import pathlib
 pkg = pathlib.Path('packaging/arch/PKGBUILD').read_text()
-for needle in ('legacy', 'scripts', 'wiithon_ng/translations'):
+for needle in ('scripts', 'wiithon_ng/translations'):
     assert needle in pkg, needle
+for retired in ('legacy', 'wiithon_ng_gtk', 'wiithon_extract.sh', 'po/'):
+    assert retired not in pkg, retired
 print('PKGBUILD layout ok')
 PY
 
@@ -839,17 +860,30 @@ PyGObject）。
 - 门槛：488/1；`pytest tests/test_no_gtk_in_qt.py` 证明 `wiithon_ng.core` 在没有
   `gi` 的环境下可导入；打包布局测试；人工 GTK 运行确认旧库迁移仍然发生。
 
-**阶段 5 — 旧 GTK 前端退役（0.4+，功能对齐之后）**
+**阶段 5 — 旧 GTK 前端退役（0.5）**
+
+**状态：已完成**（0.5，分支 `refactor/retire-gtk`）：用户确认退役后，`legacy/`、
+`wiithon_ng_gtk.py`、`recursos/glade/`、`po/`、根目录 `debian/`、`python2_pkgs/`
+与 `wiithon_extract.sh` 均已删除；共享层去掉 `config.LOADING_APP`、
+`recursos/glade` 路径与 `util` 的 GTK 代理/`Entry`/gettext 辅助函数；
+`Makefile`、`PKGBUILD`、`.SRCINFO`、`build-deb.sh` 与打包 workflow 只发布 Qt
+应用。`po/man` 随 `po/` 一起消失，因此两个打包入口都不再安装 man 手册。阶段 4
+（`wiithon_ng/core/`）随第二个前端一起取消。
+
 - 范围：删除 `legacy/`、`wiithon_ng_gtk.py`、`recursos/glade/`、`debian/`、
   `python2_pkgs/`、`wiithon-ng-gtk` 启动器、Bazaar/deb/PPA/py2 相关 Makefile
-  目标与 gettext 规则；同时决定 `po/` 与 `wiithon_extract.sh` 的去留。
+  目标与 gettext 规则；`po/` 与 `wiithon_extract.sh` 一并删除。
 - 导入调整：无。
 - shim：无。
 - 测试/打包/桌面入口：两个打包入口去掉 GTK 启动器与 `depends`
   （`python-gobject`、`gtk3`、`python-cairo`、`libxml2`）；README 删除 GTK 段落。
 - 回滚：revert；这是唯一删除用户可见功能的阶段，因此需要
   `docs/ACCEPTANCE-hardware.md` 的验收签字。
-- 门槛：删除后测试全绿，两个包都能构建，桌面入口仍启动 Qt 界面。
+- 门槛：删除后测试全绿，两个包都能构建，桌面入口仍启动 Qt 界面。**0.5 已达成**：
+  `658 passed, 1 skipped`，Arch `package()` 与 `build-deb.sh` 已模拟安装到临时
+  根目录（无 `legacy/`、GTK 启动器、gettext 翻译、man 手册与 `python2_pkgs`
+  条目），`bash -n` 与 `make-srcinfo.py --check` 通过；`makepkg` 实体安装与真机
+  验收仍待执行。
 
 **阶段 6 — 根目录收尾（可选）**
 根目录只剩 `wiithon_ng.py`、`Makefile`、`pytest.ini`、`LICENSE`、

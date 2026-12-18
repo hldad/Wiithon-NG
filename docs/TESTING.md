@@ -17,10 +17,9 @@ pip install PySide6 SQLAlchemy pytest
 
 - Python 3.10+; this integration round was verified with Python 3.13 +
   PySide6 6.11.3 + SQLAlchemy 2.0.
-- **GTK3 is not a prerequisite**: `util.py` loads GTK lazily, so
-  `wiithon_ng.py`, `wiithon_ng.repository` and the whole pytest suite run on a
-  host without PyGObject/GTK3. After `python -c "import util"`, `gi` is not in
-  `sys.modules`.
+- **GTK is not a prerequisite and is no longer shipped**: the GTK3 front-end was
+  retired in 0.5, so no source file imports `gi`, `gtk` or `gi_compat` and the
+  pytest suite runs on a host without PyGObject/GTK3.
 - **System graphics libraries**: PySide6 needs `libEGL.so.1` / `libGL.so.1`
   (also in headless mode). Debian/Ubuntu: `sudo apt install libegl1 libgl1`;
   Arch: `mesa`.
@@ -49,10 +48,10 @@ make test        # full suite
 make qt-check    # compileall + headless smoke test
 ```
 
-Expected result for 0.4:
+Expected result for 0.5:
 
 ```text
-552 passed, 1 skipped
+658 passed, 1 skipped
 ```
 
 - `tests/conftest.py` redirects `HOME`, `WIITHON_NG_HOME` and all XDG variables
@@ -62,10 +61,14 @@ Expected result for 0.4:
   importing `config` are avoided. `tests/test_config_paths.py` covers absolute
   values, empty/relative fallbacks, missing HOME, the application single-root
   override and the derived locations.
-- `tests/test_no_gtk_in_qt.py` imports `wiithon_ng.repository` in a subprocess
-  with `gi`/`gi_compat` blocked and statically scans the Qt sources for imports;
-  it passes now that `util` loads GTK lazily (no xfail any more).
-- GTK3 is not required, so nothing is skipped for it; only the UI cases would
+- `tests/test_no_gtk_in_qt.py` scans every Python source of the repository (Qt
+  shell, shared layer, tests and build scripts) for `gi`/`gtk`/`gobject`/`pango`/
+  `gi_compat` imports, asserts that the retired `legacy/`, `wiithon_ng_gtk.py`,
+  `recursos/glade/`, `po/`, `debian/`, `python2_pkgs/` and `wiithon_extract.sh`
+  are gone, and imports `wiithon_ng.repository` in a subprocess with those
+  modules blocked. Its case count is the reason the suite grew from 552 to 658
+  cases in 0.5.
+- GTK is not required, so nothing is skipped for it; only the UI cases would
   skip with a reason if PySide6 were missing. The only skip is
   `tests/test_srcinfo.py` comparing the real `.SRCINFO` when `makepkg` is
   unavailable.
@@ -97,9 +100,10 @@ Additionally:
   add, extract, format) and end-to-end behaviour with the fake wrapper.
 - `tests/test_models.py`, `tests/test_game_model.py`: search/partition
   filtering (case-insensitive, title and IDGAME) and column sorting.
-- `tests/test_no_gtk_in_qt.py`: statically scans `wiithon_ng/*.py` and
-  `wiithon_ng.py` to forbid `gi` / `gtk` / `gi_compat` imports and verifies in a
-  subprocess that no GTK is imported.
+- `tests/test_no_gtk_in_qt.py`: scans the whole tree to forbid `gi` / `gtk` /
+  `gi_compat` imports and the retired `legacy` package, checks that the retired
+  files/directories are gone, and verifies in a subprocess that importing the
+  shared layer and `wiithon_ng.repository` never loads GTK.
 - `tests/test_settings_dialog.py`, `tests/test_window_state.py`,
   `tests/test_details_panel.py`: settings dialog, column-width/partition
   memory, empty details state.
@@ -182,17 +186,16 @@ make qt-compile  # python3 -m compileall -q wiithon_ng wiithon_ng.py
 ```
 
 - Arch: `packaging/arch/PKGBUILD` depends on `pyside6` and installs
-  `wiithon_ng/`, `wiithon_ng.py`, `wiithon_ng/translations/*.qm`, `legacy/` (the
-  legacy GTK modules) and `scripts/` (`/usr/share/wiithon-ng/scripts/`), plus a
-  `/usr/bin/wiithon-ng` launcher (legacy GTK entry point:
-  `/usr/bin/wiithon-ng-gtk`). `tests/test_packaging_layout.py` parses the
-  install rules, simulates the `install` layout and checks that `Makefile`,
-  `build-deb.sh` and `config.DETECTOR_*`/`config.LOADING_APP` agree, so neither
-  the "the source has `.qm` files but the package does not" regression nor a
-  silently dropped `legacy/`/`scripts/` path can come back.
-- Debian: `debian/control` only keeps the legacy GTK3 entry point and is marked
-  as not actively maintained; ship the Qt work through Arch packaging or run
-  `python3 wiithon_ng.py` directly.
+  `wiithon_ng/`, `wiithon_ng.py`, `wiithon_ng/translations/*.qm`, `scripts/`
+  (`/usr/share/wiithon-ng/scripts/`), the native helpers and a
+  `/usr/bin/wiithon-ng` launcher; there is no GTK launcher, gettext catalogue or
+  man page any more. `tests/test_packaging_layout.py` parses the install rules,
+  simulates the `install` layout and checks that `Makefile`, `build-deb.sh` and
+  `config.DETECTOR_*` agree, so neither the "the source has `.qm` files but the
+  package does not" regression nor a silently dropped `scripts/` path can come
+  back.
+- Debian: `packaging/debian/build-deb.sh` stages the same Qt-only layout (no
+  `python3-gi`, `gir1.2-gtk-3.0`, GTK launcher or `legacy/`).
 
 ## 6. Pre-release hardware acceptance
 
@@ -221,9 +224,9 @@ pip install PySide6 SQLAlchemy pytest
 ```
 
 - Python 3.10+；本轮集成验证环境为 Python 3.13 + PySide6 6.11.3 + SQLAlchemy 2.0。
-- **GTK3 不是运行前提**：`util.py` 已改为懒加载 GTK，`wiithon_ng.py`、
-  `wiithon_ng.repository` 与整个 pytest 套件都能在未安装 PyGObject/GTK3 的主机上
-  运行。`python -c "import util"` 后 `gi` 不会出现在 `sys.modules` 中。
+- **GTK 不是运行前提，也不再随包发布**：旧 GTK3 前端已在 0.5 退役，源码中已无任何
+  `gi`/`gtk`/`gi_compat` 导入，整个 pytest 套件可在未安装 PyGObject/GTK3 的主机上
+  运行。
 - **系统图形库**：PySide6 需要 `libEGL.so.1` / `libGL.so.1`（无头模式同样会加载）。
   Debian/Ubuntu：`sudo apt install libegl1 libgl1`；Arch：`mesa`。
 - 无需 `make compile`，也不需要 `wwt`/`wbfs_file` 等二进制：测试用假脚本替代
@@ -250,10 +253,10 @@ make test        # 全量
 make qt-check    # compileall + 无头冒烟
 ```
 
-当前 0.4 的预期结果：
+当前 0.5 的预期结果：
 
 ```text
-552 passed, 1 skipped
+658 passed, 1 skipped
 ```
 
 - `tests/conftest.py` 会把 `HOME` 与 `WIITHON_NG_HOME` 重定向到独立临时目录，
@@ -262,10 +265,12 @@ make qt-check    # compileall + 无头冒烟
   `~/.local` 以及 `config` 导入时的删库/建目录副作用。`tests/test_config_paths.py`
   覆盖各变量的绝对路径、空值/相对路径回退、HOME 缺失、应用单根覆盖和实际派生
   路径。
-- `tests/test_no_gtk_in_qt.py` 在屏蔽 `gi`/`gi_compat` 的子进程里导入
-  `wiithon_ng.repository`，并静态扫描 Qt 源码的 import；`util` 懒加载 GTK 落地后
-  该用例正常通过（不再有 xfail）。
-- 不依赖 GTK3，因此没有 skip；缺少 PySide6 时只有 UI 用例会带原因跳过。
+- `tests/test_no_gtk_in_qt.py` 扫描全仓 Python 源码（Qt 外壳、共享层、测试与构建
+  脚本）禁止 `gi`/`gtk`/`gobject`/`pango`/`gi_compat` 导入，断言
+  `legacy/`、`wiithon_ng_gtk.py`、`recursos/glade/`、`po/`、`debian/`、
+  `python2_pkgs/`、`wiithon_extract.sh` 均已删除，并在屏蔽这些模块的子进程中
+  导入 `wiithon_ng.repository`。0.5 用例数从 552 增加到 658 就是它的全仓扫描。
+- 不依赖 GTK，因此没有相关 skip；缺少 PySide6 时只有 UI 用例会带原因跳过。
   唯一的跳过项是 `tests/test_srcinfo.py` 在无 `makepkg` 环境下跳过真实
   `.SRCINFO` 比对。
 - 已知偶发：`tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
@@ -293,8 +298,9 @@ workflow `build-packages.yml` 保持独立，不在 CI 中构建包。
   格式化）与假 wrapper 的端到端行为。
 - `tests/test_models.py`、`tests/test_game_model.py`：搜索/分区过滤（大小写
   不敏感、标题与 IDGAME）与列排序。
-- `tests/test_no_gtk_in_qt.py`：静态扫描 `wiithon_ng/*.py` 与 `wiithon_ng.py`，
-  禁止 `gi` / `gtk` / `gi_compat` 等导入，并在子进程验证无 GTK 导入。
+- `tests/test_no_gtk_in_qt.py`：全仓扫描，禁止 `gi` / `gtk` / `gi_compat` 与被
+  删除的 `legacy` 包导入；断言退役文件/目录已不存在；并在子进程验证导入共享层与
+  `wiithon_ng.repository` 不会加载 GTK。
 - `tests/test_settings_dialog.py`、`tests/test_window_state.py`、
   `tests/test_details_panel.py`：设置对话框、列宽/分区记忆、详情空态。
 - `tests/test_smoke_offscreen.py`：主窗口构建、刷新线程收敛、空状态、
@@ -365,15 +371,14 @@ make qt-compile  # python3 -m compileall -q wiithon_ng wiithon_ng.py
 ```
 
 - Arch：`packaging/arch/PKGBUILD` 依赖已加 `pyside6`，会安装 `wiithon_ng/`、
-  `wiithon_ng.py`、`wiithon_ng/translations/*.qm`、`legacy/`（旧 GTK 模块）与
-  `scripts/`（`/usr/share/wiithon-ng/scripts/`），并提供 `/usr/bin/wiithon-ng`
-  启动器（旧 GTK 入口为 `/usr/bin/wiithon-ng-gtk`）。
-  `tests/test_packaging_layout.py` 解析安装规则、模拟 `install` 布局，并校验
-  `Makefile`、`build-deb.sh` 与 `config.DETECTOR_*`/`config.LOADING_APP` 一致，
-  既防止“源码有 `.qm`、装好的包却没有”的回归，也防止 `legacy/`、`scripts/`
-  路径被静默漏装。
-- Debian：`debian/control` 仅保留旧的 GTK3 入口，已标注不再积极维护；
-  Qt 成果请走 Arch 打包或直接 `python3 wiithon_ng.py`。
+  `wiithon_ng.py`、`wiithon_ng/translations/*.qm`、`scripts/`（位于
+  `/usr/share/wiithon-ng/scripts/`）、原生工具与 `/usr/bin/wiithon-ng` 启动器；
+  不再有 GTK 启动器、gettext 翻译与 man 手册。`tests/test_packaging_layout.py`
+  解析安装规则、模拟 `install` 布局，并校验 `Makefile`、`build-deb.sh` 与
+  `config.DETECTOR_*` 一致，既防止“源码有 `.qm`、装好的包却没有”的回归，也防止
+  `scripts/` 路径被静默漏装。
+- Debian：`packaging/debian/build-deb.sh` 暂存同样的纯 Qt 布局（无 `python3-gi`、
+  `gir1.2-gtk-3.0`、GTK 启动器与 `legacy/`）。
 
 ## 6. 发布前真机验收
 

@@ -1,3 +1,7 @@
+Aviso (0.5): la interfaz GTK, los catálogos gettext (po/) y el glade están
+retirados; las traducciones actuales son los ficheros .ts/.qm de wiithon_ng.
+Documento histórico.
+=========================================
 Pasos para añadir un nuevo idioma, por ejemplo: Euskera
 =========================================
 1º Ponemos el po traducido con su respectivo locale en "po/eu_ES.po"

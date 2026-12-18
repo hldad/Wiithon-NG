@@ -14,9 +14,8 @@ to WBFS partitions or to a FAT32 `wbfs/` library and manages the games stored
 there (rename, delete, extract, clone, covers, metadata).
 
 - License: GNU General Public License v3 (GPLv3); see [`LICENSE`](LICENSE).
-- Default entry point: `wiithon_ng.py` (PySide6, GTK-free main flow).
-- Legacy entry point: `wiithon_ng_gtk.py` (thin launcher for the GTK3 UI and
-  CLI in `legacy/`, kept as a behavior reference until feature parity).
+- Single entry point: `wiithon_ng.py` (PySide6). The GTK3 interface and the old
+  command line were retired in 0.5, so the project no longer depends on GTK.
 - User directories follow the XDG Base Directory specification: config in
   `$XDG_CONFIG_HOME/wiithon-ng` (default `~/.config/wiithon-ng`), data/DB in
   `$XDG_DATA_HOME/wiithon-ng` (default `~/.local/share/wiithon-ng`), cache/covers
@@ -32,17 +31,15 @@ there (rename, delete, extract, clone, covers, metadata).
 | --- | --- |
 | `wiithon_ng.py` | PySide6 entry point; calls `wiithon_ng.app.main()`. |
 | `wiithon_ng/` | Qt shell: `app.py`, `main_window.py`, `models.py`, `repository.py`, `tasks.py`, `task_qt.py`, `device.py`, `progress.py`, `covers.py`, `cover_ui.py`, `archive.py`, `wiitdb_import.py`, `wiitdb_ui.py`, `settings_dialog.py`, `theme.py`, `i18n.py`, `translations/`. |
-| `config.py`, `xdg_paths.py`, `util.py`, `wiitdb_schema.py` | Shared, GTK-free business layer reused by both front-ends (XDG settings paths, helpers, WIITDB schema). |
-| `wiithon_ng_gtk.py` | Legacy entry point: starts the GTK3 UI or the CLI from `legacy/` (`/usr/bin/wiithon-ng-gtk`). |
-| `legacy/` | Legacy GTK3 window, CLI and GTK helpers (`gui.py`, `cli.py`, `core.py`, `gi_compat.py`, …); reference only, never imported by the Qt shell. |
-| `scripts/` | Detection/debug shell scripts resolved by `config.SCRIPTS_DIR` (`DETECTOR_*`); `wiithon_extract.sh` is still at the root pending maintainer confirmation. |
+| `config.py`, `xdg_paths.py`, `util.py`, `wiitdb_schema.py` | Shared, GTK-free business layer used by the Qt shell (XDG settings paths, helpers, WIITDB schema). |
+| `scripts/` | Detection/debug shell scripts resolved by `config.SCRIPTS_DIR` (`DETECTOR_*`). |
 | `docs/` | Rewrite TODO (`TODO-pyside6.md`), test guide (`TESTING.md`), hardware acceptance checklist (`ACCEPTANCE-hardware.md`), directory refactor plan (`REFACTOR-PLAN.md`). |
 | `tests/` | Unified pytest suite: data layer, task queue, models, settings, headless UI. |
 | `packaging/` | `arch/PKGBUILD`, `.SRCINFO`, `make-srcinfo.py`; `debian/build-deb.sh`. |
 | `Makefile`, `.github/workflows/` | Build helpers (`run-qt`, `qt-check`, `test`) and CI/release workflows. |
 | `CHANGELOG.md`, `doc/VERSION`, `doc/REVISION`, `NOTES.md` | Release notes, version mapping, and the append-only code review log. |
-| `legacy/`, `wiithon_ng_gtk.py`, `recursos/glade/` | Legacy GTK3 UI, reference only; do not add features. |
-| `libwbfs_binding/`, `wbfs_file_2.9/`, `unrar-nonfree/`, `wiimms-wbfs-tool/`, `python2_pkgs/` | Bundled C/C++ helper sources and legacy Python 2 packages; reference/build inputs only unless a task explicitly targets them. |
+| `doc/`, `recursos/` | Historical Spanish documentation (plus the runtime `VERSION`/`REVISION` files) and the bundled images, icons and GNOME Files extension. |
+| `libwbfs_binding/`, `wbfs_file_2.9/`, `unrar-nonfree/`, `wiimms-wbfs-tool/` | Bundled C/C++ helper sources; build inputs only unless a task explicitly targets them. |
 
 ## Environment
 
@@ -58,11 +55,10 @@ pip install PySide6 SQLAlchemy pytest
 
 - Qt runtime libraries: `libegl1 libgl1` on Debian/Ubuntu (`mesa` on Arch).
   They are required even for headless Qt runs. GTK3/PyGObject is **not** required
-  for the Qt UI or the pytest suite.
+  and is no longer shipped or imported anywhere.
 - Native helpers (`wiithon_wrapper`, `wiithon_unrar`, `wiithon_wbfs_file`,
-  `wwt`, `wdf2iso`, `iso2wdf`) are built from the bundled C/C++ sources. The
-  legacy aggregate target is `make compile`; it also runs gettext/bzr steps.
-  Prefer the explicit CI-aligned target set:
+  `wwt`, `wdf2iso`, `iso2wdf`) are built from the bundled C/C++ sources.
+  `make compile` builds all six; the explicit CI-aligned target set is:
 
 ```bash
 make libwbfs_binding/wiithon_wrapper unrar-nonfree/wiithon_unrar \
@@ -99,12 +95,12 @@ make qt-check    # qt-compile + qt-smoke
 python3 packaging/arch/make-srcinfo.py --check
 
 # Shell syntax check for maintained scripts
-for f in scripts/*.sh wiithon_extract.sh packaging/debian/build-deb.sh; do
+for f in scripts/*.sh packaging/debian/build-deb.sh; do
   bash -n "$f"
 done
 ```
 
-- Expected result (0.4): `552 passed, 1 skipped` (the skip is the real
+- Expected result (0.5): `658 passed, 1 skipped` (the skip is the real
   `.SRCINFO` check when `makepkg` is unavailable).
 - Known flaky test: `tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   may fail under heavy load; rerun in isolation before investigating.
@@ -115,14 +111,13 @@ done
 
 ## Architecture rules
 
-- **No GTK in Qt.** Code under `wiithon_ng/` and `wiithon_ng.py` must never
-  import `gi`, `gtk`, `gobject`, `pango`, or `gi_compat`, and must never import
-  the `legacy` package. This is enforced by `tests/test_no_gtk_in_qt.py`.
+- **No GTK anywhere.** Every Python source in the repository (Qt shell, shared
+  layer, tests, build scripts) must never import `gi`, `gtk`, `gobject`, `pango`
+  or `gi_compat`, and the retired `legacy` package must not come back. This is
+  enforced by the whole-tree scan in `tests/test_no_gtk_in_qt.py`.
 - **GTK-free data layer.** `wiithon_ng/repository.py` may reuse `config`,
-  `util`, and `wiitdb_schema`, but must not import `legacy/core.py` (its
-  top-level `gi_compat` import pulls GTK into the Qt process). Do not copy
-  GTK-dependent logic from `legacy/core.py` into the UI; implement Qt-safe
-  behavior in the data/task layer instead.
+  `util`, and `wiitdb_schema`; keep the business layer free of UI toolkits and
+  implement new behavior in the data/task layer instead of the widgets.
 - **Writes go through the repository.** Database and filesystem mutations are
   wrapped in repository transactions and per-partition locks
   (`wiithon_ng/device.py`, `PartitionLocks`). The UI must never write the
@@ -141,9 +136,9 @@ done
 
 ## Boundaries
 
-- Do not modify the legacy GTK UI (`legacy/`, `wiithon_ng_gtk.py`),
-  `recursos/glade/`, the C source directories, or `python2_pkgs/` unless the task
-  explicitly asks for it.
+- Do not modify the C source directories (`libwbfs_binding/`, `wbfs_file_2.9/`,
+  `unrar-nonfree/`, `wiimms-wbfs-tool/`), `recursos/` or the historical `doc/`
+  files unless the task explicitly asks for it.
 - Do not delete user data: never remove the XDG user directories (`~/.config`,
   `~/.local/share`, `~/.cache`, `~/.local/state` entries for `wiithon-ng`) or
   device contents as a side effect, and keep confirmation prompts for
@@ -158,14 +153,14 @@ done
 
 ## Version and release
 
-- Current version: `0.4` (`doc/VERSION` maps revision `3` to `0.4`; see
-  `doc/REVISION`). Next release: `0.5` (increment by `0.1`).
+- Current version: `0.5` (`doc/VERSION` maps revision `4` to `0.5`; see
+  `doc/REVISION`). Next release: `0.6` (increment by `0.1`).
 - Every push to `main` must ship a release. On top of the latest `main`:
   1. Add the new `## [X] - YYYY-MM-DD` section at the top of `CHANGELOG.md`.
   2. Update the revision mapping in `doc/VERSION` and bump `doc/REVISION`.
   3. Commit with `chore(release): bump version to X`.
   4. Create an annotated tag: `git tag -a vX -m "Wiithon-NG X"` (for example
-     `v0.4`). Push `main` first, then push the tag.
+     `v0.5`). Push `main` first, then push the tag.
   5. Never move or reuse an existing tag.
 - The `build-packages.yml` workflow extracts the GitHub Release body from the
   matching `## [X]` section of `CHANGELOG.md`; update the changelog before
@@ -234,5 +229,5 @@ done
 Wiithon-NG is distributed under the GNU General Public License v3 (GPLv3); the
 full text is in [`LICENSE`](LICENSE). It is based on the original **Wiithon**
 project (<https://launchpad.net/wiithon>); original copyright and license notices
-are preserved in [`doc/LICENCIA`](doc/LICENCIA) and
-[`debian/copyright`](debian/copyright). Contributions are accepted under GPLv3.
+are preserved in [`doc/LICENCIA`](doc/LICENCIA). Contributions are accepted
+under GPLv3.

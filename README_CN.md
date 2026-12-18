@@ -6,12 +6,9 @@ Wiithon-NG 是 GNU/Linux 上的 Wii 备份管理工具：把 ISO/WBFS/WDF 镜像
 FAT32 分区的 `wbfs/` 目录，并管理其中的游戏（重命名、删除、提取、克隆、封面与
 元数据）。
 
-当前版本 **0.4**。界面层从 GTK3 迁移到 **PySide6**：
-
-- `wiithon_ng.py` — PySide6 界面，默认入口，主流程不依赖 GTK；
-- `wiithon_ng_gtk.py` — 旧 GTK3 界面与命令行，保留作行为参考，功能逐步对齐后退役。
-
-路线图与剩余工作见 [docs/TODO-pyside6.md](docs/TODO-pyside6.md)。
+当前版本 **0.5**。项目已是单一的 **PySide6** 桌面程序：`wiithon_ng.py` 是唯一
+入口，整个项目不再依赖 GTK。旧 GTK3 界面与命令行在 0.5 中退役；路线图与剩余工作
+见 [docs/TODO-pyside6.md](docs/TODO-pyside6.md)。
 
 ## 功能
 
@@ -32,15 +29,14 @@ FAT32 分区的 `wbfs/` 目录，并管理其中的游戏（重命名、删除�
 | --- | --- |
 | `wiithon_ng.py` | PySide6 入口（开发期直接运行） |
 | `wiithon_ng/` | Qt 外壳：主窗口、模型、数据访问、任务队列、封面、WIITDB、设置、主题、翻译 |
-| `wiithon_ng_gtk.py` | 旧 GTK3/命令行入口（薄启动器，`/usr/bin/wiithon-ng-gtk`） |
-| `legacy/` | 旧 GTK3 窗口、命令行与辅助模块；仅作参考，Qt 侧不导入 |
-| `scripts/` | 由 `config.DETECTOR_*` 解析的检测/调试脚本（`wiithon_extract.sh` 仍在根目录） |
-| `config.py`、`util.py`、`wiitdb_schema.py`、`xdg_paths.py` | 两个前端共用的无 GTK 业务层 |
+| `scripts/` | 由 `config.DETECTOR_*` 解析的检测/调试脚本 |
+| `config.py`、`util.py`、`wiitdb_schema.py`、`xdg_paths.py` | Qt 外壳使用的无 GTK 业务层 |
 | `libwbfs_binding/`、`wbfs_file_2.9/`、`unrar-nonfree/`、`wiimms-wbfs-tool/` | 随源码附带的 C 辅助工具 |
 | `tests/` | pytest 套件（数据层、任务层、无头 UI） |
 | `packaging/arch/` | Arch `PKGBUILD` 与 `.SRCINFO` |
 | `packaging/debian/build-deb.sh` | Debian/Ubuntu `.deb` 构建脚本 |
 | `docs/` | 测试指南、重写 TODO、真机验收清单 |
+| `doc/` | 历史西语文档与运行时读取的版本文件 |
 
 ## 环境要求
 
@@ -53,8 +49,8 @@ FAT32 分区的 `wbfs/` 目录，并管理其中的游戏（重命名、删除�
 - 其他运行时工具：`wget`、`unzip`、`file`、`util-linux`、`imagemagick`、
   `xdg-utils`、`systemd`。
 - 访问磁盘设备需要当前用户在 `disk` 组：`sudo gpasswd -a $USER disk`（重新登录生效）。
-- GTK3（`python-gobject`、`gir1.2-gtk-3.0`）只有旧 GTK 界面需要，Qt 界面与测试
-  套件不再依赖。
+- 不再需要 GTK/PyGObject：旧 GTK3 界面与命令行已在 0.5 移除，应用与测试套件都不
+  导入 `gi`。
 
 ## 安装与运行
 
@@ -77,15 +73,9 @@ python3 wiithon_ng.py
 ```
 
 不需要辅助工具也能启动界面与跑测试（测试使用假 detector/wrapper），但添加、
-提取、格式化等真实写操作需要上面编译出的二进制（旧聚合目标 `make compile`
-还会额外跑 gettext 与 `bzr` 版本检查，`.bzr` 已不存在，不再推荐）。
+提取、格式化等真实写操作需要上面编译出的二进制。
 
-旧 GTK3 界面与命令行：
-
-```bash
-python3 wiithon_ng_gtk.py          # GTK3 界面
-python3 wiithon_ng_gtk.py -l       # 命令行列出游戏，其余参数见 -h
-```
+已不再提供命令行界面：所有操作都在 Qt 窗口中完成。
 
 ### Arch Linux
 
@@ -94,12 +84,11 @@ cd packaging/arch
 makepkg -si
 ```
 
-包会安装 `/usr/bin/wiithon-ng`、`/usr/bin/wiithon-ng-gtk`，以及
-`/usr/share/wiithon-ng/` 下的 Python 代码、共享模块、`wiithon_ng/`、`legacy/`
-（旧 GTK 模块）、`scripts/`（检测/调试脚本，位于
-`/usr/share/wiithon-ng/scripts/`）、翻译目录与原生工具；`wiithon_extract.sh`
-仍安装在安装根目录。PKGBUILD 里的 `pkgver` 是静态占位值，CI 会按 tag 覆盖；
-本地打包需要时先手动改 `pkgver`/`pkgrel`。`.SRCINFO` 需与 PKGBUILD 保持同步：
+包会安装 `/usr/bin/wiithon-ng`，以及 `/usr/share/wiithon-ng/` 下的 Qt 入口、
+共享模块、`wiithon_ng/`（含 `.qm` 翻译）、`scripts/`（检测/调试脚本，位于
+`/usr/share/wiithon-ng/scripts/`）、`recursos/` 与原生工具。PKGBUILD 里的
+`pkgver` 是静态占位值，CI 会按 tag 覆盖；本地打包需要时先手动改
+`pkgver`/`pkgrel`。`.SRCINFO` 需与 PKGBUILD 保持同步：
 
 ```bash
 makepkg --printsrcinfo > .SRCINFO          # Arch 上
@@ -108,7 +97,7 @@ python3 packaging/arch/make-srcinfo.py --write   # 无 makepkg 时
 
 ### Debian/Ubuntu
 
-旧 `debian/` 目录只维护 GTK3 入口且已标注不再积极维护。PySide6 版本使用：
+`packaging/debian/build-deb.sh` 只打包 Qt 应用（不含 GTK，也不含 Python 2）：
 
 ```bash
 make libwbfs_binding/wiithon_wrapper unrar-nonfree/wiithon_unrar \
@@ -116,7 +105,7 @@ make libwbfs_binding/wiithon_wrapper unrar-nonfree/wiithon_unrar \
      wiimms-wbfs-tool/wdf2iso wiimms-wbfs-tool/iso2wdf
 
 bash packaging/debian/build-deb.sh \
-  --distro debian --suite trixie --version 0.4 --output dist
+  --distro debian --suite trixie --version 0.5 --output dist
 ```
 
 ## 数据目录
@@ -150,11 +139,12 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q tests/test_smoke_offscreen.py
 make qt-check
 ```
 
-预期结果见 [docs/TESTING.md](docs/TESTING.md)（当前为
-`QT_QPA_PLATFORM=offscreen python3 -m pytest -q` 全绿）。测试会隔离 `HOME` 与
-XDG 目录（config/data/cache/state/runtime），不读写真实用户目录或旧
-`~/.wiithon-ng`，也不要求 GTK3。真实 USB/WBFS/FAT32 介质上的写操作、取消与失败
-恢复按 [docs/ACCEPTANCE-hardware.md](docs/ACCEPTANCE-hardware.md) 人工验收。
+预期结果见 [docs/TESTING.md](docs/TESTING.md)（当前
+`QT_QPA_PLATFORM=offscreen python3 -m pytest -q` 为 `658 passed, 1 skipped`）。
+测试会隔离 `HOME` 与 XDG 目录（config/data/cache/state/runtime），不读写真实
+用户目录或旧 `~/.wiithon-ng`，也不依赖 GTK/PyGObject。真实 USB/WBFS/FAT32
+介质上的写操作、取消与失败恢复按
+[docs/ACCEPTANCE-hardware.md](docs/ACCEPTANCE-hardware.md) 人工验收。
 
 ## 打包与 CI
 
@@ -168,7 +158,7 @@ XDG 目录（config/data/cache/state/runtime），不读写真实用户目录或
 ## 版本与发布
 
 - 版本号由 `doc/VERSION`（按 `doc/REVISION` 的修订号映射到版本）与
-  `doc/REVISION` 共同决定，当前为 `0.4`（revision `3`）。
+  `doc/REVISION` 共同决定，当前为 `0.5`（revision `4`）。
 - 版本变更记录在 [CHANGELOG.md](CHANGELOG.md)，格式为 Added / Changed / Fixed /
   Removed，最新版本在最上面。
 - 发版步骤：
@@ -179,7 +169,7 @@ XDG 目录（config/data/cache/state/runtime），不读写真实用户目录或
      先推 `main` 再推 tag；
   5. tag 触发 `build-packages.yml` 构建并发布，Release 正文自动取
      `CHANGELOG.md` 的 `## [X]` 段落。
-- tag 命名统一为 `vX`（如 `v0.4`）。已有 tag 不要复用或移动。
+- tag 命名统一为 `vX`（如 `v0.5`）。已有 tag 不要复用或移动。
 - 仓库 Actions 需要 Read and write 权限，`release` job 依赖
   `permissions: contents: write`。
 
@@ -192,4 +182,4 @@ XDG 目录（config/data/cache/state/runtime），不读写真实用户目录或
 Wiithon-NG 基于原 **Wiithon** 项目（<https://launchpad.net/wiithon>）的代码与设计，
 感谢原项目作者及所有贡献者的工作。本项目是独立延续的全新版本，采用
 GNU General Public License v3（GPLv3）发布；原项目的版权与许可信息保留在
-[doc/LICENCIA](doc/LICENCIA) 与 [debian/copyright](debian/copyright) 中。
+[doc/LICENCIA](doc/LICENCIA) 中。

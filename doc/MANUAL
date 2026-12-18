@@ -1,3 +1,8 @@
+Aviso (0.5): la interfaz GTK y la línea de comandos están retiradas; Wiithon-NG
+es actualmente una aplicación Qt (PySide6) que se inicia con `wiithon_ng.py`.
+Este documento se conserva como histórico y no describe la versión actual.
+-------------------------------------------------------------------------------
+
 Interfáz gráfico:
 -------------------------------------------------------------------------------
 El manual del interfáz gráfico queda pendiente en el desarrollo

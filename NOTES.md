@@ -288,3 +288,21 @@
   `recursos/nautilus-wiithon-ng-extension/nautilus.py` 仍导入 PyGObject（独立的
   GNOME 文件管理器扩展，未被应用导入，未在本次删除范围），因此它仍在源码树与
   包的 `recursos/` 中，但不在 GTK 扫描与运行时依赖范围内。
+
+### `docs: document the GTK/CLI retirement` 审查
+
+- **范围：** `README.md` / `README_CN.md` 改为纯 Qt 的安装/运行说明（删除 GTK
+  入口、`legacy/`、`po/`、旧 `debian/` 与 CLI 段落，依赖去掉 GTK，用例数更新为
+  `658 passed, 1 skipped`，`debian/copyright` 链接改为 `doc/LICENCIA`）；
+  `AGENTS.md` 的仓库地图/环境/命令/架构规则/边界改为 0.5 与“全仓无 GTK”；
+  `docs/TODO-pyside6.md` §0/§1/§2/§3/§4/§5 P2/§6/§8/§9/§10 与中文镜像同步；
+  `docs/REFACTOR-PLAN.md` 头部状态、阶段 5、验证矩阵补充记录；
+  `docs/TESTING.md` 去掉“`util.py` 懒加载 GTK”等说明并更新打包段落；
+  `doc/MANUAL`、`doc/CARACTERISTICAS`、`doc/INSTALAR`、`doc/PROCESO_NUEVO_IDIOMA`
+  各加一句“GTK/CLI 已退役，当前仅 Qt 界面”，不重写历史正文。
+- **结果：** 未发现内容错误。核对项：README 与 README_CN 版本号/用例数/安装布局
+  一致；`docs/TODO-pyside6.md` P2 中 GTK 翻译与 CLI 对齐改为“已随退役完成”；
+  `docs/ACCEPTANCE-hardware.md` 全文无 GTK 步骤（无需改动）；历史文档仅追加提示。
+- **验证：** 文档相对链接检查（README、README_CN、AGENTS、CHANGELOG 与
+  `docs/*.md`）全部可解析；`git diff --check` 通过。
+- **未解决：** 无。

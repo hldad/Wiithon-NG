@@ -1,3 +1,6 @@
+Aviso (0.5): la interfaz GTK y la línea de comandos están retiradas; Wiithon-NG
+es actualmente una aplicación Qt (PySide6). Documento histórico.
+--------------------------------------------------
 Funcionalidades básicas
 --------------------------------------------------
 - Añadir fichero ISO mediante el típico selector de ficheros

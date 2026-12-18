@@ -1,3 +1,6 @@
+Aviso (0.5): la interfaz GTK y la línea de comandos están retiradas; las
+dependencias GTK/Python 2 de este documento son históricas. Para instalar la
+versión actual (Qt) véase README.md.
 ===================================================================================
 + Instalación
 ===================================================================================

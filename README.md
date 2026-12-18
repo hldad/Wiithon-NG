@@ -7,14 +7,10 @@ to a WBFS partition or to the `wbfs/` directory of a FAT32 partition, and
 manages the games stored there (rename, delete, extract, clone, covers and
 metadata).
 
-Current version **0.4**. The UI layer has moved from GTK3 to **PySide6**:
-
-- `wiithon_ng.py` — PySide6 interface, the default entry point; the main flow
-  does not depend on GTK;
-- `wiithon_ng_gtk.py` — the old GTK3 interface and command line, kept as a
-  behavioural reference and retired once feature parity is reached.
-
-The roadmap and remaining work are tracked in
+Current version **0.5**. The application is a single **PySide6** desktop
+program: `wiithon_ng.py` is the only entry point and nothing in the project
+depends on GTK. The GTK3 interface and the old command line were retired in
+0.5; the roadmap and remaining work are tracked in
 [docs/TODO-pyside6.md](docs/TODO-pyside6.md).
 
 ## Features
@@ -40,15 +36,14 @@ The roadmap and remaining work are tracked in
 | --- | --- |
 | `wiithon_ng.py` | PySide6 entry point (run directly during development) |
 | `wiithon_ng/` | Qt shell: main window, models, data access, task queue, covers, WIITDB, settings, theme, translations |
-| `wiithon_ng_gtk.py` | Legacy GTK3/CLI entry point (thin launcher, `/usr/bin/wiithon-ng-gtk`) |
-| `legacy/` | Legacy GTK3 window, CLI and helpers; reference only, never imported by the Qt shell |
-| `scripts/` | Detection/debug scripts resolved by `config.DETECTOR_*` (`wiithon_extract.sh` is still at the root) |
-| `config.py`, `util.py`, `wiitdb_schema.py`, `xdg_paths.py` | Shared, GTK-free business layer reused by both front-ends |
+| `scripts/` | Detection/debug scripts resolved by `config.DETECTOR_*` |
+| `config.py`, `util.py`, `wiitdb_schema.py`, `xdg_paths.py` | Shared, GTK-free business layer used by the Qt shell |
 | `libwbfs_binding/`, `wbfs_file_2.9/`, `unrar-nonfree/`, `wiimms-wbfs-tool/` | C helper tools shipped with the source |
 | `tests/` | pytest suite (data layer, task layer, headless UI) |
 | `packaging/arch/` | Arch `PKGBUILD` and `.SRCINFO` |
 | `packaging/debian/build-deb.sh` | Debian/Ubuntu `.deb` build script |
 | `docs/` | Testing guide, rewrite TODO, hardware acceptance checklist |
+| `doc/` | Historical Spanish documentation and the runtime version files |
 
 ## Requirements
 
@@ -62,8 +57,8 @@ The roadmap and remaining work are tracked in
   `xdg-utils`, `systemd`.
 - Accessing disk devices requires the current user to be in the `disk` group:
   `sudo gpasswd -a $USER disk` (takes effect after logging in again).
-- GTK3 (`python-gobject`, `gir1.2-gtk-3.0`) is only needed by the legacy GTK
-  interface; the Qt interface and the test suite no longer depend on it.
+- No GTK/PyGObject is needed: the GTK3 interface and the old command line were
+  removed in 0.5, and neither the application nor the test suite imports `gi`.
 
 ## Installation and running
 
@@ -87,16 +82,10 @@ python3 wiithon_ng.py
 
 The interface and the tests start without the helper tools (tests use a fake
 detector/wrapper), but real write operations such as add, extract and format
-need the binaries built above (the old aggregate target `make compile` also
-runs gettext and a `bzr` version check; `.bzr` no longer exists, so it is not
-recommended).
+need the binaries built above.
 
-Legacy GTK3 interface and command line:
-
-```bash
-python3 wiithon_ng_gtk.py          # GTK3 interface
-python3 wiithon_ng_gtk.py -l       # list games from the command line, see -h for the rest
-```
+There is no command-line interface any more: every operation runs from the Qt
+window.
 
 ### Arch Linux
 
@@ -105,13 +94,13 @@ cd packaging/arch
 makepkg -si
 ```
 
-The package installs `/usr/bin/wiithon-ng`, `/usr/bin/wiithon-ng-gtk`, and the
-Python code, shared modules, `wiithon_ng/`, `legacy/` (the legacy GTK modules),
-`scripts/` (the detection/debug scripts, `/usr/share/wiithon-ng/scripts/`),
-translation directory and native tools under `/usr/share/wiithon-ng/`;
-`wiithon_extract.sh` stays in the install root. `pkgver` in the PKGBUILD is a
-static placeholder that CI overrides from the tag; for local packaging adjust
-`pkgver`/`pkgrel` manually. `.SRCINFO` must stay in sync with the PKGBUILD:
+The package installs `/usr/bin/wiithon-ng` and, under
+`/usr/share/wiithon-ng/`, the Qt entry point, the shared modules,
+`wiithon_ng/` (including the `.qm` translations), `scripts/` (the
+detection/debug scripts, `/usr/share/wiithon-ng/scripts/`), `recursos/` and the
+native tools. `pkgver` in the PKGBUILD is a static placeholder that CI
+overrides from the tag; for local packaging adjust `pkgver`/`pkgrel` manually.
+`.SRCINFO` must stay in sync with the PKGBUILD:
 
 ```bash
 makepkg --printsrcinfo > .SRCINFO          # on Arch
@@ -120,8 +109,8 @@ python3 packaging/arch/make-srcinfo.py --write   # when makepkg is unavailable
 
 ### Debian/Ubuntu
 
-The legacy `debian/` directory only maintains the GTK3 entry point and is
-marked as no longer actively maintained. For the PySide6 version use:
+`packaging/debian/build-deb.sh` stages the Qt application only (no GTK, no
+Python 2):
 
 ```bash
 make libwbfs_binding/wiithon_wrapper unrar-nonfree/wiithon_unrar \
@@ -129,7 +118,7 @@ make libwbfs_binding/wiithon_wrapper unrar-nonfree/wiithon_unrar \
      wiimms-wbfs-tool/wdf2iso wiimms-wbfs-tool/iso2wdf
 
 bash packaging/debian/build-deb.sh \
-  --distro debian --suite trixie --version 0.4 --output dist
+  --distro debian --suite trixie --version 0.5 --output dist
 ```
 
 ## Data directories
@@ -166,12 +155,12 @@ make qt-check
 ```
 
 Expected results are documented in [docs/TESTING.md](docs/TESTING.md)
-(currently `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` is green). The tests
-isolate `HOME` and the XDG directories (config/data/cache/state/runtime), so
-they never read or write the real user directories or the old `~/.wiithon-ng`;
-they also do not require GTK3. Write
-operations, cancellation and failure recovery on real USB/WBFS/FAT32 media are
-verified manually according to
+(currently `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` reports
+`658 passed, 1 skipped`). The tests isolate `HOME` and the XDG directories
+(config/data/cache/state/runtime), so they never read or write the real user
+directories or the old `~/.wiithon-ng`; they also run without GTK/PyGObject.
+Write operations, cancellation and failure recovery on real USB/WBFS/FAT32 media
+are verified manually according to
 [docs/ACCEPTANCE-hardware.md](docs/ACCEPTANCE-hardware.md).
 
 ## Packaging and CI
@@ -190,7 +179,7 @@ verified manually according to
 
 - The version is derived from `doc/VERSION` (which maps the revision number in
   `doc/REVISION` to a version) together with `doc/REVISION`; the current one is
-  `0.4` (revision `3`).
+  `0.5` (revision `4`).
 - Version changes are recorded in [CHANGELOG.md](CHANGELOG.md) with Added /
   Changed / Fixed / Removed sections, newest version first.
 - Release steps:
@@ -202,7 +191,7 @@ verified manually according to
   5. the tag triggers `build-packages.yml`, which builds and publishes the
      packages; the release body is taken automatically from the `## [X]`
      section of `CHANGELOG.md`.
-- Tags are always named `vX` (for example `v0.4`). Never reuse or move an
+- Tags are always named `vX` (for example `v0.5`). Never reuse or move an
   existing tag.
 - The repository Actions need Read and write permissions; the `release` job
   depends on `permissions: contents: write`.
@@ -218,5 +207,4 @@ Wiithon-NG is based on the code and design of the original **Wiithon** project
 (<https://launchpad.net/wiithon>); thanks to the original authors and all
 contributors. This project is a new, independently continued version released
 under the GNU General Public License v3 (GPLv3); the copyright and license
-notices of the original project are kept in [doc/LICENCIA](doc/LICENCIA) and
-[debian/copyright](debian/copyright).
+notices of the original project are kept in [doc/LICENCIA](doc/LICENCIA).

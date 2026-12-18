@@ -3,23 +3,21 @@
 **English** | [中文](#wiithon-ng--pyside6-重写交接-todo)
 
 > Decision: drop the Rust/GTK4 plan and rewrite the **UI layer** in Python 3 +
-> PySide6; reuse the business layer (`config` / `core` / `trabajo` / `util` /
-> `wiitdb_schema`) wherever possible.
-> The legacy GTK3 interface (`gui.py`) stays as a behavioural reference and gets
-> no new features.
-> `wiithon_ng.py` is the default entry point and the main flow does not depend
-> on GTK.
+> PySide6; reuse the business layer (`config` / `util` / `wiitdb_schema`).
+> The GTK3 interface was retired in 0.5: `wiithon_ng.py` is the only entry point
+> and the project no longer ships or imports GTK.
 
-## 0. Current status (0.4)
+## 0. Current status (0.5)
 
-- Version `0.4` (`doc/REVISION` 3); public documentation is bilingual with
+- Version `0.5` (`doc/REVISION` 4); public documentation is bilingual with
   English first: `README.md` (English) and `README_CN.md` (Chinese),
   `CHANGELOG.md` with `### English` / `### 中文` subsections per version, and
   complete English versions ahead of the Chinese text in the `docs/` files.
 - Tests: `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` →
-  **552 passed, 1 skipped** (the skip is `makepkg` being unavailable).
-- All P0 items are complete; P1 only lacks the FAT32 `wbfs/` library UI wiring;
-  P2 still has GTK gettext translations, CLI parity and dark theme / keyboard
+  **658 passed, 1 skipped** (the skip is `makepkg` being unavailable).
+- The GTK/CLI front-end, the gettext catalogues and the Python 2 packaging are
+  gone (`docs/REFACTOR-PLAN.md` phases 1-5). All P0 items are complete; P1 only
+  lacks the FAT32 `wbfs/` library UI wiring; P2 still has dark theme / keyboard
   navigation / drag-and-drop.
 - Hardware acceptance and a real PKGBUILD install check are still required
   before a release; see §8 and §9.
@@ -28,12 +26,12 @@
 
 - Provide a modern desktop interface that starts and browses WBFS/FAT32
   partitions and game libraries.
-- The Qt layer depends only on the business layer and never `import`s GTK;
-  anything that needs GTK stays in the legacy interface.
+- The project depends only on the Qt shell and the business layer and never
+  imports GTK; a toolkit-free data/task layer keeps the UI replaceable.
 - Incremental delivery: every step is runnable and revertible; without WBFS
   hardware the app must not crash and must not wipe the database.
 - Reach functional parity with the old version (add/delete/rename games,
-  extract, covers, WIITDB, settings, CLI).
+  extract, covers, WIITDB, settings) inside the Qt window.
 
 ## 2. Modern UI direction
 
@@ -47,7 +45,7 @@
   the status bar always shows counts and operation feedback.
 - Empty states must state the reason and the next action (scan / clear search).
 - English msgids; the Qt side uses `.ts`/`.qm` translations (Simplified Chinese
-  done; the GTK side keeps its own gettext).
+  done).
 
 ## 3. Module split (0.3)
 
@@ -74,9 +72,8 @@
 | `tests/` | Single pytest suite: data layer, task layer, models, settings and headless UI |
 | `docs/TODO-pyside6.md` | This file |
 
-Reuse: `repository.py` → `config`, `util`, `wiitdb_schema`; it does **not**
-import `core.py`, whose top-level `from gi_compat import gtk` would pull GTK
-into the Qt process.
+Reuse: `repository.py` → `config`, `util`, `wiitdb_schema`; the business layer
+never imports a UI toolkit (enforced by `tests/test_no_gtk_in_qt.py`).
 
 ## 4. Dependency order
 
@@ -88,7 +85,8 @@ into the Qt process.
 4. Write operations (rename, delete, add, extract, format, clone, convert),
    confirmation before every write — done.
 5. Cover/disc-image download and WIITDB import — done.
-6. Settings, i18n, packaging — done; CLI parity outstanding.
+6. Settings, i18n and packaging — done. The GTK/CLI front-end was retired in
+   0.5 instead of being kept for CLI parity.
 
 Principle: read-only before writes, single items before batches, and write
 operations must be transaction-wrapped inside `repository`.
@@ -160,10 +158,11 @@ operations must be transaction-wrapped inside `repository`.
 - [x] WIITDB XML import UI with progress (`wiithon_ng/wiitdb_ui.py`)
 - [x] Simplified Chinese Qt translations (`.ts`/`.qm`, follow system / English
       / Simplified Chinese)
-- [ ] Legacy GTK interface gettext Chinese/Spanish translations (independent of
-      the Qt translations; `.po` files are not shared)
-- [ ] CLI parity with the legacy `cli.py` (no command-line entry point on the
-      Qt side yet)
+- [x] Retire the GTK interface and its gettext catalogues: `legacy/`,
+      `wiithon_ng_gtk.py`, `recursos/glade/`, `po/` and the old `debian/` tree
+      are deleted (`docs/REFACTOR-PLAN.md` phase 5)
+- [x] Retire the command line together with the GTK front-end (no CLI is
+      planned; every operation runs in the Qt window)
 - [ ] Dark theme, keyboard navigation, drag-and-drop import
 
 Common acceptance criteria: no abnormal exit; empty state without WBFS
@@ -235,10 +234,14 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   `WIITHON_NG_HOME` and all XDG variables at isolated temporary directories so
   the developer's real database, cover cache, `~/.config` and `~/.local` are
   never touched; `tests/test_config_paths.py` covers path precedence and
-  derived locations. `util.py` loads GTK lazily, so the tests need neither a
-  `gi` stub nor system GTK3. When `libEGL.so.1` is missing install `libegl1
-  libgl1` (Arch: `mesa`).
-- Current expectation: **552 passed, 1 skipped** (no `makepkg`). The skip in
+  derived locations. Nothing in the tree imports GTK any more, so the tests need
+  neither a `gi` stub nor system GTK3. When `libEGL.so.1` is missing install
+  `libegl1 libgl1` (Arch: `mesa`).
+- `tests/test_no_gtk_in_qt.py` scans every Python source of the repository (Qt
+  shell, shared layer, tests, build scripts) and asserts that the retired
+  `legacy/`, `wiithon_ng_gtk.py`, `recursos/glade/`, `po/`, `debian/`,
+  `python2_pkgs/` and `wiithon_extract.sh` are gone and unreferenced.
+- Current expectation: **658 passed, 1 skipped** (no `makepkg`). The skip in
   `tests/test_srcinfo.py` really runs on an Arch host with `makepkg`.
 - Known flake: `tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   occasionally fails on loaded/slow machines (race between cancellation and
@@ -249,9 +252,9 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   [`docs/TESTING.md`](TESTING.md).
 - Packaging: the `Makefile` provides `run-qt` / `qt-compile` / `qt-check` /
   `test`; the Arch `PKGBUILD` depends on `pyside6` and installs `wiithon_ng/`,
-  `wiithon_ng.py`, `wiithon_ng/translations/*.qm` and `/usr/bin/wiithon-ng`
-  (legacy GTK entry point: `/usr/bin/wiithon-ng-gtk`); `debian/control` only
-  keeps the legacy GTK3 entry point and is marked as not actively maintained.
+  `wiithon_ng.py`, `wiithon_ng/translations/*.qm`, `scripts/` and
+  `/usr/bin/wiithon-ng` (no GTK launcher, no gettext catalogue);
+  `packaging/debian/build-deb.sh` stages the same Qt-only layout.
 - Never `sudo`-install Python dependencies system-wide; use
   `python3 -m venv .venv` during development. PySide6 needs
   `libEGL.so.1`/`libGL.so.1` and is unrelated to GTK3.
@@ -275,28 +278,24 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
 
 1. **FAT32 `wbfs/` UI wiring** (P1): lift the sidebar "read-only" restriction,
    wire add/delete/rename/extract, add headless tests and zh_CN strings.
-2. **Legacy GTK gettext translations** (P2): independent from the Qt `.ts`
-   files.
-3. **CLI parity** (P2): no command entry point on the Qt side yet; the legacy
-   `cli.py` defines the expected argument behaviour.
-4. **Dark theme, keyboard navigation, drag-and-drop import** (P2).
-5. **Real PKGBUILD install check**: the layout test only simulates the
+2. **Dark theme, keyboard navigation, drag-and-drop import** (P2).
+3. **Real PKGBUILD install check**: the layout test only simulates the
    `install` rules; before release, install on an Arch host and confirm
    `QTranslator` loads
    `/usr/share/wiithon-ng/wiithon_ng/translations/*.qm`.
-6. **Hardware acceptance**: follow `docs/ACCEPTANCE-hardware.md` on real
+4. **Hardware acceptance**: follow `docs/ACCEPTANCE-hardware.md` on real
    WBFS/FAT32 media for add, delete, rename, extract, format and the
    cancellation/failure/out-of-space scenarios.
-7. **Flaky test**: `test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
+5. **Flaky test**: `test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
    fails sporadically under load; the task layer must fix the race.
 
 ## 9. Known risks
 
 - `config` import side effects are contained by `WIITHON_NG_CONFIG_AUTOINIT`:
   the Qt entry point sets it to 0, which only creates directories and does not
-  delete old libraries or copy covers; the legacy GTK entry point keeps the
-  old behaviour. Qt and legacy GTK processes running at the same time can still
-  delete each other's old-version DB.
+  delete old libraries or copy covers. External scripts that import `config`
+  keep the historical default, so a script and the Qt UI must not run write
+  operations on the same library concurrently.
 - `repository.sync_library()` prunes the database only when a partition is
   detected; if the partition exists but `wiithon_wrapper ls` fails, games are
   not wiped and only space data is updated — covered by the `ls` failure case
@@ -322,9 +321,8 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   output are skipped silently.
 - `wiitdb_schema` uses SQLAlchemy 2.0's legacy `session.query` API; an upgrade
   needs an evaluation.
-- The Qt layer deliberately does not import `core.py`; write logic is rewritten
-  inside `repository`. Do not copy GTK-dependent code from `core` for new
-  features.
+- The Qt layer owns all write logic inside `repository`; there is no second
+  front-end to compare against any more, so behavior changes need a test.
 - Cross-thread database access relies on the "one session per thread"
   convention; CI only runs headless tests, so real USB hot-plug, I/O failures
   and destructive formatting still need manual acceptance.
@@ -351,14 +349,15 @@ Each phase must keep `QT_QPA_PLATFORM=offscreen pytest -q`, `compileall`,
 `make-srcinfo.py --check`, `bash -n` and the headless smoke green; see
 REFACTOR-PLAN.md §6-§8 for the gates and rollback per phase.
 
-**Status (0.4, branch `refactor/layout-phase1`):** phases 1-3 are applied — the
-proven-dead files are gone, the 18 GTK/CLI/demo modules live in `legacy/` and the
-detection/debug scripts in `scripts/` (`config.SCRIPTS_DIR`, installed as
-`/usr/share/wiithon-ng/scripts/`). The shared layer still sits at the root and
-`wiithon_ng_gtk.py` still launches the legacy UI; phase 4 (`wiithon_ng/core/`)
-and phase 5 (GTK retirement) are not started. `wiithon_extract.sh` stays at the
-root pending maintainer confirmation, and the manual GTK start on a GTK host is
-still outstanding because CI has no PyGObject/libxml2.
+**Status (0.5, branch `refactor/retire-gtk`):** phases 1-3 were applied in 0.4
+(the proven-dead files are gone, the GTK/CLI cluster lived in `legacy/` and the
+detection/debug scripts in `scripts/`), and **phase 5 is applied in 0.5**: the
+user confirmed the retirement, so `legacy/`, `wiithon_ng_gtk.py`,
+`recursos/glade/`, `po/`, the root `debian/`, `python2_pkgs/` and
+`wiithon_extract.sh` are deleted, the shared layer lost its GTK hooks
+(`config.LOADING_APP`, `util`'s lazy proxy and `Entry`), and both packagers ship
+the Qt application only. Phase 4 (`wiithon_ng/core/`) is not planned any more:
+with a single front-end the root-level shared modules are no longer ambiguous.
 
 **中文 —** 根目录 Python 模块、Shell 脚本与 Makefile 目标的盘点与分阶段方案见
 [REFACTOR-PLAN.md](REFACTOR-PLAN.md)。0.3 内共享层（`config`、`util`、
@@ -374,12 +373,13 @@ still outstanding because CI has no PyGObject/libxml2.
 `make-srcinfo.py --check`、`bash -n` 与无头冒烟为绿；各阶段的验收门槛与回滚方式见
 REFACTOR-PLAN.md §6-§8。
 
-**状态（0.4，分支 `refactor/layout-phase1`）：** 阶段 1-3 已完成——已证实的
-死文件删除，18 个 GTK/CLI/演示模块进入 `legacy/`，检测/调试脚本进入 `scripts/`
-（`config.SCRIPTS_DIR`，安装到 `/usr/share/wiithon-ng/scripts/`）。共享层仍在
-根目录，`wiithon_ng_gtk.py` 仍是旧界面启动器；阶段 4（`wiithon_ng/core/`）与
-阶段 5（GTK 退役）尚未开始。`wiithon_extract.sh` 留在根目录待维护者确认；
-GTK 主机上的人工启动仍待执行，因为 CI 没有 PyGObject/libxml2。
+**状态（0.5，分支 `refactor/retire-gtk`）：** 阶段 1-3 已在 0.4 完成（死文件删除、
+GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶段 5 已在 0.5
+落地**：用户确认退役后，`legacy/`、`wiithon_ng_gtk.py`、`recursos/glade/`、`po/`、
+根目录 `debian/`、`python2_pkgs/` 与 `wiithon_extract.sh` 已删除，共享层去掉 GTK
+挂钩（`config.LOADING_APP`、`util` 的惰性代理与 `Entry`），两个打包入口只发布 Qt
+应用。阶段 4（`wiithon_ng/core/`）不再计划：只剩一个前端后，根目录共享模块不再有
+歧义。
 
 ---
 
@@ -388,27 +388,28 @@ GTK 主机上的人工启动仍待执行，因为 CI 没有 PyGObject/libxml2。
 [English](#wiithon-ng--pyside6-rewrite-handover-todo) | **中文**
 
 > 决策：放弃 Rust/GTK4 方案，改用 Python 3 + PySide6 重写**界面层**；
-> 业务层（`config` / `core` / `trabajo` / `util` / `wiitdb_schema`）尽量复用。
-> 旧 GTK3 界面（`gui.py`）保留作行为参考，不再新增功能。
-> `wiithon_ng.py` 是默认入口，主流程不依赖 GTK。
+> 业务层（`config` / `util` / `wiitdb_schema`）复用。
+> 旧 GTK3 界面已在 0.5 退役：`wiithon_ng.py` 是唯一入口，项目不再随包发布或导入
+> GTK。
 
-## 0. 当前状态（0.4）
+## 0. 当前状态（0.5）
 
-- 版本 `0.4`（`doc/REVISION` 3）；对外文档双语、英语为主：`README.md`（英文）与
+- 版本 `0.5`（`doc/REVISION` 4）；对外文档双语、英语为主：`README.md`（英文）与
   `README_CN.md`（中文），`CHANGELOG.md` 每个版本分 `### English` / `### 中文`，
   `docs/` 下文档在中文正文前提供英文摘要。
 - 测试：`QT_QPA_PLATFORM=offscreen python3 -m pytest -q`
-  → **552 passed, 1 skipped**（跳过项为环境无 `makepkg`）。
-- P0 已全部完成；P1 只剩 FAT32 `wbfs/` 库的界面接线；P2 剩 GTK 翻译、
-  CLI 对齐、深色主题/键盘导航/拖放。
+  → **658 passed, 1 skipped**（跳过项为环境无 `makepkg`）。
+- GTK/CLI 前端、gettext 目录与 Python 2 打包已移除
+  （`docs/REFACTOR-PLAN.md` 阶段 1-5）。P0 已全部完成；P1 只剩 FAT32 `wbfs/`
+  库的界面接线；P2 剩深色主题/键盘导航/拖放。
 - 发布前仍需真机验收与 PKGBUILD 实体安装验证，见 §8、§9。
 
 ## 1. 目标
 
 - 提供可启动、可浏览 WBFS/FAT32 分区与游戏库的现代桌面界面。
-- Qt 层只依赖业务层，不 `import` GTK；需要 GTK 的逻辑留在旧界面。
+- 项目只依赖 Qt 外壳与业务层，不 `import` GTK；无工具包的 data/task 层让界面可替换。
 - 增量交付：每步可运行、可回滚；无 WBFS 硬件时不崩溃、不误删数据库。
-- 最终与旧版功能对齐（游戏增删改、提取、封面、WIITDB、设置、CLI）。
+- 在 Qt 窗口内与旧版功能对齐（游戏增删改、提取、封面、WIITDB、设置）。
 
 ## 2. 现代 UI 方向
 
@@ -417,7 +418,7 @@ GTK 主机上的人工启动仍待执行，因为 CI 没有 PyGObject/libxml2。
 - 列表为主视图：表头左对齐、行高适中、封面缩略图作为行图标。
 - 耗时操作全部后台线程，UI 不阻塞；状态栏常驻计数与操作反馈。
 - 空状态必须给出原因与下一步动作（扫描 / 清除搜索）。
-- 文案英文 msgid，Qt 侧用 `.ts`/`.qm` 翻译（简体中文已完成；GTK 侧 gettext 独立）。
+- 文案英文 msgid，Qt 侧用 `.ts`/`.qm` 翻译（简体中文已完成）。
 
 ## 3. 模块拆分（0.3）
 
@@ -444,8 +445,8 @@ GTK 主机上的人工启动仍待执行，因为 CI 没有 PyGObject/libxml2。
 | `tests/` | 统一 pytest 套件：数据层、任务层、模型、设置与无头 UI |
 | `docs/TODO-pyside6.md` | 本文件 |
 
-复用关系：`repository.py` → `config`、`util`、`wiitdb_schema`；**不**导入 `core.py`
-（其顶层 `from gi_compat import gtk` 会把 GTK 拉进 Qt 进程）。
+复用关系：`repository.py` → `config`、`util`、`wiitdb_schema`；业务层不含任何 UI
+工具包（由 `tests/test_no_gtk_in_qt.py` 保证）。
 
 ## 4. 依赖顺序
 
@@ -454,7 +455,7 @@ GTK 主机上的人工启动仍待执行，因为 CI 没有 PyGObject/libxml2。
 3. 列表能力（过滤/排序/多选）→ 详情联动 → 封面缩略图——已完成。
 4. 写操作（重命名、删除、添加、提取、格式化、克隆、转换），每次写前确认——已完成。
 5. 封面/磁盘图下载与 WIITDB 导入——已完成。
-6. 设置、i18n、打包——已完成；CLI 对齐未完成。
+6. 设置、i18n、打包——已完成；GTK/CLI 前端在 0.5 退役，不再追求 CLI 对齐。
 
 原则：先只读后写；先单条后批量；写操作必须在 `repository` 内封装事务。
 
@@ -516,8 +517,10 @@ GTK 主机上的人工启动仍待执行，因为 CI 没有 PyGObject/libxml2。
 - [x] 批量封面/磁盘图下载与自定义封面管理
 - [x] WIITDB XML 导入界面与进度（`wiithon_ng/wiitdb_ui.py`）
 - [x] Qt 界面简体中文翻译（`.ts`/`.qm`，跟随系统 / English / 简体中文）
-- [ ] 旧 GTK 界面 gettext 中文/西语翻译（与 Qt 翻译各自独立，互不复用 `.po`）
-- [ ] CLI 参数与旧 `cli.py` 行为对齐（Qt 侧尚无命令行入口）
+- [x] 退役 GTK 界面及其 gettext 目录：`legacy/`、`wiithon_ng_gtk.py`、
+      `recursos/glade/`、`po/` 与旧 `debian/` 树均已删除
+      （`docs/REFACTOR-PLAN.md` 阶段 5）
+- [x] 命令行随 GTK 前端一起退役（不再计划 CLI，所有操作都在 Qt 窗口内完成）
 - [ ] 深色主题、键盘导航、拖放导入
 
 验收通用标准：无异常退出；无 WBFS 硬件时显示空状态；写操作有确认与失败提示；
@@ -582,9 +585,12 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   `testpaths = tests`）。`tests/conftest.py` 把 `HOME`、`WIITHON_NG_HOME` 和各
   XDG 变量指向独立临时目录，避免读写开发者真实数据库、封面缓存或
   `~/.config`/`~/.local`；`tests/test_config_paths.py` 覆盖路径优先级与派生
-  落点。`util.py` 懒加载 GTK，因此测试不需要 `gi` stub，也不依赖系统 GTK3。
-  缺 `libEGL.so.1` 时安装 `libegl1 libgl1`（Arch：`mesa`）。
-- 当前预期：**552 passed, 1 skipped**（无 `makepkg`）。`tests/test_srcinfo.py`
+  落点。源码树中已没有任何 GTK 导入，因此测试不需要 `gi` stub，也不依赖系统
+  GTK3。缺 `libEGL.so.1` 时安装 `libegl1 libgl1`（Arch：`mesa`）。
+- `tests/test_no_gtk_in_qt.py` 扫描全仓 Python 源码（Qt 外壳、共享层、测试与构建
+  脚本），并断言 `legacy/`、`wiithon_ng_gtk.py`、`recursos/glade/`、`po/`、
+  `debian/`、`python2_pkgs/`、`wiithon_extract.sh` 已删除且无人引用。
+- 当前预期：**658 passed, 1 skipped**（无 `makepkg`）。`tests/test_srcinfo.py`
   的跳过项在有 `makepkg` 的 Arch 环境会真正执行。
 - 已知偶发：`tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   在满载/慢机器上偶发失败（取消与 worker 出队的竞争），单独运行稳定；
@@ -593,9 +599,9 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   空分区 / 只读介质，详见 [`docs/TESTING.md`](TESTING.md)。
 - 打包：`Makefile` 提供 `run-qt` / `qt-compile` / `qt-check` / `test`；
   Arch `PKGBUILD` 依赖 `pyside6`，安装 `wiithon_ng/`、`wiithon_ng.py`、
-  `wiithon_ng/translations/*.qm` 与 `/usr/bin/wiithon-ng`（旧 GTK 入口为
-  `/usr/bin/wiithon-ng-gtk`）；`debian/control` 仅保留旧 GTK3 入口并标注不再
-  积极维护。
+  `wiithon_ng/translations/*.qm`、`scripts/` 与 `/usr/bin/wiithon-ng`（不再有
+  GTK 启动器与 gettext 目录）；`packaging/debian/build-deb.sh` 暂存同样的纯 Qt
+  布局。
 - 不在系统上 `sudo` 安装 Python 依赖；开发期使用 `python3 -m venv .venv`。
   PySide6 需要 `libEGL.so.1`/`libGL.so.1`，与 GTK3 无关。
 
@@ -614,22 +620,20 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
 
 1. **FAT32 `wbfs/` 界面接线**（P1）：放开侧栏“只读”限制，接添加/删除/重命名/
    提取，补无头测试与 zh_CN 文案。
-2. **旧 GTK 界面 gettext 翻译**（P2）：与 Qt `.ts` 相互独立。
-3. **CLI 对齐**（P2）：Qt 侧尚无命令入口，参数行为以旧 `cli.py` 为准。
-4. **深色主题、键盘导航、拖放导入**（P2）。
-5. **PKGBUILD 实体安装验证**：安装布局测试只模拟 `install` 规则，发布前需在
+2. **深色主题、键盘导航、拖放导入**（P2）。
+3. **PKGBUILD 实体安装验证**：安装布局测试只模拟 `install` 规则，发布前需在
    Arch 环境实际安装并确认 `QTranslator` 能加载
    `/usr/share/wiithon-ng/wiithon_ng/translations/*.qm`。
-6. **真机验收**：按 `docs/ACCEPTANCE-hardware.md` 在真实 WBFS/FAT32 介质上跑
+4. **真机验收**：按 `docs/ACCEPTANCE-hardware.md` 在真实 WBFS/FAT32 介质上跑
    添加、删除、重命名、提取、格式化与取消/失败/空间不足场景。
-7. **偶发测试**：`test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
+5. **偶发测试**：`test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
    在满载时偶发失败，需任务层修复竞争。
 
 ## 9. 已知风险
 
 - `config` 导入副作用由 `WIITHON_NG_CONFIG_AUTOINIT` 收敛：Qt 入口设为 0，只创建
-  目录、不删除旧库、不复制封面；旧 GTK 入口保持原行为。Qt 与旧 GTK 进程同时
-  运行时，仍可能互相删除旧版本 DB。
+  目录、不删除旧库、不复制封面；外部脚本导入 `config` 时仍走历史默认行为，因此
+  脚本与 Qt 界面不要同时对同一库做写操作。
 - `repository.sync_library()` 只在检测到分区时裁剪数据库；分区存在而
   `wiithon_wrapper ls` 失败时不会清空游戏，只更新空间数据——已由
   `tests/test_repository_sync.py` 的 `ls` 失败用例覆盖。
@@ -649,8 +653,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
 - `Juego`/`Particion` 构造器依赖 `;@;` 分隔的 3/7 字段，字段缺失靠异常兜底；
   上游工具输出格式变化会静默跳过。
 - `wiitdb_schema` 使用 SQLAlchemy 2.0 的 legacy `session.query` API；升级需评估。
-- Qt 层刻意不导入 `core.py`，写操作逻辑在 `repository` 内重写；新增功能不要
-  直接从 `core` 复制依赖 GTK 的代码。
+- 写操作逻辑只存在于 `repository`；不再有第二个前端可供对照，行为变更必须有测试。
 - 跨线程数据库访问依赖“每线程独立 session”约定；CI 只跑无头测试，真实 USB
   热插拔、I/O 失败与格式化破坏性场景仍需人工验收。
 - 安装布局测试只模拟 `install` 规则，不等于 `makepkg` 实体安装；发布前仍需在
