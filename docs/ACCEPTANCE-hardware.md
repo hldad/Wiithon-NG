@@ -1,4 +1,167 @@
+# Hardware acceptance checklist (pre-release)
+
+**English** | [中文](#真机验收清单发布前)
+
+This checklist is executed manually on real USB storage before a release. It
+covers the core write operations on WBFS and FAT32 partitions, plus failure,
+cancellation and out-of-space scenarios. The automated cases under `tests/` use
+a fake detector/wrapper: they only prove that the logic and the UI wiring are
+correct and **cannot replace this checklist**.
+
+Automated coverage is described in [TESTING.md](TESTING.md); the packaging
+layout of `wiithon_ng/translations/*.qm` is regression-checked by
+`tests/test_packaging_layout.py`.
+
+## 1. Prerequisites
+
+### 1.1 Candidate version and environment
+
+- Candidate version (tag/commit): `________________`
+- Installation method: run from source with `python3 wiithon_ng.py` / install the
+  Arch package — cover at least the real shipping method
+- Dependencies: PySide6, SQLAlchemy, native helpers (run `make compile` before
+  running from source; the package ships them), system graphics libraries
+  `libegl1`, `libgl1`
+- Record: tester, date, distribution and kernel, PySide6/SQLAlchemy versions,
+  USB device model
+- Keep the full startup log in the terminal; any Python traceback or warning
+  such as `QThread: Destroyed while thread is still running` is logged as a
+  defect
+
+### 1.2 Test media
+
+Prepare and label the following media; **all data must be disposable**:
+
+| Label | Medium | Purpose |
+| --- | --- | --- |
+| A | WBFS partition, ≥ 8 GB, two pre-installed deletable games, ≥ 2 GB free | Add, delete, rename, extract |
+| B | FAT32 partition with `<mountpoint>/wbfs/<game>/*.wbfs` (USB Loader layout), at least one game | FAT32 read-only detection, format refusal/destructive check |
+| C | FAT32 partition with at least one disposable `.wbfs` file under `wbfs/`, ≥ 8 GB | Destructive case for successful formatting |
+| D | Writable directory/partition, ≥ 4.48 GiB free (4693504 KiB) | Successful ISO extraction case |
+| E | Writable directory/partition, < 4.48 GiB free | ISO extraction out-of-space case |
+
+Notes:
+
+- A FAT32 partition is only detected when `wbfs/` exists under the mount point
+  and contains at least one `.wbfs` file; a plain empty FAT32 volume does not
+  appear in the sidebar, so it cannot be formatted from this UI.
+- Formatting wipes **all** files on the partition, including files outside the
+  Wiithon-NG library; medium C must be a dedicated test device.
+- The FAT32 `wbfs/` layout is currently a read-only library: add, delete, rename
+  and extract must stay disabled; the format button can convert FAT32 to WBFS
+  but destroys that directory.
+- Prepare one valid ISO (with at least one large file), one WBFS and one WDF
+  image, plus a file with an `.iso`/`.wbfs` extension but invalid content.
+- Snapshot the `~/.wiithon-ng` database file and the partition contents before
+  every destructive round, so ghost records or data loss can be identified.
+
+## 2. Startup, detection and read-only state
+
+| ID | Step | Expected result | Result |
+| --- | --- | --- | --- |
+| HW-01 | Insert A and B, start `python3 wiithon_ng.py` | Main window shows; sidebar lists both partitions with capacity; A shows its games, B shows the games inside `wbfs/`; status bar counts are correct; no abnormal log | ☐ |
+| HW-02 | Start with no Wii partition, then rescan | Empty state "No WBFS partition found"; no crash; the existing library is not wiped | ☐ |
+| HW-03 | Select A, check menu/toolbar/details buttons | Add, extract, rename, delete enabled; format disabled (not supported for WBFS) | ☐ |
+| HW-04 | Select B, check menu/toolbar/details buttons | Add, extract, rename, delete disabled; format enabled | ☐ |
+| HW-05 | Unplug A and refresh (B still inserted) | No crash; A records are pruned per the current sync policy while B is kept; after reinserting A and refreshing the games return. Unplug everything and refresh: existing library records are not wiped | ☐ |
+| HW-06 | Restart the application | Partition selection, game list, rename and delete results persist; no duplicates after refresh | ☐ |
+
+## 3. WBFS partition A: add
+
+| ID | Step | Expected result | Result |
+| --- | --- | --- | --- |
+| HW-10 | Select A and add a valid ISO | Progress dialog shows; after success the list shows the correct title/IDGAME/size; free space decreases; still present after restart | ☐ |
+| HW-11 | Add one WBFS and one WDF image | Both formats are stored with correct title/IDGAME; a failure leaves no half record | ☐ |
+| HW-12 | Add two images selected at once | A single progress dialog processes them in order; both games appear; the status bar reports the added count | ☐ |
+| HW-13 | Add the same image again | An "already exists" error appears; no duplicate row; partition contents unchanged | ☐ |
+| HW-14 | Add an image with a valid extension but invalid content | Reports unsupported/not a Wii image; no new record; the application stays usable | ☐ |
+| HW-15 | Add a large ISO and press "Cancel" during progress | "Cancelling" shows; the operation finally reports cancellation; after refresh there is no corrupt/half record; the source image is untouched | ☐ |
+| HW-16 | Make free space on A smaller than the image and add again | The operation fails with an error; no new record; no crash; existing library/games are kept | ☐ |
+| HW-17 | Unplug A during an add (only on test devices safe to power off) | A failure message instead of a crash; the failed transaction rolls back with no ghost record; reinsert and refresh to recover | ☐ |
+| HW-18 | Try rename/delete/add while an add is running | Other write operations are disabled; a message asks to wait for the current operation; no concurrent writes to the same partition | ☐ |
+
+## 4. WBFS partition A: rename (title / IDGAME)
+
+| ID | Step | Expected result | Result |
+| --- | --- | --- | --- |
+| HW-20 | Select a game and rename the title (with Chinese, spaces, quotes, brackets) | After the busy indicator the list and details title update; IDGAME unchanged; the new title persists after restart | ☐ |
+| HW-21 | Change only IDGAME to 6 uppercase letters/digits | The list ID updates and the row is reselected; the partition-level ID is synced; kept after restart | ☐ |
+| HW-22 | Change title and IDGAME together | Both take effect with a single refresh; details and list agree | ☐ |
+| HW-23 | Confirm with an empty title | The dialog shows "Title cannot be empty", stays open and does not write to the partition | ☐ |
+| HW-24 | Enter an IDGAME shorter/longer than 6 characters or with symbols | Input is restricted or a 6-character letter/digit requirement is shown; nothing is written | ☐ |
+| HW-25 | Set IDGAME to the ID of an existing game on the same partition | An "already exists" error shows; the ID is unchanged; the title stays changed if it was modified in the same operation (not atomic today — record the actual behaviour) | ☐ |
+| HW-26 | Open the rename dialog and cancel | Title and IDGAME unchanged; no database/partition write | ☐ |
+
+## 5. WBFS partition A: delete
+
+| ID | Step | Expected result | Result |
+| --- | --- | --- | --- |
+| HW-30 | Delete a game and choose "No" in the confirmation | List, partition and database unchanged | ☐ |
+| HW-31 | Delete a game and confirm "Yes" | Delete progress shows; on success the row disappears and free space increases; it does not come back after restart | ☐ |
+| HW-32 | Delete the last game on the partition | The partition empty state shows; status bar counts and space update | ☐ |
+| HW-33 | Make deletion fail (read-only mount, unplug, ...) | The failure reason shows; the database transaction rolls back and the row remains; no crash and refresh recovers | ☐ |
+
+## 6. Extract
+
+| ID | Step | Expected result | Result |
+| --- | --- | --- | --- |
+| HW-40 | Extract an ISO from A to D | After progress the status bar reports "Extraction complete"; an `.iso` named after the game title is created; the file is non-empty and recognised by image tools; the game stays in the library | ☐ |
+| HW-41 | Extract a WBFS from A to D | A `.wbfs` file is created; the source game stays in the library; if the output name differs from `IDGAME.wbfs`, record the actual wrapper output | ☐ |
+| HW-42 | Extract a WDF from A to D | `Title [IDGAME].wdf` is created; the file is non-empty; the source game is unaffected | ☐ |
+| HW-43 | Extract again onto an existing output file, first "No" then "Yes" | "No" neither overwrites nor starts a task; "Yes" overwrites the old file and only the new result remains | ☐ |
+| HW-44 | Extract an ISO to E (< 4.48 GiB free) | Immediately reports "Not enough space to extract the ISO"; no progress dialog; no file created | ☐ |
+| HW-45 | Press "Cancel" during extraction | Cancellation state shows; no crash; the source game remains; check whether partial files were left in the target directory and log leftovers as a defect, then clean up manually | ☐ |
+| HW-46 | Extract into a read-only directory or remove the target medium during extraction | A failure message shows; no crash; the source game and library records are unaffected | ☐ |
+| HW-47 | Select a FAT32 game on B and check the extract entry | Extraction is disabled in the current implementation; if the product requires FAT32 extraction, record it as an implementation gap rather than a pass | ☐ |
+
+## 7. Formatting
+
+| ID | Step | Expected result | Result |
+| --- | --- | --- | --- |
+| HW-50 | Select C, run "Format as WBFS" and answer "No" to the first confirmation | Partition contents, game list and database unchanged | ☐ |
+| HW-51 | Run again, answer "Yes" to the first confirmation and "No" to the second | No formatting; partition and library unchanged | ☐ |
+| HW-52 | Format C (with files outside the library) after both confirmations | Format progress shows; afterwards the partition appears as WBFS in the sidebar with an empty game list; all old files are gone; still WBFS after restart | ☐ |
+| HW-53 | Unplug the medium or make the wrapper fail during formatting | A failure message shows; no crash; the database does not mark the partition as formatted; refresh recovers | ☐ |
+| HW-54 | Select A (WBFS) and check the format entry | Formatting is unavailable; there is no "format WBFS to another format" entry | ☐ |
+| HW-55 | Select B (FAT32 with `wbfs/` games) | The format button is enabled and the warning says all data is deleted; do not actually run it without a dedicated backup | ☐ |
+
+Note: the Qt interface currently supports FAT32 → WBFS only; re-formatting a
+WBFS partition is out of scope for this version. If a release requires WBFS
+formatting, raise a separate requirement with automated and hardware cases.
+
+## 8. Cancellation, failure and exit
+
+| ID | Step | Expected result | Result |
+| --- | --- | --- | --- |
+| HW-60 | Close the main window while an add/extract runs | The window waits for the task to settle or offers cancellation; no QThread warning; after reopening, library and partition agree | ☐ |
+| HW-61 | Run another write operation after a failed task | The write lock is released and the buttons are re-enabled; no restart needed | ☐ |
+| HW-62 | Compare database and partition before and after any failed operation | No ghost records; a failure does not delete existing games; error messages are readable | ☐ |
+| HW-63 | Refresh immediately after a write/format and restart again | List, space, partition type agree with external tools/`df` (capacity may be rounded) | ☐ |
+| HW-64 | Insert then remove the medium, repeat refresh and selection | No crash, no abnormal exit; a refresh without hardware does not wipe the existing library | ☐ |
+| HW-65 | Run the whole flow with Chinese/spaced/single-quoted/bracketed mount points and game names | Add, rename, extract and delete do not fail because of path characters | ☐ |
+
+## 9. Records and conclusion
+
+Record for every case: result (pass/fail/blocked), actual output, screenshots or
+terminal logs, defect link.
+
+| Summary item | Value |
+| --- | --- |
+| Pass / fail / blocked | `____ / ____ / ____` |
+| Data loss or corruption | Yes / No (if yes, release must be blocked) |
+| Unhandled exceptions, crashes, QThread warnings | Yes / No |
+| Known limitations acknowledged | Yes / No |
+| Conclusion | Release allowed / re-test after fixes |
+
+Release gate: all P0 write-operation cases pass; failure/cancellation/
+out-of-space scenarios cause no crash and no loss of existing data; known
+limitations are explicitly accepted by the maintainer.
+
+---
+
 # 真机验收清单（发布前）
+
+[English](#hardware-acceptance-checklist-pre-release) | **中文**
 
 本清单用于发布前在真实 USB 存储上人工执行，覆盖 WBFS 与 FAT32 两类分区上的
 核心写操作，以及失败、取消、空间不足场景。`tests/` 下的自动化用例使用假

@@ -1,13 +1,325 @@
+# Wiithon-NG — PySide6 rewrite handover TODO
+
+**English** | [中文](#wiithon-ng--pyside6-重写交接-todo)
+
+> Decision: drop the Rust/GTK4 plan and rewrite the **UI layer** in Python 3 +
+> PySide6; reuse the business layer (`config` / `core` / `trabajo` / `util` /
+> `wiitdb_schema`) wherever possible.
+> The legacy GTK3 interface (`gui.py`) stays as a behavioural reference and gets
+> no new features.
+> `wiithon_ng.py` is the default entry point and the main flow does not depend
+> on GTK.
+
+## 0. Current status (0.3)
+
+- Version `0.3` (`doc/REVISION` 2); public documentation is bilingual with
+  English first: `README.md` (English) and `README_CN.md` (Chinese),
+  `CHANGELOG.md` with `### English` / `### 中文` subsections per version, and
+  complete English versions ahead of the Chinese text in the `docs/` files.
+- Tests: `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` →
+  **488 passed, 1 skipped** (the skip is `makepkg` being unavailable).
+- All P0 items are complete; P1 only lacks the FAT32 `wbfs/` library UI wiring;
+  P2 still has GTK gettext translations, CLI parity and dark theme / keyboard
+  navigation / drag-and-drop.
+- Hardware acceptance and a real PKGBUILD install check are still required
+  before a release; see §8 and §9.
+
+## 1. Goals
+
+- Provide a modern desktop interface that starts and browses WBFS/FAT32
+  partitions and game libraries.
+- The Qt layer depends only on the business layer and never `import`s GTK;
+  anything that needs GTK stays in the legacy interface.
+- Incremental delivery: every step is runnable and revertible; without WBFS
+  hardware the app must not crash and must not wipe the database.
+- Reach functional parity with the old version (add/delete/rename games,
+  extract, covers, WIITDB, settings, CLI).
+
+## 2. Modern UI direction
+
+- Three panes: partition navigation on the left, game list with search in the
+  middle, details on the right.
+- Light theme (indigo accent, 8–10px radii, thin borders, generous spacing),
+  Fusion style.
+- The list is the primary view: left-aligned headers, comfortable row height,
+  cover thumbnails as row icons.
+- All long-running work happens on background threads and never blocks the UI;
+  the status bar always shows counts and operation feedback.
+- Empty states must state the reason and the next action (scan / clear search).
+- English msgids; the Qt side uses `.ts`/`.qm` translations (Simplified Chinese
+  done; the GTK side keeps its own gettext).
+
+## 3. Module split (0.3)
+
+| File | Responsibility |
+| --- | --- |
+| `wiithon_ng.py` | Entry point, calls `wiithon_ng.app.main()` |
+| `wiithon_ng/app.py` | `QApplication` startup, theme, main window |
+| `wiithon_ng/main_window.py` | Main window: toolbar/menu, partition pane, list, details, status bar, refresh thread, write-operation wiring |
+| `wiithon_ng/models.py` | `GameTableModel`: in-memory filtering (partition + search), cover icon cache |
+| `wiithon_ng/covers.py` | Cover/disc-image cache: URL building, PNG/JPEG validation, atomic writes, expiry and batch download |
+| `wiithon_ng/cover_ui.py` | Cover settings mapping (provider/language/size/type/cache dir) and background loading service |
+| `wiithon_ng/repository.py` | Data access: partitions/games/WIITDB metadata, detection and sync, transactional write operations (including FAT32 `wbfs/`), clone/convert/archive tasks, returns dataclasses |
+| `wiithon_ng/tasks.py` | Background task queue: command building, priorities, partition locks, progress parsing and cancellation, result retention |
+| `wiithon_ng/task_qt.py` | Task queue → Qt signal bridge (`TaskBridge`) |
+| `wiithon_ng/progress.py` | Tool output parsing (`ls`/`df`/percentages) |
+| `wiithon_ng/device.py` | Per-partition write lock `PartitionLocks` |
+| `wiithon_ng/archive.py` | RAR/7z extraction (tool discovery, temp-dir cleanup, recursive image collection) |
+| `wiithon_ng/wiitdb_import.py` | GTK-free WIITDB download, validation and import (writes `wiitdb_schema`) |
+| `wiithon_ng/wiitdb_ui.py` | Qt bridge for WIITDB download/import: background worker, phase progress, language/region filters |
+| `wiithon_ng/settings_dialog.py` | Settings dialog, reads and writes the shared `preferencias` table |
+| `wiithon_ng/theme.py` | QSS theme and fonts |
+| `wiithon_ng/i18n.py` | Language preference resolution and `QTranslator` loading (follow system / English / Simplified Chinese) |
+| `wiithon_ng/translations/` | Qt translation source `wiithon_ng_zh_CN.ts` and runtime `wiithon_ng_zh_CN.qm` |
+| `tests/` | Single pytest suite: data layer, task layer, models, settings and headless UI |
+| `docs/TODO-pyside6.md` | This file |
+
+Reuse: `repository.py` → `config`, `util`, `wiitdb_schema`; it does **not**
+import `core.py`, whose top-level `from gi_compat import gtk` would pull GTK
+into the Qt process.
+
+## 4. Dependency order
+
+1. `repository` data contract (partitions, games, details, sync semantics) —
+   done.
+2. UI shell and refresh pipeline — done.
+3. List capabilities (filter/sort/multi-select) → details linkage → cover
+   thumbnails — done.
+4. Write operations (rename, delete, add, extract, format, clone, convert),
+   confirmation before every write — done.
+5. Cover/disc-image download and WIITDB import — done.
+6. Settings, i18n, packaging — done; CLI parity outstanding.
+
+Principle: read-only before writes, single items before batches, and write
+operations must be transaction-wrapped inside `repository`.
+
+## 5. Priorities and acceptance criteria
+
+### P0 — Required (smallest releasable loop)
+
+- [x] Drop the Rust plan and scaffolding, create the `rewrite-qt` branch
+- [x] `docs/TODO-pyside6.md` (this file)
+- [x] Main window + toolbar/search + partition pane + list + details + status bar
+- [x] Empty state without partitions + rescan
+- [x] Background refresh with busy indicator; failures are reported without crashing
+- [x] `compileall` + `QT_QPA_PLATFORM=offscreen` smoke test pass
+- [x] Game search filter (title / IDGAME, case-insensitive) —
+      `tests/test_models.py` and `tests/test_game_model.py`
+- [x] Selecting a list row updates the details — `tests/test_details_panel.py`
+      and `tests/test_smoke_offscreen.py`
+- [x] Rename title / IDGAME, delete game (confirmation dialog + error display +
+      cancellable)
+- [x] Extract ISO/WBFS/WDF and refresh the list afterwards
+- [x] Pre-checks before adding (duplicate game/duplicate file, corrupt image /
+      not a Wii image, missing file) and before extracting (already exists, not
+      enough space, not writable, FAT 4 GiB) — `tests/test_ui_precheck.py`
+- [x] Packaging depends on PySide6 and installs `wiithon_ng/`, `wiithon_ng.py`
+      and `wiithon_ng/translations/*.qm` (Arch PKGBUILD; real install check in
+      §8)
+- [x] GitHub Actions CI runs headless pytest on push/PR to `main`
+      (`.github/workflows/ci.yml`, separate from the release workflow)
+- [x] Packaging layout regression: `tests/test_packaging_layout.py` validates
+      the `wiithon_ng/translations/*.qm` install rule and simulates the layout
+- [x] Pre-release hardware acceptance checklist: `docs/ACCEPTANCE-hardware.md`
+- [x] Empty FAT32 partition detection (data layer):
+      `repository.detect_fat32_partitions()`, `tests/test_fat32_detect.py`
+- [x] Empty FAT32 wiring into the UI: three sidebar states + "Format as WBFS"
+      double confirmation, `tests/test_fat32_ui.py`
+- [x] FAT32 `wbfs/` library writes (data layer): `add_game()` dispatch,
+      delete/rename/extract through the filesystem with database sync,
+      pre-checks and rollback on failure, `tests/test_fat32_write.py`
+
+### P1 — Important (experience and completeness)
+
+- [x] Column sorting, column-width persistence, per-partition filter memory
+- [x] List multi-select (Ctrl/Shift) with batch delete/extract: one
+      confirmation, item-by-item execution, current/total progress, global
+      cancellation and success/failure/cancelled summary
+- [x] Cover thumbnail placeholders in the list and fallback on load failure
+- [x] Add ISO/WBFS/WDF (file chooser + task progress)
+- [x] Add RAR/7z archives, recursive directory add and clone all:
+      `tests/test_archive_clone_ui.py`
+- [x] Partition formatting (double confirmation, disabled by default)
+- [x] Settings dialog covering the common `preferencias.py` entries
+- [x] Status bar showing space usage and last sync time
+- [x] Game list context menu: copy title/IDGAME, open containing partition,
+      view on WiiTDB and common search jumps (URLs from settings templates)
+- [x] Settings for cover/disc-image size and provider, WiiTDB
+      language/URL/proxy, search engine URLs, colours, RAR options and default
+      cover type
+- [x] Startup sorting by `ORDEN_INICIAL` and remembering `idgame_seleccionado`
+- [ ] **FAT32 `wbfs/` library write UI wiring**: the data layer already
+      supports add/delete/rename/extract, but the UI shows FAT32 libraries as
+      read-only (`FAT32 (wbfs library, read-only)`) and disables the actions;
+      enable them, reuse the existing progress/cancel and refresh logic, and add
+      headless tests
+
+### P2 — Enhancements (can be deferred)
+
+- [x] Batch cover/disc-image download and custom cover management
+- [x] WIITDB XML import UI with progress (`wiithon_ng/wiitdb_ui.py`)
+- [x] Simplified Chinese Qt translations (`.ts`/`.qm`, follow system / English
+      / Simplified Chinese)
+- [ ] Legacy GTK interface gettext Chinese/Spanish translations (independent of
+      the Qt translations; `.po` files are not shared)
+- [ ] CLI parity with the legacy `cli.py` (no command-line entry point on the
+      Qt side yet)
+- [ ] Dark theme, keyboard navigation, drag-and-drop import
+
+Common acceptance criteria: no abnormal exit; empty state without WBFS
+hardware; confirmations and failure messages for write operations; no QThread
+warnings after threads finish; `compileall` and the smoke script pass.
+
+## 6. Testing and packaging requirements
+
+```bash
+# Syntax check
+python3 -m compileall -q wiithon_ng wiithon_ng.py
+
+# Regenerate and compile the Qt translations (tools bundled with PySide6)
+pyside6-lupdate wiithon_ng/main_window.py wiithon_ng/settings_dialog.py \
+    wiithon_ng/models.py wiithon_ng/wiitdb_ui.py -ts wiithon_ng/translations/wiithon_ng_zh_CN.ts
+pyside6-lrelease wiithon_ng/translations/wiithon_ng_zh_CN.ts \
+    -qm wiithon_ng/translations/wiithon_ng_zh_CN.qm
+
+# Headless startup smoke test (window build + refresh thread settles + empty state)
+QT_QPA_PLATFORM=offscreen python3 - <<'PY'
+import time
+from PySide6.QtWidgets import QApplication
+from wiithon_ng.main_window import MainWindow
+from wiithon_ng.theme import apply_theme
+app = QApplication([])
+apply_theme(app)
+w = MainWindow(); w.show()
+deadline, started = time.time() + 25, False
+while time.time() < deadline:
+    app.processEvents()
+    started = started or w._thread is not None
+    if started and w._thread is None:
+        break
+    time.sleep(0.02)
+assert started and w._thread is None, "refresh thread did not finish"
+print(w.empty_title.text(), "|", w.status_counts.text())
+w.close(); app.processEvents()
+print("smoke ok")
+PY
+
+# Unit tests (data layer, task queue, models, settings, details, writes, headless UI)
+QT_QPA_PLATFORM=offscreen python3 -m pytest -q
+```
+
+- Test base: all cases live in `tests/` at the repository root (`pytest.ini`
+  sets `testpaths = tests`). `tests/conftest.py` points `HOME` at a temporary
+  directory so the developer's real database is never touched; `util.py` loads
+  GTK lazily, so the tests need neither a `gi` stub nor system GTK3. When
+  `libEGL.so.1` is missing install `libegl1 libgl1` (Arch: `mesa`).
+- Current expectation: **488 passed, 1 skipped** (no `makepkg`). The skip in
+  `tests/test_srcinfo.py` really runs on an Arch host with `makepkg`.
+- Known flake: `tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
+  occasionally fails on loaded/slow machines (race between cancellation and
+  worker dequeue); it is stable when run alone and does not block documentation
+  or packaging work.
+- Scenario matrix: no hardware / WBFS only / FAT32+WBFS / FAT32 `wbfs/`
+  directory / `ls` failure / empty partition / read-only media; see
+  [`docs/TESTING.md`](TESTING.md).
+- Packaging: the `Makefile` provides `run-qt` / `qt-compile` / `qt-check` /
+  `test`; the Arch `PKGBUILD` depends on `pyside6` and installs `wiithon_ng/`,
+  `wiithon_ng.py`, `wiithon_ng/translations/*.qm` and `/usr/bin/wiithon-ng`
+  (legacy GTK entry point: `/usr/bin/wiithon-ng-gtk`); `debian/control` only
+  keeps the legacy GTK3 entry point and is marked as not actively maintained.
+- Never `sudo`-install Python dependencies system-wide; use
+  `python3 -m venv .venv` during development. PySide6 needs
+  `libEGL.so.1`/`libGL.so.1` and is unrelated to GTK3.
+
+## 7. Git branches and worktrees
+
+- `main` is the release branch (`rewrite-qt` has been merged); feature branches
+  use `rewrite/<area>`, commit in small steps and are deleted after merging
+  back into `main`.
+- Commit messages use the `feat(qt):` / `fix(qt):` / `test(qt):` / `docs:` /
+  `ci(pkg):` prefixes; release commits use
+  `chore(release): bump version to X`.
+- Parallel work uses `git worktree add ../wiithon-<task> main`; one worktree per
+  task, rebase onto the latest `main` before merging, and never force-push the
+  main branch.
+- Legacy Bazaar metadata: the `.bzr/` directory no longer exists but
+  `.gitignore` keeps the ignore rules; `.bzrignore` is not removed yet and no
+  bzr→git history conversion is planned.
+
+## 8. Open items and next steps
+
+1. **FAT32 `wbfs/` UI wiring** (P1): lift the sidebar "read-only" restriction,
+   wire add/delete/rename/extract, add headless tests and zh_CN strings.
+2. **Legacy GTK gettext translations** (P2): independent from the Qt `.ts`
+   files.
+3. **CLI parity** (P2): no command entry point on the Qt side yet; the legacy
+   `cli.py` defines the expected argument behaviour.
+4. **Dark theme, keyboard navigation, drag-and-drop import** (P2).
+5. **Real PKGBUILD install check**: the layout test only simulates the
+   `install` rules; before release, install on an Arch host and confirm
+   `QTranslator` loads
+   `/usr/share/wiithon-ng/wiithon_ng/translations/*.qm`.
+6. **Hardware acceptance**: follow `docs/ACCEPTANCE-hardware.md` on real
+   WBFS/FAT32 media for add, delete, rename, extract, format and the
+   cancellation/failure/out-of-space scenarios.
+7. **Flaky test**: `test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
+   fails sporadically under load; the task layer must fix the race.
+
+## 9. Known risks
+
+- `config` import side effects are contained by `WIITHON_NG_CONFIG_AUTOINIT`:
+  the Qt entry point sets it to 0, which only creates directories and does not
+  delete old libraries or copy covers; the legacy GTK entry point keeps the
+  old behaviour. Qt and legacy GTK processes running at the same time can still
+  delete each other's old-version DB.
+- `repository.sync_library()` prunes the database only when a partition is
+  detected; if the partition exists but `wiithon_wrapper ls` fails, games are
+  not wiped and only space data is updated — covered by the `ls` failure case
+  in `tests/test_repository_sync.py`.
+- The detection scripts `wiithon_autodetectar*.sh` prefer
+  `WIITHON_NG_WRAPPER` (the Qt side passes `config.WBFS_APP`), then the script
+  directory, then the system install path; when `df` fails the space fields
+  are `0.0;@;0.0;@;0.0` and the Qt side accepts records with missing fields.
+- The FAT32 `wbfs/` layout (`<mountpoint>/wbfs/<game>/*.wbfs`) is detected by
+  `repository.detect_wbfs_folders()` from the mount table and scanned into the
+  database; the data layer supports writes for this layout, but the UI still
+  treats FAT32 libraries as read-only (see §5 P1).
+- Empty FAT32 detection only covers `vfat`/`msdos`/`fat`; exFAT and NTFS are
+  never formatting targets. `wiithon_autodetectar_fat32.sh` enumerates
+  `/proc/partitions` only and falls back to the mount table in
+  containers/without `/proc/partitions`; unmounted devices without the sysfs
+  `removable` flag are skipped.
+- The `Juego`/`Particion` constructors rely on `;@;`-separated 3/7 fields and
+  fall back to exceptions when fields are missing; changes in upstream tool
+  output are skipped silently.
+- `wiitdb_schema` uses SQLAlchemy 2.0's legacy `session.query` API; an upgrade
+  needs an evaluation.
+- The Qt layer deliberately does not import `core.py`; write logic is rewritten
+  inside `repository`. Do not copy GTK-dependent code from `core` for new
+  features.
+- Cross-thread database access relies on the "one session per thread"
+  convention; CI only runs headless tests, so real USB hot-plug, I/O failures
+  and destructive formatting still need manual acceptance.
+- The install-layout test only simulates the `install` rules and is not a real
+  `makepkg` install; the translation directory still has to be verified on an
+  Arch host before release.
+
+---
+
 # Wiithon-NG — PySide6 重写交接 TODO
+
+[English](#wiithon-ng--pyside6-rewrite-handover-todo) | **中文**
 
 > 决策：放弃 Rust/GTK4 方案，改用 Python 3 + PySide6 重写**界面层**；
 > 业务层（`config` / `core` / `trabajo` / `util` / `wiitdb_schema`）尽量复用。
 > 旧 GTK3 界面（`gui.py`）保留作行为参考，不再新增功能。
 > `wiithon_ng.py` 是默认入口，主流程不依赖 GTK。
 
-## 0. 当前状态（0.2）
+## 0. 当前状态（0.3）
 
-- 基线：`main` `59c021b`，版本 `0.2`（`doc/REVISION` 1）；全量更名为 Wiithon-NG。
+- 版本 `0.3`（`doc/REVISION` 2）；对外文档双语、英语为主：`README.md`（英文）与
+  `README_CN.md`（中文），`CHANGELOG.md` 每个版本分 `### English` / `### 中文`，
+  `docs/` 下文档在中文正文前提供英文摘要。
 - 测试：`QT_QPA_PLATFORM=offscreen python3 -m pytest -q`
   → **488 passed, 1 skipped**（跳过项为环境无 `makepkg`）。
 - P0 已全部完成；P1 只剩 FAT32 `wbfs/` 库的界面接线；P2 剩 GTK 翻译、
@@ -30,7 +342,7 @@
 - 空状态必须给出原因与下一步动作（扫描 / 清除搜索）。
 - 文案英文 msgid，Qt 侧用 `.ts`/`.qm` 翻译（简体中文已完成；GTK 侧 gettext 独立）。
 
-## 3. 模块拆分（0.2）
+## 3. 模块拆分（0.3）
 
 | 文件 | 职责 |
 | --- | --- |

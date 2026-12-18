@@ -1,4 +1,205 @@
+# Testing and smoke-run guide
+
+**English** | [中文](#测试与冒烟运行说明)
+
+For Wiithon-NG development and packaging: how to run pytest locally, start the
+Qt interface headless, and which cases cover each scenario. Related conventions
+are in [TODO-pyside6.md](TODO-pyside6.md) §6.
+
+## 1. Environment setup
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -U pip
+pip install PySide6 SQLAlchemy pytest
+```
+
+- Python 3.10+; this integration round was verified with Python 3.13 +
+  PySide6 6.11.3 + SQLAlchemy 2.0.
+- **GTK3 is not a prerequisite**: `util.py` loads GTK lazily, so
+  `wiithon_ng.py`, `wiithon_ng.repository` and the whole pytest suite run on a
+  host without PyGObject/GTK3. After `python -c "import util"`, `gi` is not in
+  `sys.modules`.
+- **System graphics libraries**: PySide6 needs `libEGL.so.1` / `libGL.so.1`
+  (also in headless mode). Debian/Ubuntu: `sudo apt install libegl1 libgl1`;
+  Arch: `mesa`.
+- No `make compile` and no `wwt`/`wbfs_file` binaries are required: the tests
+  use fake scripts instead of the detector and wrapper.
+- `.venv/` and `.pytest_cache/` are in `.gitignore`; do not commit them.
+
+## 2. Running the tests
+
+All tests live in `tests/` at the repository root (`testpaths = tests` in
+`pytest.ini`), so a single `pytest` run collects the data layer, task layer,
+models, settings and headless UI cases.
+
+```bash
+# Full suite (QT_QPA_PLATFORM=offscreen is set by tests/conftest.py)
+python -m pytest -q
+
+# Data layer only (read/write and the four sync scenarios)
+python -m pytest -q tests/test_data_layer.py tests/test_repository_sync.py
+
+# Headless UI smoke test only
+QT_QPA_PLATFORM=offscreen python -m pytest -q tests/test_smoke_offscreen.py
+
+# Or use the Makefile
+make test        # full suite
+make qt-check    # compileall + headless smoke test
+```
+
+Expected result for 0.3:
+
+```text
+488 passed, 1 skipped
+```
+
+- `tests/conftest.py` redirects `HOME` to a temporary directory, so the real
+  `~/.wiithon-ng` and the delete/create side effects of importing `config` are
+  avoided.
+- `tests/test_no_gtk_in_qt.py` imports `wiithon_ng.repository` in a subprocess
+  with `gi`/`gi_compat` blocked and statically scans the Qt sources for imports;
+  it passes now that `util` loads GTK lazily (no xfail any more).
+- GTK3 is not required, so nothing is skipped for it; only the UI cases would
+  skip with a reason if PySide6 were missing. The only skip is
+  `tests/test_srcinfo.py` comparing the real `.SRCINFO` when `makepkg` is
+  unavailable.
+- Known flake: `tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
+  can fail on loaded/slow machines due to the race between cancellation and
+  worker dequeue; it is stable when run alone (see
+  [TODO-pyside6.md](TODO-pyside6.md) §8).
+
+CI is a separate `.github/workflows/ci.yml`: on push/PR to `main` it installs
+Python 3.13, PySide6, SQLAlchemy, pytest and the Qt runtime libraries
+`libegl1`/`libgl1`, then runs the same
+`QT_QPA_PLATFORM=offscreen python -m pytest -q` as locally. The release
+workflow `build-packages.yml` stays independent and does not build packages in
+CI.
+
+## 3. Scenario matrix (fake detector / wrapper)
+
+| Scenario | Test case | Key assertions |
+| --- | --- | --- |
+| No hardware | `test_no_hardware_keeps_existing_library` | `refreshed == False`; existing partitions and games are kept |
+| WBFS only | `test_wbfs_only_populates_library` | partition `kind == wbfs`; game count/title/ID stored |
+| FAT32 + WBFS | `test_fat32_and_wbfs_partitions_are_listed_separately` | the two partitions have separate lists and filter correctly by device |
+| FAT32 + `wbfs/` directory | `test_reported_layout_is_detected_and_listed` | paths with two consecutive spaces, Chinese text, single quotes, parentheses or brackets still store partitions and games |
+| `ls` failure | `test_ls_failure_does_not_wipe_games` | space data is updated, existing games are not wiped (TODO §9 regression) |
+
+Additionally:
+
+- `tests/test_data_layer.py`: write operations (rename title/IDGAME, delete,
+  add, extract, format) and end-to-end behaviour with the fake wrapper.
+- `tests/test_models.py`, `tests/test_game_model.py`: search/partition
+  filtering (case-insensitive, title and IDGAME) and column sorting.
+- `tests/test_no_gtk_in_qt.py`: statically scans `wiithon_ng/*.py` and
+  `wiithon_ng.py` to forbid `gi` / `gtk` / `gi_compat` imports and verifies in a
+  subprocess that no GTK is imported.
+- `tests/test_settings_dialog.py`, `tests/test_window_state.py`,
+  `tests/test_details_panel.py`: settings dialog, column-width/partition
+  memory, empty details state.
+- `tests/test_smoke_offscreen.py`: main window construction, refresh thread
+  settling, empty state, list and details with data (no WIITDB metadata, no
+  cover fallback).
+- `tests/test_write_actions.py`: main-window write integration — actions
+  enabled by selection/partition, cancelling delete and format confirmations,
+  add/extract task progress and cancellation, refresh and selection restore
+  after success, error display on failure; busy progress dialog and Cancel
+  button for rename/delete/format (sets the cancel event, closes the dialog),
+  `RepositoryCancelled` only shows "Operation cancelled" instead of an error
+  box, forced refresh after cancellation (format cancellation relies on
+  `sync_library` re-detecting the partition type) and action-state restore.
+- `tests/test_ui_precheck.py`: P0 pre-check wiring — summarise and skip
+  duplicate games, duplicate files in one batch, corrupt images/non-Wii images
+  and missing files before adding; compute the extract target from
+  `FORMATO_WBFS_SALIDA`, block non-writable targets, insufficient space, the
+  FAT 4 GiB limit and unpredictable layouts, and show the actual target path in
+  the status bar on success.
+- `tests/test_clone_convert_ui.py`: clone/convert wiring — clone enabled by
+  WBFS source/target partition and wrapper availability, target selection,
+  confirmation/cancellation, progress and cancellation, refresh the target
+  partition and reselect the cloned game on success; conversion only offers
+  supported format pairs and covers confirmation and cancellation, pre-check
+  and execution failures, and the actual output path on success.
+- `tests/test_fat32_ui.py`: empty FAT32 wiring — the sidebar distinguishes empty
+  FAT32, existing read-only `wbfs/` libraries and unmounted devices (unmounted
+  entries are not selectable); add/delete/rename/extract/clone and the details
+  buttons stay disabled on empty FAT32 while format is enabled; both format
+  confirmations can be cancelled, confirming calls
+  `repository.format_partition`, shows a progress dialog, Cancel stops the
+  tool, and success refreshes and switches the sidebar to the new WBFS
+  partition; key zh_CN strings are translated.
+- `tests/test_detect_paths.py`: detection-chain regression — `wbfs/` directory
+  layout, mount points with spaces/quotes and detection script paths,
+  partition records without space data, `WIITHON_NG_WRAPPER` propagation.
+- `tests/test_tasks_*.py`, `tests/test_progress.py`, `tests/test_device.py`:
+  task queue, progress parsing, cancellation and partition locks.
+
+## 4. Manual headless smoke test
+
+Minimal verification without pytest (equivalent to the snippet in TODO §6):
+
+```bash
+QT_QPA_PLATFORM=offscreen python3 - <<'PY'
+import time
+from PySide6.QtWidgets import QApplication
+from wiithon_ng.main_window import MainWindow
+from wiithon_ng.theme import apply_theme
+app = QApplication([])
+apply_theme(app)
+w = MainWindow(); w.show()
+deadline, started = time.time() + 25, False
+while time.time() < deadline:
+    app.processEvents()
+    started = started or w._thread is not None
+    if started and w._thread is None:
+        break
+    time.sleep(0.02)
+assert started and w._thread is None, "refresh thread did not finish"
+print(w.empty_title.text(), "|", w.status_counts.text())
+w.close(); app.processEvents()
+print("smoke ok")
+PY
+```
+
+Current output with the real detector:
+
+```text
+No WBFS partition found | 0 partitions · 0 games · DB v7
+smoke ok
+```
+
+## 5. Packaging notes
+
+```bash
+make run-qt      # start the PySide6 interface: python3 wiithon_ng.py
+make qt-compile  # python3 -m compileall -q wiithon_ng wiithon_ng.py
+```
+
+- Arch: `packaging/arch/PKGBUILD` depends on `pyside6` and installs
+  `wiithon_ng/`, `wiithon_ng.py` and `wiithon_ng/translations/*.qm`, plus a
+  `/usr/bin/wiithon-ng` launcher (legacy GTK entry point:
+  `/usr/bin/wiithon-ng-gtk`). `tests/test_packaging_layout.py` parses the
+  install rules and simulates the `install` layout to prevent the "the source
+  has `.qm` files but the package does not" regression.
+- Debian: `debian/control` only keeps the legacy GTK3 entry point and is marked
+  as not actively maintained; ship the Qt work through Arch packaging or run
+  `python3 wiithon_ng.py` directly.
+
+## 6. Pre-release hardware acceptance
+
+The automated tests use a fake detector/wrapper and cannot cover real USB
+media, partition formats or failure recovery. Before a release, follow
+[ACCEPTANCE-hardware.md](ACCEPTANCE-hardware.md) to manually run add, delete,
+rename, extract and format on WBFS and FAT32 media, plus the cancellation,
+failure and out-of-space scenarios, and keep the record as the release basis.
+
+---
+
 # 测试与冒烟运行说明
+
+[English](#testing-and-smoke-run-guide) | **中文**
 
 面向 Wiithon-NG 开发与打包：如何在本地跑 pytest、无头启动 Qt 界面，以及各场景
 对应的用例。相关约定见 [TODO-pyside6.md](TODO-pyside6.md) §6。
@@ -42,7 +243,7 @@ make test        # 全量
 make qt-check    # compileall + 无头冒烟
 ```
 
-当前 0.2 的预期结果：
+当前 0.3 的预期结果：
 
 ```text
 488 passed, 1 skipped
