@@ -22,7 +22,10 @@ from sqlalchemy.orm import sessionmaker
 
 import config
 import util
-from qt_app.tasks import CommandError, run_command
+from qt_app.progress import parse_progress
+from qt_app.tasks import (
+    CommandError, ToolUnavailable, require_tool, run_command, tool_available,
+)
 from wiitdb_schema import (
     Juego, JuegoDescripcion, JuegoWIITDB, Particion, Preferencia,
 )
@@ -148,6 +151,75 @@ class ExtractTarget:
 
 
 @dataclass(frozen=True)
+class CloneTarget:
+    '''Validation of a 1:1 clone before anything is written.
+
+    Both partitions must be WBFS: the bundled wrapper copies WBFS blocks, so it
+    can neither read the FAT32 ``wbfs/`` folder layout nor create it on the
+    target.  FAT32 targets must be formatted as WBFS first.
+    '''
+    source: str
+    target: str
+    idgame: str = ''
+    title: str = ''
+    source_kind: str = ''
+    target_kind: str = ''
+    required_bytes: int = 0
+    free_bytes: int = -1
+    existing: bool = False
+    errors: tuple = ()
+    warnings: tuple = ()
+
+    @property
+    def ok(self):
+        return not self.errors
+
+    @property
+    def message(self):
+        return '\n'.join(self.errors)
+
+
+@dataclass(frozen=True)
+class ConvertTarget:
+    '''Predicted destination of an image conversion plus its problems.
+
+    `path` is empty when the name cannot be predicted (unsupported pair or an
+    unreadable disc header); the caller must then refuse the conversion.
+    '''
+    origin: str
+    origin_format: str
+    target_format: str
+    path: str
+    tool: str = ''
+    predictable: bool = True
+    existing: bool = False
+    overwrite: bool = False
+    filesystem: str = ''
+    free_bytes: int = -1
+    required_bytes: int = 0
+    errors: tuple = ()
+    warnings: tuple = ()
+
+    @property
+    def ok(self):
+        return not self.errors
+
+    @property
+    def message(self):
+        return '\n'.join(self.errors)
+
+
+@dataclass(frozen=True)
+class ConvertResult:
+    '''Created file of a conversion.'''
+    origin: str
+    path: str
+    target_format: str
+    size_bytes: int = 0
+    warnings: tuple = ()
+
+
+@dataclass(frozen=True)
 class PartitionInfo:
     device: str
     kind: str
@@ -196,6 +268,16 @@ class GameDetails:
                     self.release, self.genres, self.players, self.synopsis))
 
 
+@dataclass(frozen=True)
+class CloneResult:
+    '''Outcome of a clone plus the partition whose library went stale.'''
+    game: GameInfo
+    source_device: str
+    target_device: str
+    refresh_device: str
+    warnings: tuple = ()
+
+
 @contextmanager
 def _session():
     session = _Session()
@@ -226,7 +308,8 @@ def _run(command, timeout=60, cwd=None, env=None):
     return proceso.returncode, lineas
 
 
-def _run_checked(command, timeout=600, cwd=None, cancel=None):
+def _run_checked(command, timeout=600, cwd=None, cancel=None,
+                 on_progress=None):
     '''Run a write command, raising RepositoryError with its output on failure.
 
     The helper runs through `tasks.run_command`, which polls the child instead
@@ -234,14 +317,24 @@ def _run_checked(command, timeout=600, cwd=None, cancel=None):
     and reaped.  Cancellation raises `RepositoryCancelled`; the database
     transaction is rolled back by `_session`, but the partition may already
     hold a partial change (the bundled tools are not transactional), so the
-    caller must refresh the library afterwards.
+    caller must refresh the library afterwards.  *on_progress* receives a
+    `qt_app.progress.Progress` for every output line that carries one.
     '''
     if cancel is not None and cancel.is_set():
         raise RepositoryCancelled(
             '%s was cancelled before it started' % command)
+
+    def _on_line(linea):
+        if on_progress is None:
+            return
+        progreso = parse_progress(linea)
+        if progreso is not None:
+            on_progress(progreso)
+
     try:
         resultado = run_command(command, timeout=timeout, cwd=cwd,
-                                cancel=cancel, shell=True)
+                                cancel=cancel, shell=True,
+                                on_line=_on_line if on_progress else None)
     except CommandError as error:
         raise RepositoryError('Could not run %s: %s' % (command, error))\
             from error
@@ -684,6 +777,27 @@ def wbfs_output_layout(wbfs_format=DEFAULT_WBFS_OUTPUT):
     return layout
 
 
+def _wbfs_layout_name(title, idgame, layout, extension='.wbfs'):
+    '''Reproduce wbfs_file's `layout_fmt` + directory naming for one disc.
+
+    Used both by extraction (``-l`` layout from `FORMATO_WBFS_SALIDA`) and by
+    conversion (the tool's default ``d2`` layout when no ``-l`` is passed).
+    '''
+    titulo = _wbfs_file_title(title)
+    if layout == 'f0':
+        return '%s%s' % (idgame, extension)
+    if layout == 'f1':
+        return '%s_%s%s' % (idgame, titulo, extension)
+    if layout == 'f2':
+        return '%s [%s]%s' % (titulo, idgame, extension)
+    carpeta = {
+        'd0': idgame,
+        'd1': '%s_%s' % (idgame, titulo),
+        'd2': '%s [%s]' % (titulo, idgame),
+    }[layout]
+    return os.path.join(carpeta, '%s%s' % (idgame, extension))
+
+
 def extract_relative_path(game, formato='iso', wbfs_format=DEFAULT_WBFS_OUTPUT):
     '''Return the path the bundled tool writes, relative to the destination.'''
     if formato == 'iso':
@@ -694,21 +808,8 @@ def extract_relative_path(game, formato='iso', wbfs_format=DEFAULT_WBFS_OUTPUT):
     if formato == 'wdf':
         return '%s [%s].wdf' % (_wwt_file_title(game.title), game.idgame)
     if formato == 'wbfs':
-        layout = wbfs_output_layout(wbfs_format)
-        idgame = game.idgame
-        titulo = _wbfs_file_title(game.title)
-        if layout == 'f0':
-            return '%s.wbfs' % idgame
-        if layout == 'f1':
-            return '%s_%s.wbfs' % (idgame, titulo)
-        if layout == 'f2':
-            return '%s [%s].wbfs' % (titulo, idgame)
-        carpeta = {
-            'd0': idgame,
-            'd1': '%s_%s' % (idgame, titulo),
-            'd2': '%s [%s]' % (titulo, idgame),
-        }[layout]
-        return os.path.join(carpeta, '%s.wbfs' % idgame)
+        return _wbfs_layout_name(game.title, game.idgame,
+                                 wbfs_output_layout(wbfs_format))
     raise RepositoryError('Unsupported extract format: %s' % formato)
 
 
@@ -1308,4 +1409,492 @@ def format_partition(partition, cancel_event=None):
         _refresh_partition_usage(session, particion)
         session.flush()
         return _partition_info(session, particion)
+
+
+# --------------------------------------------------------------------- cloning
+#
+# 1:1 clone = the bundled wrapper copies the WBFS blocks of one game from the
+# source partition to the target partition:
+#
+#     wiithon_wrapper -p <source> clonar <IDGAME> <target>
+#
+# Semantics and limits:
+#
+# * both partitions must be formatted as WBFS (`kind == 'wbfs'`); the wrapper
+#   copies WBFS blocks and cannot read from - or create - the FAT32
+#   `<mount>/wbfs` folder layout used by USB loaders;
+# * a FAT32 target has to be formatted as WBFS first (`format_partition`),
+#   which erases it; a FAT32 source cannot be cloned at all (extract it to an
+#   image, then add it to the target);
+# * source and target must be different partitions;
+# * the game must still be in the source library and the same IDGAME must not
+#   already exist in the target (the wrapper refuses it, this rejects it
+#   before any block is written);
+# * the target needs at least the stored game size free; a target whose free
+#   space is unknown (detector could not run `df`) only warns;
+# * only the target library becomes stale: `CloneTarget`/`CloneResult` name it
+#   so the UI can refresh that partition instead of the whole library;
+# * the tools are not transactional: a cancelled/failed clone can leave a
+#   partially written disc on the target, so callers must refresh the library
+#   and treat the target content as unknown.
+
+def _as_device(target):
+    '''Accept a PartitionInfo, a GameInfo or a plain device path.'''
+    device = getattr(target, 'device', target)
+    return '' if device is None else str(device)
+
+
+def _gb_to_bytes(gb):
+    try:
+        valor = float(gb or 0.0)
+    except (TypeError, ValueError):
+        return 0
+    if valor <= 0:
+        return 0
+    return int(round(valor * 1024 ** 3))
+
+
+def clone_target(game, target):
+    '''Validate a 1:1 clone of *game* into the *target* partition.
+
+    Read-only: nothing is copied and no row is touched.  Returns a
+    `CloneTarget` whose `errors` explain every blocking problem (unsupported
+    partition type, same partition, game already in the target, not enough
+    free space) and whose `warnings` cover values that could not be checked.
+    '''
+    origen_device = _as_device(game)
+    destino_device = _as_device(target)
+    vacio = CloneTarget(source=origen_device, target=destino_device)
+
+    if not origen_device or not destino_device:
+        return CloneTarget(
+            source=origen_device, target=destino_device,
+            errors=('A source game and a target partition are required',))
+
+    with _session() as session:
+        try:
+            origen = _require_partition(session, origen_device)
+            destino = _require_partition(session, destino_device)
+            juego = _require_game(session, game)
+        except RepositoryError as error:
+            return CloneTarget(origen_device, destino_device,
+                               errors=(str(error),))
+
+        errores = []
+        avisos = []
+        idgame = juego.idgame or ''
+        titulo = juego.title or ''
+
+        if origen.device == destino.device:
+            errores.append(
+                'The source and target partitions are the same: %s'
+                % origen.device)
+        if (origen.tipo or '') != 'wbfs':
+            errores.append(
+                'The source partition %s is %s; cloning needs a WBFS partition '
+                '(the FAT32 wbfs/ folder layout cannot be read by the wrapper)'
+                % (origen.device, origen.tipo or 'not WBFS'))
+        if (destino.tipo or '') != 'wbfs':
+            errores.append(
+                'The target partition %s is %s; format it as WBFS first, the '
+                'wrapper cannot clone into a FAT32 wbfs/ folder'
+                % (destino.device, destino.tipo or 'not WBFS'))
+
+        existente = session.query(Juego).filter(
+            Juego.idParticion == destino.idParticion,
+            Juego.idgame == idgame).first()
+        if existente is not None:
+            errores.append(
+                'Game %s is already in %s' % (idgame, destino.device))
+
+        requerido = _gb_to_bytes(juego.size)
+        libre = _gb_to_bytes(destino.libre)
+        if requerido <= 0:
+            avisos.append(
+                'The size of %s is unknown; free space was not verified'
+                % (idgame or titulo or 'the game'))
+        elif float(destino.total or 0.0) <= 0:
+            avisos.append(
+                'The free space of %s is unknown; it was not verified'
+                % destino.device)
+        elif libre < requerido:
+            errores.append(
+                'Not enough free space to clone %s: %.2f GiB required, '
+                '%.2f GiB available'
+                % (idgame, requerido / 1024 ** 3, libre / 1024 ** 3))
+
+        return CloneTarget(
+            source=origen.device,
+            target=destino.device,
+            idgame=idgame,
+            title=titulo,
+            source_kind=origen.tipo or '',
+            target_kind=destino.tipo or '',
+            required_bytes=requerido,
+            free_bytes=libre,
+            existing=existente is not None,
+            errors=tuple(errores),
+            warnings=tuple(avisos),
+        )
+
+
+def clone_game(game, target, cancel_event=None, on_progress=None):
+    '''Clone one game 1:1 into *target* and refresh the target library.
+
+    `clone_target()` is checked first, so an unsupported partition, a
+    duplicate IDGAME, the same partition or a full target is rejected before
+    the wrapper runs.  *cancel_event* stops the helper and raises
+    `RepositoryCancelled`; *on_progress* receives `Progress` values parsed from
+    the helper output.  The database transaction is rolled back on failure,
+    but a cancelled clone may leave a partial disc on the target, so the
+    caller must refresh the library.  Returns a `CloneResult` whose
+    `refresh_device` is the target partition.
+    '''
+    objetivo = clone_target(game, target)
+    if not objetivo.ok:
+        raise RepositoryError(objetivo.message)
+
+    with _write_lock, _session() as session:
+        origen = _require_partition(session, objetivo.source)
+        destino = _require_partition(session, objetivo.target)
+        juego = _require_game(session, game)
+        try:
+            require_tool(config.WBFS_APP, 'wiithon_wrapper')
+        except ToolUnavailable as error:
+            raise RepositoryError(str(error)) from error
+
+        _run_checked(
+            _cmd(config.WBFS_APP, '-p', origen.device, 'clonar',
+                 juego.idgame, destino.device),
+            timeout=7200, cancel=cancel_event, on_progress=on_progress)
+
+        if not _reload_partition_games(session, destino):
+            raise RepositoryError(
+                '%s was cloned to %s but the target library could not be '
+                'listed; refresh it' % (juego.idgame, destino.device))
+        _refresh_partition_usage(session, destino)
+
+        clonado = session.query(Juego).filter(
+            Juego.idParticion == destino.idParticion,
+            Juego.idgame == juego.idgame).first()
+        if clonado is None:
+            raise RepositoryError(
+                '%s was cloned to %s but could not be found afterwards'
+                % (juego.idgame, destino.device))
+        return CloneResult(
+            game=_game_info(clonado),
+            source_device=origen.device,
+            target_device=destino.device,
+            refresh_device=destino.device,
+            warnings=objetivo.warnings,
+        )
+
+
+# ---------------------------------------------------------------- conversions
+#
+# The old GTK converter called the bundled tools directly; these are the same
+# commands, with the output name predicted before anything is written:
+#
+#   ISO  -> WBFS   wbfs_file <iso> convert <dir>        default d2 layout
+#   WBFS -> ISO    wbfs_file [-w] <wbfs> convert <dir>  default d2 layout
+#   ISO  -> WDF    iso2wdf -oP <iso> -d <dir>/<stem>.wdf
+#   WDF  -> ISO    wdf2iso -oP <wdf> -d <dir>/<stem>.iso
+#
+# `wbfs_file` names its output from the disc header title and IDGAME using its
+# default d2 layout (`<title> [<id>]/<id>.<ext>`); the two wwt tools take the
+# explicit output name passed with -d, derived from the origin file name.
+# ISO output on FAT is refused because a Wii ISO is larger than the 4 GiB
+# per-file limit.
+#
+# Pairs that no bundled tool implements (WBFS->WDF, WDF->WBFS, ISO->ISO, ...)
+# are rejected before any tool runs.
+
+_DISC_HEADER_SIZE = 0x60
+_CONVERT_WBFS_LAYOUT = 'd2'
+_WBFS_CONVERT_PAIRS = frozenset((('iso', 'wbfs'), ('wbfs', 'iso')))
+_CONVERT_TOOLS = {
+    ('iso', 'wbfs'): ('WBFS_FILE', 'wiithon_wbfs_file'),
+    ('wbfs', 'iso'): ('WBFS_FILE', 'wiithon_wbfs_file'),
+    ('iso', 'wdf'): ('ISO_TO_WDF', 'wiithon_iso2wdf'),
+    ('wdf', 'iso'): ('WDF_TO_ISO', 'wiithon_wdf2iso'),
+}
+
+
+@dataclass(frozen=True)
+class DiscHeader:
+    '''IDGAME and title read from a Wii disc header (0x00 / 0x20).'''
+    idgame: str
+    title: str
+
+
+def read_disc_header(path):
+    '''Read the Wii disc header embedded in an ISO or WBFS image.
+
+    WDF keeps the header inside its first data chunk, which is why it is not
+    supported here; conversions from WDF use the origin file name instead.
+    Raises `RepositoryError` for unreadable or non-Wii images.
+    '''
+    origen = os.path.abspath(path or '')
+    formato = detect_format(origen)
+    if formato == 'iso':
+        try:
+            datos = _read_at(origen, 0, _DISC_HEADER_SIZE)
+        except OSError as error:
+            raise RepositoryError(
+                'Could not read %s: %s' % (origen, error)) from error
+    elif formato == 'wbfs':
+        try:
+            cabecera = _read_at(origen, 0, _WBFS_HEADER_SIZE)
+            if len(cabecera) < _WBFS_HEADER_SIZE or cabecera[:4] != b'WBFS':
+                raise RepositoryError(
+                    '%s is not a WBFS image (bad magic)' % origen)
+            datos = _read_at(origen, 1 << cabecera[8], _DISC_HEADER_SIZE)
+        except OSError as error:
+            raise RepositoryError(
+                'Could not read %s: %s' % (origen, error)) from error
+    else:
+        raise RepositoryError(
+            'Cannot read the disc header of %s: unsupported image format'
+            % origen)
+    if len(datos) < _DISC_HEADER_SIZE:
+        raise RepositoryError(
+            '%s is too small to hold a Wii disc header' % origen)
+    idgame = datos[:6].decode('ascii', 'replace')
+    if not _IDGAME_RE.match(idgame):
+        raise RepositoryError('Could not read the game ID of %s' % origen)
+    # The tools stop the title at the first NUL byte (strlen on the 64-byte
+    # field); surrogateescape keeps non-ASCII bytes intact for the file name.
+    titulo = datos[0x20:_DISC_HEADER_SIZE].split(b'\0', 1)[0]
+    return DiscHeader(idgame=idgame,
+                      title=titulo.decode('utf-8', 'surrogateescape'))
+
+
+def convert_output_path(origin, target_format, output_dir):
+    '''Return the file a conversion writes, before anything is created.
+
+    Raises `RepositoryError` for an unknown origin format, a pair no bundled
+    tool implements, or an ISO/WBFS origin whose disc header cannot be read
+    (the wbfs_file name depends on it).
+    '''
+    origen = os.path.abspath(origin or '')
+    formato = detect_format(origen)
+    if formato is None:
+        raise RepositoryError('Unsupported image format: %s' % origin)
+    if (formato, target_format) not in _CONVERT_TOOLS:
+        raise RepositoryError(
+            'Cannot convert %s to %s'
+            % (formato.upper(), str(target_format or '?').upper()))
+    destino = os.path.abspath(output_dir or '.')
+    if (formato, target_format) in _WBFS_CONVERT_PAIRS:
+        cabecera = read_disc_header(origen)
+        return os.path.join(destino, _wbfs_layout_name(
+            cabecera.title, cabecera.idgame, _CONVERT_WBFS_LAYOUT,
+            '.%s' % target_format))
+    nombre = os.path.splitext(os.path.basename(origen))[0]
+    return os.path.join(destino, '%s.%s' % (nombre, target_format))
+
+
+def convert_target(origin, target_format, output_dir, overwrite=False):
+    '''Validate an ISO/WBFS/WDF conversion without writing anything.
+
+    Returns a `ConvertTarget` with the predicted `path` and every problem
+    found: an unsupported pair, a missing image or destination folder, a
+    missing bundled tool, an unreadable disc header, an existing output file
+    (unless *overwrite*), the FAT 4 GiB limit and the free-space check.
+    `predictable` is False when the output name cannot be trusted.
+    '''
+    origen = os.path.abspath(origin or '')
+    destino = os.path.abspath(output_dir or '.')
+    formato = detect_format(origen)
+    herramienta_attr, herramienta_nombre = _CONVERT_TOOLS.get(
+        (formato, target_format), ('', ''))
+
+    base = dict(origin=origen, origin_format=formato or '',
+                target_format=str(target_format or ''),
+                tool=herramienta_nombre, overwrite=overwrite)
+    if not herramienta_attr:
+        return ConvertTarget(
+            path='', predictable=False, **base,
+            errors=('Cannot convert %s to %s'
+                    % ((formato or '?').upper(),
+                       str(target_format or '?').upper()),))
+    if not os.path.isfile(origen):
+        return ConvertTarget(
+            path='', predictable=False, **base,
+            errors=('Image not found: %s' % origin,))
+
+    errores = []
+    avisos = []
+    try:
+        salida = convert_output_path(origen, target_format, destino)
+    except RepositoryError as error:
+        return ConvertTarget(path='', predictable=False, **base,
+                             errors=(str(error),))
+
+    herramienta = getattr(config, herramienta_attr, '')
+    try:
+        require_tool(herramienta, herramienta_nombre)
+    except ToolUnavailable as error:
+        errores.append(str(error))
+
+    if not os.path.isdir(destino):
+        errores.append('Destination folder does not exist: %s' % output_dir)
+
+    sonda = probe_image(origen)
+    errores.extend(sonda.errors)
+    avisos.extend(sonda.warnings)
+
+    existente = os.path.exists(salida)
+    if existente and os.path.isdir(salida):
+        errores.append('%s is a directory, not a convertible file' % salida)
+    elif existente and not overwrite:
+        errores.append('%s already exists' % salida)
+
+    sistema = _filesystem_of(destino)
+    libre = _free_bytes(destino)
+    if target_format == 'iso':
+        requerido = _ISO_REQUIRED_BYTES
+        try:
+            tamano_origen = os.path.getsize(origen)
+        except OSError:
+            tamano_origen = 0
+        if tamano_origen > _ISO_REQUIRED_BYTES:
+            avisos.append(
+                'The source is larger than a single-layer disc; the ISO may '
+                'need more space than estimated')
+    else:
+        try:
+            requerido = os.path.getsize(origen)
+        except OSError:
+            requerido = 0
+        if requerido <= 0:
+            avisos.append(
+                'The size of %s is unknown; free space was not verified'
+                % os.path.basename(origen))
+
+    if requerido > 0 and sistema in _FAT_FILESYSTEMS \
+            and requerido > _FAT_MAX_FILE_BYTES:
+        errores.append(
+            '%s cannot store a %s file larger than 4 GiB; use NTFS/ext4 or '
+            'convert to WBFS/WDF instead'
+            % (sistema, target_format.upper()))
+    if requerido > 0 and libre >= 0 and libre < requerido:
+        errores.append(
+            'Not enough free space to convert to %s: %.2f GiB required, '
+            '%.2f GiB available'
+            % (target_format.upper(), requerido / 1024 ** 3,
+               libre / 1024 ** 3))
+
+    return ConvertTarget(
+        path=salida,
+        predictable=True,
+        existing=existente,
+        filesystem=sistema,
+        free_bytes=libre,
+        required_bytes=requerido,
+        errors=tuple(errores),
+        warnings=tuple(avisos),
+        **base,
+    )
+
+
+def _convert_command(origin, target_format, output_dir, output_path,
+                     overwrite=False):
+    '''Build the argv for one supported conversion (no shell string).'''
+    formato = detect_format(origin)
+    if target_format == 'wbfs':
+        return _cmd(config.WBFS_FILE, origin, 'convert', output_dir)
+    if target_format == 'iso' and formato == 'wbfs':
+        partes = [config.WBFS_FILE]
+        if overwrite:
+            partes.append('-w')
+        partes += [origin, 'convert', output_dir]
+        return _cmd(*partes)
+    if target_format == 'iso':
+        return _cmd(config.WDF_TO_ISO, '-oP', origin, '-d', output_path)
+    return _cmd(config.ISO_TO_WDF, '-oP', origin, '-d', output_path)
+
+
+def _discard_partial_output(path, before, created_dir=None):
+    '''Remove a half-written conversion output after a failure.
+
+    Only files that did not exist before the run are removed, so a failed
+    overwrite never deletes data the user already had.  A directory created by
+    the tool (the wbfs_file d2 layout) is removed when it is empty.
+    '''
+    if path in before:
+        return
+    try:
+        if os.path.isfile(path):
+            os.remove(path)
+    except OSError:
+        return
+    if created_dir:
+        try:
+            if os.path.isdir(created_dir) and not os.listdir(created_dir):
+                os.rmdir(created_dir)
+        except OSError:
+            pass
+
+
+def convert_image(origin, target_format, output_dir, overwrite=False,
+                  cancel_event=None, on_progress=None):
+    '''Convert an ISO/WBFS/WDF image and return the created `ConvertResult`.
+
+    `convert_target()` is validated first, so unsupported pairs, missing
+    tools, an existing output (unless *overwrite*) and a full/too-small
+    destination are rejected before the tool runs.  *cancel_event* stops the
+    helper and raises `RepositoryCancelled`; a partially written output is
+    removed so a retry does not trip over it.  When the tool names the file
+    from the disc header and the predicted name is wrong, the single new file
+    with the right extension is adopted; no or several candidates are an
+    error, like `extract_game`.
+    '''
+    objetivo = convert_target(origin, target_format, output_dir,
+                              overwrite=overwrite)
+    if not objetivo.ok:
+        raise RepositoryError(objetivo.message)
+
+    destino = os.path.abspath(output_dir or '.')
+    salida = objetivo.path
+    padre = os.path.dirname(salida)
+    extension = os.path.splitext(salida)[1].lower()
+    padre_nuevo = not os.path.isdir(padre)
+    antes = _extraction_outputs(destino, padre, extension)
+    comando = _convert_command(objetivo.origin, target_format, destino, salida,
+                               overwrite=overwrite)
+
+    with _write_lock:
+        try:
+            _run_checked(comando, timeout=7200, cancel=cancel_event,
+                         on_progress=on_progress)
+        except RepositoryError:
+            _discard_partial_output(salida, antes,
+                                    created_dir=padre if padre_nuevo else None)
+            raise
+
+        if not os.path.exists(salida):
+            creados = sorted(_extraction_outputs(destino, padre, extension)
+                             - antes)
+            if len(creados) == 1:
+                salida = creados[0]
+            elif not creados:
+                raise RepositoryError(
+                    'Conversion finished but %s was not created' % salida)
+            else:
+                raise RepositoryError(
+                    'Conversion finished but the output file is ambiguous: %s'
+                    % ', '.join(creados))
+
+    try:
+        tamano = os.path.getsize(salida)
+    except OSError:
+        tamano = 0
+    return ConvertResult(
+        origin=objetivo.origin,
+        path=salida,
+        target_format=target_format,
+        size_bytes=tamano,
+        warnings=objetivo.warnings,
+    )
 
