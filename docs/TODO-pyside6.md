@@ -196,8 +196,15 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
 - `repository.sync_library()` 只在检测到分区时裁剪数据库；分区存在而
   `wiithon_wrapper ls` 失败时不会清空游戏，只更新空间数据——已由
   `tests/test_repository_sync.py` 的 `ls` 失败用例覆盖。
-- 检测脚本 `wiithon_autodetectar*.sh` 中 wrapper 路径硬编码为
-  `/usr/share/wiithon/wiithon_wrapper`，从仓库直接运行无法探测。
+- 检测脚本 `wiithon_autodetectar*.sh` 不再把 wrapper 写死为
+  `/usr/share/wiithon/wiithon_wrapper`：优先用 `WIITHON_WRAPPER`（Qt 侧传
+  `config.WBFS_APP`），其次脚本同目录，最后才是系统安装路径。`df` 失败时分区的
+  三个空间字段输出为 `0.0;@;0.0;@;0.0`，Qt 侧也接受缺字段的记录，避免把“有分区
+  但读不到”当成“无分区”。
+- FAT32 分区的 `wbfs/` 目录布局（`<挂载点>/wbfs/<游戏>/*.wbfs`，USB Loader
+  风格）由 `repository.detect_wbfs_folders()` 走挂载表识别并扫描目录入库，不经过
+  shell，空格/中文/单引号/括号都安全；该布局目前只读（增删改仍走 WBFS wrapper，
+  不可用）。
 - `Juego`/`Particion` 构造器依赖 `;@;` 分隔的 3/7 字段，字段缺失靠异常兜底；
   上游工具输出格式变化会静默跳过。
 - `wiitdb_schema` 使用 SQLAlchemy 2.0 的 legacy `session.query` API；升级需评估。

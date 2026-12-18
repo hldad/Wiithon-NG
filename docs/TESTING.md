@@ -62,6 +62,7 @@ make qt-check    # compileall + 无头冒烟
 | 无硬件 | `test_no_hardware_keeps_existing_library` | `refreshed == False`，原有分区与游戏保留 |
 | 仅 WBFS | `test_wbfs_only_populates_library` | 分区 `kind == wbfs`，游戏数/标题/ID 写入 |
 | FAT32 + WBFS | `test_fat32_and_wbfs_partitions_are_listed_separately` | 两个分区各自列表，按设备过滤正确 |
+| FAT32 + `wbfs/` 目录 | `test_reported_layout_is_detected_and_listed` | 路径含两个连续空格、中文、单引号、括号、方括号时分区与游戏仍入库 |
 | `ls` 失败 | `test_ls_failure_does_not_wipe_games` | 空间数据更新，已有游戏不被清空（TODO §9 回归） |
 
 外加：
@@ -76,6 +77,8 @@ make qt-check    # compileall + 无头冒烟
   `tests/test_details_panel.py`：设置对话框、列宽/分区记忆、详情空态。
 - `tests/test_smoke_offscreen.py`：主窗口构建、刷新线程收敛、空状态、
   有数据时的列表与详情（无 WIITDB 元数据、无封面降级）。
+- `tests/test_detect_paths.py`：检测链路回归——`wbfs/` 目录布局、含空格/引号
+  的挂载点与检测脚本路径、缺空间数据的分区记录、`WIITHON_WRAPPER` 传递。
 - `tests/test_tasks_*.py`、`tests/test_progress.py`、`tests/test_device.py`：
   任务队列、进度解析、取消与分区锁。
 

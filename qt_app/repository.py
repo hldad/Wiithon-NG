@@ -12,6 +12,7 @@ returns plain dataclasses, keeping ORM objects out of the Qt layer.
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import threading
 from contextlib import contextmanager
@@ -35,6 +36,14 @@ _write_lock = threading.RLock()
 
 DEFAULT_WBFS_OUTPUT = '-l f1'
 _IDGAME_RE = re.compile(r'^[A-Z0-9]{6}$')
+
+# Mount roots where removable media shows up, and the filesystems that are
+# allowed to carry a `wbfs` folder outside those roots.
+_MEDIA_ROOTS = ('/run/media/', '/media/', '/mnt/')
+_WBFS_DIR_FILESYSTEMS = frozenset(
+    ('vfat', 'msdos', 'fat', 'exfat', 'ntfs', 'ntfs3', 'fuseblk'))
+_WBFS_FILENAME_ID = re.compile(r'\[([A-Za-z0-9]{6})\]')
+_WBFS_FILENAME_START = re.compile(r'^([A-Za-z0-9]{6})(?![A-Za-z0-9])')
 
 COVER_DIRS = (
     config.HOME_WIITHON_CARATULAS_3D,
@@ -61,6 +70,9 @@ class PartitionInfo:
     total_gb: float
     vendor: str
     games: int = 0
+    # Set for FAT-style mounts whose games live in `<mount>/wbfs`; those are
+    # listed by scanning the folder, not through the WBFS wrapper.
+    library_path: str = ''
 
     @property
     def title(self):
@@ -111,12 +123,16 @@ def _session():
         session.close()
 
 
-def _run(command, timeout=60, cwd=None):
-    '''Run a shell command, returning (returncode, output lines).'''
+def _run(command, timeout=60, cwd=None, env=None):
+    '''Run an argument list (no shell), returning (returncode, output lines).
+
+    Detection and listing must not go through a shell: device paths, mount
+    points and helper locations may contain spaces, quotes or non-ASCII text.
+    '''
     try:
-        proceso = subprocess.run(command, shell=True, stdout=subprocess.PIPE,
+        proceso = subprocess.run(command, shell=False, stdout=subprocess.PIPE,
                                  stderr=subprocess.DEVNULL, timeout=timeout,
-                                 cwd=cwd, universal_newlines=True,
+                                 cwd=cwd, env=env, universal_newlines=True,
                                  errors='replace')
     except (OSError, subprocess.SubprocessError):
         return 1, []
@@ -236,18 +252,28 @@ def detect_format(path):
     return extension if extension in ('iso', 'wbfs', 'wdf') else None
 
 
-def _reload_partition_games(session, particion):
-    '''Replace the stored game list of one partition with the hardware one.'''
-    codigo, lineas = _run('%s -p %s ls' % (config.WBFS_APP, particion.device))
-    if codigo != 0:
-        return False
+def _reload_partition_games(session, particion, library_path=''):
+    '''Replace the stored game list of one partition with the hardware one.
+
+    `library_path` points at a `<mount>/wbfs` folder; those partitions keep
+    their games as `.wbfs` files and are listed by scanning the folder.  All
+    other partitions are listed by the WBFS wrapper.
+    '''
+    if library_path:
+        juegos = _scan_wbfs_dir(library_path)
+    else:
+        codigo, lineas = _run([config.WBFS_APP, '-p', particion.device, 'ls'])
+        if codigo != 0:
+            return False
+        juegos = []
+        for linea in lineas:
+            try:
+                juegos.append(Juego(_cachos(linea)))
+            except (util.SintaxisInvalida, ValueError):
+                continue
     session.query(Juego).filter(
         Juego.idParticion == particion.idParticion).delete()
-    for linea in lineas:
-        try:
-            juego = Juego(_cachos(linea))
-        except (util.SintaxisInvalida, ValueError):
-            continue
+    for juego in juegos:
         juego.particion = particion
         session.add(juego)
     session.flush()
@@ -256,7 +282,7 @@ def _reload_partition_games(session, particion):
 
 def _refresh_partition_usage(session, particion):
     '''Best-effort refresh of used/free/total GB after a write.'''
-    codigo, lineas = _run('%s -p %s df' % (config.WBFS_APP, particion.device),
+    codigo, lineas = _run([config.WBFS_APP, '-p', particion.device, 'df'],
                           timeout=20)
     if codigo != 0 or not lineas:
         return
@@ -280,24 +306,160 @@ def extracted_path(game, destination, formato='iso'):
     return os.path.join(destination, nombre)
 
 
-def detect_partitions():
-    '''Ask the bundled detector script which WBFS/FAT32 partitions exist.'''
-    _, lineas = _run(config.DETECTOR_WBFS, timeout=12)
+def _unescape_mount(campo):
+    '''Decode the octal escapes /proc/mounts uses for spaces and friends.'''
+    return re.sub(r'\\([0-7]{3})', lambda m: chr(int(m.group(1), 8)), campo)
+
+
+def _mount_table(path='/proc/mounts'):
+    '''Return (device, mount point, filesystem type) for every mount.'''
+    entradas = []
+    try:
+        with open(path, encoding='utf-8', errors='replace') as fichero:
+            for linea in fichero:
+                campos = linea.split()
+                if len(campos) >= 3:
+                    entradas.append((_unescape_mount(campos[0]),
+                                     _unescape_mount(campos[1]),
+                                     campos[2].lower()))
+    except OSError:
+        pass
+    return entradas
+
+
+def _wbfs_folder(mount_point):
+    '''Return `<mount>/wbfs` when it holds at least one `.wbfs` file.'''
+    carpeta = os.path.join(mount_point, 'wbfs')
+    if not os.path.isdir(carpeta):
+        return ''
+    for _, _, ficheros in os.walk(carpeta):
+        if any(nombre.lower().endswith('.wbfs') for nombre in ficheros):
+            return carpeta
+    return ''
+
+
+def _round_gb(cantidad):
+    return round(float(cantidad) / (1024 ** 3), 2)
+
+
+def detect_wbfs_folders(mounts=None):
+    '''Find mounted FAT-style drives that keep games in a `wbfs` folder.
+
+    The bundled wrapper only understands partitions formatted as WBFS; a drive
+    that stores one `.wbfs` file per game under `<mount>/wbfs` is invisible to
+    it.  Those drives are found from the mount table instead, so paths with
+    spaces, quotes or non-ASCII names are never handed to a shell.
+    '''
     detectadas = []
-    for linea in lineas:
-        if '/dev/' not in linea:
+    for device, punto, sistema in (mounts if mounts is not None else _mount_table()):
+        if not device.startswith('/dev/') or punto == '/':
             continue
-        cachos = _cachos(linea)
-        if len(cachos) < 6:
+        if sistema not in _WBFS_DIR_FILESYSTEMS and not punto.startswith(_MEDIA_ROOTS):
+            continue
+        carpeta = _wbfs_folder(punto)
+        if not carpeta:
+            continue
+        try:
+            uso = shutil.disk_usage(punto)
+        except OSError:
             continue
         detectadas.append(PartitionInfo(
-            device=cachos[0],
-            kind=cachos[1],
-            used_gb=_to_gb(cachos[2]),
-            free_gb=_to_gb(cachos[3]),
-            total_gb=_to_gb(cachos[4]),
-            vendor=cachos[5],
+            device=device,
+            kind='fat32',
+            used_gb=_round_gb(uso.used),
+            free_gb=_round_gb(uso.free),
+            total_gb=_round_gb(uso.total),
+            vendor=os.path.basename(punto.rstrip('/')),
+            library_path=carpeta,
         ))
+    return detectadas
+
+
+def _wbfs_idgame(fichero, carpeta):
+    for candidato in (fichero, carpeta):
+        coincidencia = (_WBFS_FILENAME_ID.search(candidato)
+                        or _WBFS_FILENAME_START.match(candidato))
+        if coincidencia:
+            return coincidencia.group(1).upper()
+    return ''
+
+
+def _wbfs_title(nombre, idgame):
+    '''Game title taken from a loader folder/file name, without its ID.'''
+    titulo = _WBFS_FILENAME_ID.sub('', nombre)
+    if titulo == nombre and nombre.upper().startswith(idgame):
+        titulo = nombre[len(idgame):]
+    return titulo.replace('_', ' ').strip(' -') or nombre
+
+
+def _scan_wbfs_dir(carpeta):
+    '''Build one `Juego` per `.wbfs` file found under a `wbfs` folder.'''
+    juegos = []
+    vistos = set()
+    for raiz, _, ficheros in os.walk(carpeta):
+        en_raiz = os.path.basename(raiz) == 'wbfs'
+        for fichero in sorted(ficheros):
+            if not fichero.lower().endswith('.wbfs'):
+                continue
+            carpeta_juego = '' if en_raiz else os.path.basename(raiz)
+            idgame = _wbfs_idgame(fichero, carpeta_juego)
+            if not idgame or idgame in vistos:
+                continue
+            titulo = _wbfs_title(carpeta_juego or fichero[:-5], idgame)
+            try:
+                tamano = os.path.getsize(os.path.join(raiz, fichero))
+            except OSError:
+                tamano = 0
+            vistos.add(idgame)
+            juegos.append(Juego([idgame, titulo, '%.2f' % _round_gb(tamano)]))
+    return juegos
+
+
+def _partition_from_detector(linea):
+    '''Parse one `dev;@;kind;@;used;@;free;@;total;@;vendor;@;` record.
+
+    A detector that cannot run the wrapper still knows the partition exists but
+    emits the three space fields empty; the record is kept with zero usage
+    instead of being dropped as unparseable.
+    '''
+    cachos = _cachos(linea)
+    if not cachos or not cachos[0].startswith('/dev/'):
+        return None
+    if len(cachos) == 5:
+        return PartitionInfo(cachos[0], cachos[1] or 'wbfs',
+                             0.0, 0.0, 0.0, cachos[3])
+    if len(cachos) < 6:
+        return None
+    return PartitionInfo(
+        device=cachos[0],
+        kind=cachos[1] or 'wbfs',
+        used_gb=_to_gb(cachos[2]),
+        free_gb=_to_gb(cachos[3]),
+        total_gb=_to_gb(cachos[4]),
+        vendor=cachos[5],
+    )
+
+
+def detect_partitions():
+    '''Ask the bundled detector and the mount table which partitions exist.'''
+    entorno = dict(os.environ)
+    # The detector must use the wrapper of this checkout/installation, not a
+    # hard-coded /usr/share/wiithon path.
+    entorno['WIITHON_WRAPPER'] = config.WBFS_APP
+    _, lineas = _run([config.DETECTOR_WBFS], timeout=12, env=entorno)
+
+    detectadas = []
+    vistos = set()
+    for linea in lineas:
+        info = _partition_from_detector(linea)
+        if info is None or info.device in vistos:
+            continue
+        vistos.add(info.device)
+        detectadas.append(info)
+    for info in detect_wbfs_folders():
+        if info.device not in vistos:
+            vistos.add(info.device)
+            detectadas.append(info)
     return detectadas
 
 
@@ -406,7 +568,7 @@ def sync_library():
                 particion.fabricante = info.vendor
             session.flush()
 
-            _reload_partition_games(session, particion)
+            _reload_partition_games(session, particion, info.library_path)
 
     return True, load_partitions(), load_games()
 
