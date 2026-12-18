@@ -89,7 +89,7 @@
 # 语法检查
 python3 -m compileall -q qt_app wiithon_qt.py
 
-# 无头启动冒烟（窗口构建 + 刷新线程收敛 + 详情渲染）
+# 无头启动冒烟（窗口构建 + 刷新线程收敛 + 空状态）
 QT_QPA_PLATFORM=offscreen python3 - <<'PY'
 import time
 from PySide6.QtWidgets import QApplication
@@ -98,10 +98,15 @@ from qt_app.theme import apply_theme
 app = QApplication([])
 apply_theme(app)
 w = MainWindow(); w.show()
-deadline = time.time() + 20
-while time.time() < deadline and w._thread is not None:
-    app.processEvents(); time.sleep(0.05)
-assert w._thread is None, "refresh thread did not finish"
+deadline, started = time.time() + 25, False
+while time.time() < deadline:
+    app.processEvents()
+    started = started or w._thread is not None
+    if started and w._thread is None:
+        break
+    time.sleep(0.02)
+assert started and w._thread is None, "refresh thread did not finish"
+print(w.empty_title.text(), "|", w.status_counts.text())
 w.close(); app.processEvents()
 print("smoke ok")
 PY
@@ -132,7 +137,7 @@ PY
 - `qt_app/` 第一版外壳：三栏布局、工具栏/搜索、状态栏、空状态、详情面板、
   后台刷新线程、封面缩略图、WIITDB 元数据展示。
 - 已验证：`compileall` 通过；offscreen 冒烟通过（空库场景 + 假数据详情渲染）；
-  截图人工检查布局无裁切。
+  扫描过程中关闭窗口会延迟关闭，不会销毁运行中的 QThread；截图人工检查布局无裁切。
 - 已知样例限制：添加/提取/设置按钮为禁用占位；无排序；无写操作。
 
 ## 9. 已知风险

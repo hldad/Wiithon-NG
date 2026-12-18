@@ -64,6 +64,7 @@ class MainWindow(QMainWindow):
         self._partitions = []
         self._thread = None
         self._worker = None
+        self._close_pending = False
 
         self.model = GameTableModel(self)
 
@@ -433,6 +434,9 @@ class MainWindow(QMainWindow):
         self._worker = None
         if hilo is not None:
             hilo.deleteLater()
+        if self._close_pending:
+            self._close_pending = False
+            QTimer.singleShot(0, self.close)
 
     def _on_refreshed(self, refreshed, particiones, juegos):
         self._partitions = list(particiones)
@@ -631,6 +635,10 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, evento):
         if self._thread is not None and self._thread.isRunning():
-            self._thread.quit()
-            self._thread.wait(10000)
+            # Never destroy a running QThread: hide the window and close again
+            # once the worker reports back.
+            self._close_pending = True
+            self.hide()
+            evento.ignore()
+            return
         super().closeEvent(evento)

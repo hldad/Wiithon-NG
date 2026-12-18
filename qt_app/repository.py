@@ -117,7 +117,7 @@ def _cover_path(idgame):
 
 def detect_partitions():
     '''Ask the bundled detector script which WBFS/FAT32 partitions exist.'''
-    _, lineas = _run(config.DETECTOR_WBFS, timeout=30)
+    _, lineas = _run(config.DETECTOR_WBFS, timeout=12)
     detectadas = []
     for linea in lineas:
         if '/dev/' not in linea:
