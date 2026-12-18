@@ -292,6 +292,13 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   `tests/test_settings_p1.py`、`tests/test_startup_order.py`；zh_CN 同步新增
   46 条文案；当前 `python -m pytest -q` 301 项全部通过。
 
+- AUR 元数据同步（`rewrite/packaging-srcinfo`）：`packaging/arch/.SRCINFO`
+  按当前 PKGBUILD 重新生成，补上 `pyside6`、`systemd` 依赖，去掉已不存在的
+  `udev`，更新 `pkgdesc`/`url`，并保留 `install`、`options` 与空的
+  `source`/`sha256sums`。新增 `packaging/arch/make-srcinfo.py`（无 `makepkg`
+  时按 pacman 字段顺序生成）与 `tests/test_srcinfo.py`（PKGBUILD 漂移校验、
+  依赖断言、`makepkg` 可用时的真实输出比对）。
+
 ## 9. 已知风险
 
 - `config` 导入副作用已由 `WIITHON_CONFIG_AUTOINIT` 开关收敛：Qt 入口设为 0，
@@ -320,8 +327,12 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
 - 跨线程数据库访问依赖“每线程独立 session”约定；CI 只跑无头测试，真实 USB
   热插拔、I/O 失败与格式化破坏性场景仍需按 `docs/ACCEPTANCE-hardware.md`
   人工验收。
-- `packaging/arch/.SRCINFO` 仍是旧 GTK 版本的元数据（未含 `pyside6`），AUR
-  发布前需用 `makepkg --printsrcinfo` 重新生成；本轮未改，避免越过打包维护边界。
+- ~~`packaging/arch/.SRCINFO` 仍是旧 GTK 版本的元数据（未含 `pyside6`）~~ 已同步：
+  现在与 PKGBUILD 一致（`pyside6`、`systemd`、新 `url`/`pkgdesc`、`install`、
+  `options`；`source`/`sha256sums` 仍为空）。没有 `makepkg` 的环境用
+  `python3 packaging/arch/make-srcinfo.py --write` 重新生成，Arch 上仍以
+  `makepkg --printsrcinfo > .SRCINFO` 为准；`tests/test_srcinfo.py` 校验两者
+  同步，并在 `makepkg` 可用时比对其真实输出。
 - 安装布局测试只模拟 `install` 规则，不等于 `makepkg` 实体安装；发布前仍需在
   Arch 环境实际安装包，并确认 `QTranslator` 能加载安装后的
   `/usr/share/wiithon/qt_app/translations/*.qm`。
