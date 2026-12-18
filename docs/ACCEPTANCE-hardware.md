@@ -52,8 +52,13 @@ Notes:
   but destroys that directory.
 - Prepare one valid ISO (with at least one large file), one WBFS and one WDF
   image, plus a file with an `.iso`/`.wbfs` extension but invalid content.
-- Snapshot the `~/.wiithon-ng` database file and the partition contents before
-  every destructive round, so ghost records or data loss can be identified.
+- Snapshot the database file (default
+  `~/.local/share/wiithon-ng/bdd/wiithon-ng_db_ver-7.db`; if `XDG_DATA_HOME` or
+  `WIITHON_NG_HOME` is set, use the actual path) and the partition contents
+  before every destructive round, so ghost records or data loss can be
+  identified. Cover cache defaults to `~/.cache/wiithon-ng/` and process logs
+  default to `~/.local/state/wiithon-ng/logs/`; the old `~/.wiithon-ng` is not
+  migrated automatically.
 
 ## 2. Startup, detection and read-only state
 

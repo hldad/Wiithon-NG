@@ -17,7 +17,7 @@
   `CHANGELOG.md` with `### English` / `### 中文` subsections per version, and
   complete English versions ahead of the Chinese text in the `docs/` files.
 - Tests: `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` →
-  **488 passed, 1 skipped** (the skip is `makepkg` being unavailable).
+  **531 passed, 1 skipped** (the skip is `makepkg` being unavailable).
 - All P0 items are complete; P1 only lacks the FAT32 `wbfs/` library UI wiring;
   P2 still has GTK gettext translations, CLI parity and dark theme / keyboard
   navigation / drag-and-drop.
@@ -208,12 +208,37 @@ PY
 QT_QPA_PLATFORM=offscreen python3 -m pytest -q
 ```
 
+- User directories follow the XDG Base Directory specification and are
+  resolved through `config.resolve_xdg_dir()`. Each `XDG_*_HOME` is used only
+  when it is a non-empty absolute path; otherwise the HOME defaults below apply;
+  when HOME is missing/empty it falls back to `Path.home()` or the account
+  database:
+
+  | Purpose | Environment variable | Default application directory |
+  | --- | --- | --- |
+  | config root (settings still stored in SQLite) | `XDG_CONFIG_HOME` | `~/.config/wiithon-ng/` |
+  | database and persistent data | `XDG_DATA_HOME` | `~/.local/share/wiithon-ng/` |
+  | covers, disc images and download cache | `XDG_CACHE_HOME` | `~/.cache/wiithon-ng/` |
+  | process logs and state | `XDG_STATE_HOME` | `~/.local/state/wiithon-ng/` |
+  | runtime directory (reserved for locks) | `XDG_RUNTIME_DIR` | no spec default; invalid/unset uses `~/.cache/wiithon-ng/runtime/` |
+
+  The database lives under `bdd/` in the data root and `proceso.log` under
+  `logs/` in the state root; legacy `caratulas/`, `discos/` and modern `covers/`
+  caches all live in the cache root. An explicit
+  `WIITHON_NG_HOME=/absolute/root` takes precedence and uses `config/`,
+  `data/`, `cache/`, `state/` and `runtime/` beneath it. Partition locks are
+  currently in-process thread locks; the runtime directory is reserved for
+  future cross-process locks. The old `~/.wiithon-ng` is **not read, migrated
+  or symlinked**.
 - Test base: all cases live in `tests/` at the repository root (`pytest.ini`
-  sets `testpaths = tests`). `tests/conftest.py` points `HOME` at a temporary
-  directory so the developer's real database is never touched; `util.py` loads
-  GTK lazily, so the tests need neither a `gi` stub nor system GTK3. When
-  `libEGL.so.1` is missing install `libegl1 libgl1` (Arch: `mesa`).
-- Current expectation: **488 passed, 1 skipped** (no `makepkg`). The skip in
+  sets `testpaths = tests`). `tests/conftest.py` points `HOME`,
+  `WIITHON_NG_HOME` and all XDG variables at isolated temporary directories so
+  the developer's real database, cover cache, `~/.config` and `~/.local` are
+  never touched; `tests/test_config_paths.py` covers path precedence and
+  derived locations. `util.py` loads GTK lazily, so the tests need neither a
+  `gi` stub nor system GTK3. When `libEGL.so.1` is missing install `libegl1
+  libgl1` (Arch: `mesa`).
+- Current expectation: **531 passed, 1 skipped** (no `makepkg`). The skip in
   `tests/test_srcinfo.py` really runs on an Arch host with `makepkg`.
 - Known flake: `tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   occasionally fails on loaded/slow machines (race between cancellation and
@@ -304,6 +329,39 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   `makepkg` install; the translation directory still has to be verified on an
   Arch host before release.
 
+## 10. 目录重构 / Directory refactor (after 0.3)
+
+**EN —** The root-level Python modules, shell scripts and Makefile targets are
+inventoried and staged in [REFACTOR-PLAN.md](REFACTOR-PLAN.md). The shared
+layer (`config`, `util`, `wiitdb_schema`) stays at the root for 0.3; the
+GTK/CLI/demo modules move to `legacy/`, the detector/debug scripts to
+`scripts/`, and the shared layer later to `wiithon_ng/core/`. Phases:
+1. remove proven-dead files (`test.py`, `publish.sh`,
+   `recursos/bazaar-plugins/`, root `TODO`);
+2. move the GTK/CLI modules to `legacy/` (entry stays `wiithon_ng_gtk.py`);
+3. move the detector/debug scripts to `scripts/` and resolve install paths
+   explicitly (no more `dirname(config.py)` guessing);
+4. move `config`/`util`/`wiitdb_schema` to `wiithon_ng/core/`, add `paths.py`
+   and drop `config`'s import-time side effects;
+5. retire `legacy/` + `wiithon_ng_gtk.py` once the GTK front-end is dropped.
+Each phase must keep `QT_QPA_PLATFORM=offscreen pytest -q`, `compileall`,
+`make-srcinfo.py --check`, `bash -n` and the headless smoke green; see
+REFACTOR-PLAN.md §6-§8 for the gates and rollback per phase.
+
+**中文 —** 根目录 Python 模块、Shell 脚本与 Makefile 目标的盘点与分阶段方案见
+[REFACTOR-PLAN.md](REFACTOR-PLAN.md)。0.3 内共享层（`config`、`util`、
+`wiitdb_schema`）暂留根目录；GTK/CLI/演示模块迁入 `legacy/`，检测与调试脚本迁入
+`scripts/`，共享层随后收进 `wiithon_ng/core/`。阶段划分：
+1. 删除已有证据的死文件（`test.py`、`publish.sh`、`recursos/bazaar-plugins/`、根 `TODO`）；
+2. GTK/CLI 模块迁入 `legacy/`（入口仍为 `wiithon_ng_gtk.py`）；
+3. 检测/调试脚本迁入 `scripts/`，安装路径改为显式解析（不再靠 `dirname(config.py)` 推断）；
+4. `config`/`util`/`wiitdb_schema` 迁入 `wiithon_ng/core/`，新增 `paths.py`，
+   去掉 `config` 的导入期副作用；
+5. GTK 前端退役后删除 `legacy/` 与 `wiithon_ng_gtk.py`。
+每阶段都必须保持 `QT_QPA_PLATFORM=offscreen pytest -q`、`compileall`、
+`make-srcinfo.py --check`、`bash -n` 与无头冒烟为绿；各阶段的验收门槛与回滚方式见
+REFACTOR-PLAN.md §6-§8。
+
 ---
 
 # Wiithon-NG — PySide6 重写交接 TODO
@@ -321,7 +379,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   `README_CN.md`（中文），`CHANGELOG.md` 每个版本分 `### English` / `### 中文`，
   `docs/` 下文档在中文正文前提供英文摘要。
 - 测试：`QT_QPA_PLATFORM=offscreen python3 -m pytest -q`
-  → **488 passed, 1 skipped**（跳过项为环境无 `makepkg`）。
+  → **531 passed, 1 skipped**（跳过项为环境无 `makepkg`）。
 - P0 已全部完成；P1 只剩 FAT32 `wbfs/` 库的界面接线；P2 剩 GTK 翻译、
   CLI 对齐、深色主题/键盘导航/拖放。
 - 发布前仍需真机验收与 PKGBUILD 实体安装验证，见 §8、§9。

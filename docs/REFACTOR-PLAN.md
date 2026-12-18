@@ -67,7 +67,7 @@ verifiable only by importing them on a GTK host.
 | File | LOC | Responsibility | Referenced by | Shipped by | Still needed? |
 | --- | --- | --- | --- | --- | --- |
 | `wiithon_ng.py` | 12 | Qt entry, calls `wiithon_ng.app.main()` | `Makefile` (`run-qt`, `qt-compile`), PKGBUILD/deb launchers, `tests/test_no_gtk_in_qt.py`, README | M A D | Yes — primary entry |
-| `config.py` | 186 | Profile paths (`~/.wiithon-ng`), DB URI, helper/script paths, import-time `AUTOINIT` side effects | `wiithon_ng/{__init__,models,main_window,repository,covers,cover_ui,tasks,archive}.py`, `util.py`, 16 test modules, 15 root modules | M A D | Yes — shared layer |
+| `config.py` | 186 | XDG profile paths (config/data/cache/state/runtime; default DB under `~/.local/share/wiithon-ng`), DB URI, helper/script paths, import-time `AUTOINIT` side effects | `wiithon_ng/{__init__,models,main_window,repository,covers,cover_ui,tasks,archive}.py`, `util.py`, 16 test modules, 15 root modules | M A D | Yes — shared layer |
 | `util.py` | 833 | Lazy GTK proxy, SQLAlchemy sessions, HTTP/download helpers, wrapper glue, `getVersionRevision()` | `wiithon_ng/repository.py`, `config.py`, 13 root modules | M A D | Yes — shared layer |
 | `wiitdb_schema.py` | 454 | SQLAlchemy models (`Juego`, `Particion`, `Preferencia`, `JuegoWIITDB`, …) | `repository.py`, `wiitdb_import.py`, 20 test modules, 7 root modules | M A D | Yes — shared layer |
 | `core.py` | 482 | `WiithonCORE`: legacy business facade (unpack, sync, jobs) | `wiithon_ng_gtk.py` only | M A D | Legacy only; `from gi_compat import gtk` (l.12) is unused (ruff F401), so the module is behaviourally GTK-free |
@@ -326,7 +326,8 @@ before the previous phase's row in [§8](#8-verification-matrix) is green on
   list the real set; `tests/test_no_gtk_in_qt.py` gains the new package path;
   desktop entry unchanged.
 - Rollback: revert; the shims keep the previous commit importable during the
-  transition, and the data layout (`~/.wiithon-ng`) is untouched.
+  transition, and the XDG data layout (`$XDG_DATA_HOME/wiithon-ng`, default
+  `~/.local/share/wiithon-ng`) is untouched.
 - Exit criteria: suite 488/1; `pytest tests/test_no_gtk_in_qt.py` proves
   `wiithon_ng.core` imports without `gi`; packaging layout tests; a manual GTK
   run confirming that old-DB migration still happens on the GTK path.
@@ -560,7 +561,7 @@ REFACTOR-PLAN.md §6-§8。
 | 文件 | 行数 | 职责 | 被谁引用 | 打包 | 是否仍需要 |
 | --- | --- | --- | --- | --- | --- |
 | `wiithon_ng.py` | 12 | Qt 入口，调用 `wiithon_ng.app.main()` | `Makefile`（`run-qt`、`qt-compile`）、PKGBUILD/deb 启动器、`tests/test_no_gtk_in_qt.py`、README | M A D | 需要，主入口 |
-| `config.py` | 186 | 用户目录（`~/.wiithon-ng`）、数据库 URI、工具/脚本路径、导入期 `AUTOINIT` 副作用 | `wiithon_ng/{__init__,models,main_window,repository,covers,cover_ui,tasks,archive}.py`、`util.py`、16 个测试模块、15 个根模块 | M A D | 需要，共享层 |
+| `config.py` | 186 | XDG 用户目录（config/data/cache/state/runtime；数据库默认位于 `~/.local/share/wiithon-ng`）、数据库 URI、工具/脚本路径、导入期 `AUTOINIT` 副作用 | `wiithon_ng/{__init__,models,main_window,repository,covers,cover_ui,tasks,archive}.py`、`util.py`、16 个测试模块、15 个根模块 | M A D | 需要，共享层 |
 | `util.py` | 833 | GTK 懒加载代理、SQLAlchemy 会话、下载、wrapper 调用、`getVersionRevision()` | `wiithon_ng/repository.py`、`config.py`、13 个根模块 | M A D | 需要，共享层 |
 | `wiitdb_schema.py` | 454 | SQLAlchemy 模型（`Juego`、`Particion`、`Preferencia`、`JuegoWIITDB`…） | `repository.py`、`wiitdb_import.py`、20 个测试模块、7 个根模块 | M A D | 需要，共享层 |
 | `core.py` | 482 | `WiithonCORE`：旧业务门面（解包、同步、任务） | 仅 `wiithon_ng_gtk.py` | M A D | 仅旧界面；第 12 行的 `from gi_compat import gtk` 未被使用（ruff F401），实际不依赖 GTK |
@@ -795,8 +796,8 @@ doc/ docs/ packaging/ tests/ po/ Makefile
 - shim：根目录三个转发模块（§11.5.2），保留一个版本。
 - 测试/打包/桌面入口：打包入口不再盲目 `cp ./*.py`，改为显式清单；
   `tests/test_no_gtk_in_qt.py` 增加新包路径；桌面入口不变。
-- 回滚：revert；shim 让上一提交在过渡期仍可导入，数据目录 `~/.wiithon-ng`
-  不受影响。
+- 回滚：revert；shim 让上一提交在过渡期仍可导入，XDG 数据目录（默认
+  `~/.local/share/wiithon-ng`）不受影响。
 - 门槛：488/1；`pytest tests/test_no_gtk_in_qt.py` 证明 `wiithon_ng.core` 在没有
   `gi` 的环境下可导入；打包布局测试；人工 GTK 运行确认旧库迁移仍然发生。
 

@@ -17,8 +17,14 @@ there (rename, delete, extract, clone, covers, metadata).
 - Default entry point: `wiithon_ng.py` (PySide6, GTK-free main flow).
 - Legacy entry point: `wiithon_ng_gtk.py` (GTK3 UI and CLI, kept as a behavior
   reference until feature parity).
-- Data, cache, and database live in `~/.wiithon-ng`; legacy `~/.wiithon` is not
-  supported.
+- User directories follow the XDG Base Directory specification: config in
+  `$XDG_CONFIG_HOME/wiithon-ng` (default `~/.config/wiithon-ng`), data/DB in
+  `$XDG_DATA_HOME/wiithon-ng` (default `~/.local/share/wiithon-ng`), cache/covers
+  in `$XDG_CACHE_HOME/wiithon-ng` (default `~/.cache/wiithon-ng`), state/logs in
+  `$XDG_STATE_HOME/wiithon-ng` (default `~/.local/state/wiithon-ng`), runtime in
+  `$XDG_RUNTIME_DIR/wiithon-ng` (only when set; otherwise lock files live in
+  cache/runtime). Legacy `~/.wiithon` and the old `~/.wiithon-ng` are neither
+  read nor migrated.
 
 ## Repository map
 
@@ -26,8 +32,8 @@ there (rename, delete, extract, clone, covers, metadata).
 | --- | --- |
 | `wiithon_ng.py` | PySide6 entry point; calls `wiithon_ng.app.main()`. |
 | `wiithon_ng/` | Qt shell: `app.py`, `main_window.py`, `models.py`, `repository.py`, `tasks.py`, `task_qt.py`, `device.py`, `progress.py`, `covers.py`, `cover_ui.py`, `archive.py`, `wiitdb_import.py`, `wiitdb_ui.py`, `settings_dialog.py`, `theme.py`, `i18n.py`, `translations/`. |
-| `config.py`, `util.py`, `wiitdb_schema.py` | Shared business layer reused by the Qt shell (settings paths, helpers, WIITDB schema). `preferencias.py`, `wiitdb_xml.py`, `core.py`, `trabajo.py`, and `cli.py` are legacy/shared modules; see architecture rules before importing them. |
-| `docs/` | Rewrite TODO (`TODO-pyside6.md`), test guide (`TESTING.md`), hardware acceptance checklist (`ACCEPTANCE-hardware.md`). |
+| `config.py`, `xdg_paths.py`, `util.py`, `wiitdb_schema.py` | Shared business layer reused by the Qt shell (XDG settings paths, helpers, WIITDB schema). `preferencias.py`, `wiitdb_xml.py`, `core.py`, `trabajo.py`, and `cli.py` are legacy/shared modules; see architecture rules before importing them. |
+| `docs/` | Rewrite TODO (`TODO-pyside6.md`), test guide (`TESTING.md`), hardware acceptance checklist (`ACCEPTANCE-hardware.md`), directory refactor plan (`REFACTOR-PLAN.md`). |
 | `tests/` | Unified pytest suite: data layer, task queue, models, settings, headless UI. |
 | `packaging/` | `arch/PKGBUILD`, `.SRCINFO`, `make-srcinfo.py`; `debian/build-deb.sh`. |
 | `Makefile`, `.github/workflows/` | Build helpers (`run-qt`, `qt-check`, `test`) and CI/release workflows. |
@@ -94,7 +100,7 @@ for f in wiithon_autodetectar*.sh wiithon_debug.sh wiithon_extract.sh \
          packaging/debian/build-deb.sh; do bash -n "$f"; done
 ```
 
-- Expected 0.2 result: `488 passed, 1 skipped` (the skip is the real
+- Expected 0.3 result: `531 passed, 1 skipped` (the skip is the real
   `.SRCINFO` check when `makepkg` is unavailable).
 - Known flaky test: `tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   may fail under heavy load; rerun in isolation before investigating.
@@ -134,9 +140,10 @@ for f in wiithon_autodetectar*.sh wiithon_debug.sh wiithon_extract.sh \
 - Do not modify the legacy GTK UI (`gui.py`, `wiithon_ng_gtk.py`),
   `recursos/glade/`, the C source directories, or `python2_pkgs/` unless the task
   explicitly asks for it.
-- Do not delete user data: never remove `~/.wiithon-ng` or device contents as a
-  side effect, and keep confirmation prompts for destructive operations such as
-  delete and format.
+- Do not delete user data: never remove the XDG user directories (`~/.config`,
+  `~/.local/share`, `~/.cache`, `~/.local/state` entries for `wiithon-ng`) or
+  device contents as a side effect, and keep confirmation prompts for
+  destructive operations such as delete and format.
 - Do not commit virtualenvs, `__pycache__`, build outputs, native helper
   binaries, packaging artifacts, secrets, or tokens. `.gitignore` already covers
   these paths.
@@ -147,8 +154,8 @@ for f in wiithon_autodetectar*.sh wiithon_debug.sh wiithon_extract.sh \
 
 ## Version and release
 
-- Current version: `0.2` (`doc/VERSION` maps revision `1` to `0.2`; see
-  `doc/REVISION`). Next release: `0.3` (increment by `0.1`).
+- Current version: `0.3` (`doc/VERSION` maps revision `2` to `0.3`; see
+  `doc/REVISION`). Next release: `0.4` (increment by `0.1`).
 - Every push to `main` must ship a release. On top of the latest `main`:
   1. Add the new `## [X] - YYYY-MM-DD` section at the top of `CHANGELOG.md`.
   2. Update the revision mapping in `doc/VERSION` and bump `doc/REVISION`.
@@ -170,8 +177,7 @@ for f in wiithon_autodetectar*.sh wiithon_debug.sh wiithon_extract.sh \
 
 - User-facing documentation is bilingual with English as the primary language:
   `README.md` is English and `README_CN.md` is Chinese, and the two files link to
-  each other at the top. (The 0.2 tree still has a Chinese-only `README.md`; the
-  0.3 documentation pass introduces the bilingual split.)
+  each other at the top.
 - `CHANGELOG.md` separates each version into English and Chinese sections.
 - Keep internal docs current with code changes: update
   `docs/TODO-pyside6.md` checkboxes/status, `docs/TESTING.md` expected results,

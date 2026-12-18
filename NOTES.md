@@ -95,3 +95,31 @@
   - 6 个根目录 `.sh` 全部 `bash -n` 通过；
   - 文档链接检查脚本（`docs/REFACTOR-PLAN.md` §8）→ `doc links ok`；
   - `git diff --cached --check` 通过。
+
+### `docs: finish the 0.3 release notes` 审查
+
+- **范围：** 0.3 合并后的文档收尾：在 `docs/TODO-pyside6.md` 增加
+  `docs/REFACTOR-PLAN.md` §10 的英文 + 中文入口；`README.md` / `README_CN.md`
+  统一 XDG 数据目录映射并说明不迁移旧 `~/.wiithon-ng`；`CHANGELOG.md` 的 0.3
+  英文/中文段落补入双语文档、`AGENTS.md`、XDG 数据目录与目录重构方案，删除
+  “no functional changes” 并更新验证结果；`AGENTS.md` 改为当前 0.3、下一版
+  0.4 并核对 XDG 描述；同步 `docs/TODO-pyside6.md`、`docs/TESTING.md`、
+  `docs/ACCEPTANCE-hardware.md` 的测试数（531 passed, 1 skipped）与旧路径；
+  更新 `docs/REFACTOR-PLAN.md` 中的旧数据路径引用。仅文档变更，未修改程序代码。
+- **结果：** 未发现代码问题。核对项：§10 双语入口与方案原文一致且相对链接可解析；
+  三篇文档英文/中文测试数与 XDG 描述一致；README 两篇均列出 config/data/cache/
+  state/runtime 五类映射与不迁移说明；CHANGELOG 0.3 不再声称“无功能变更”；
+  `AGENTS.md` 版本段与数据目录描述和实现一致；目标文档无残留旧 `~/.wiithon-ng`
+  路径（仅保留“不读取/不迁移”说明）与旧测试数。
+- **验证：**
+  - `QT_QPA_PLATFORM=offscreen python -m pytest -q` → **531 passed, 1 skipped**
+    （跳过项为 `tests/test_srcinfo.py`，环境无 `makepkg`）；
+  - `python -m compileall -q wiithon_ng wiithon_ng.py config.py util.py xdg_paths.py tests` → 通过；
+  - 无头启动冒烟（`WIITHON_NG_HOME` 临时目录）→ 显示
+    `No WBFS partition found | 0 partitions · 0 games · DB v7`，`smoke ok`；
+  - `python3 packaging/arch/make-srcinfo.py --check` → 通过；
+  - 6 个根目录 `.sh` 与 `packaging/debian/build-deb.sh` 全部 `bash -n` 通过；
+  - 文档相对链接检查 → 无失效链接；`git diff --check` → 通过；
+  - 版本：`python3 doc/VERSION 2` → `0.3`，`doc/REVISION` 为 `2`，
+    `PKGBUILD` 与 `.SRCINFO` 的 `pkgver` 均为 `0.3`。
+- **未解决：** 无。

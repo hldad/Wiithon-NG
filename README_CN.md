@@ -115,6 +115,24 @@ bash packaging/debian/build-deb.sh \
   --distro debian --suite trixie --version 0.3 --output dist
 ```
 
+## 数据目录
+
+Wiithon-NG 遵循 XDG Base Directory 规范。每个 `XDG_*_HOME` 仅在非空且为绝对
+路径时生效，否则使用下表默认值；显式设置绝对路径的 `WIITHON_NG_HOME` 优先级
+最高，在其下分别使用 `config/`、`data/`、`cache/`、`state/`、`runtime/`。
+
+| 用途 | 环境变量 | 应用目录 |
+| --- | --- | --- |
+| config | `XDG_CONFIG_HOME` | `$XDG_CONFIG_HOME/wiithon-ng`（默认 `~/.config/wiithon-ng`） |
+| data/DB | `XDG_DATA_HOME` | `$XDG_DATA_HOME/wiithon-ng`（默认 `~/.local/share/wiithon-ng`） |
+| cache/covers | `XDG_CACHE_HOME` | `$XDG_CACHE_HOME/wiithon-ng`（默认 `~/.cache/wiithon-ng`） |
+| state/logs | `XDG_STATE_HOME` | `$XDG_STATE_HOME/wiithon-ng`（默认 `~/.local/state/wiithon-ng`） |
+| runtime | `XDG_RUNTIME_DIR` | `$XDG_RUNTIME_DIR/wiithon-ng`（仅设置时使用；未设置时锁文件位于 `$XDG_CACHE_HOME/wiithon-ng/runtime`，默认 `~/.cache/wiithon-ng/runtime`） |
+
+数据库位于 data 目录的 `bdd/`，`proceso.log` 位于 state 目录的 `logs/`，封面与
+光盘图位于 cache 目录的 `covers/`、`caratulas/`、`discos/`。不读取、不迁移旧
+`~/.wiithon-ng`。
+
 ## 测试
 
 ```bash
@@ -129,7 +147,8 @@ make qt-check
 ```
 
 预期结果见 [docs/TESTING.md](docs/TESTING.md)（当前为
-`QT_QPA_PLATFORM=offscreen python3 -m pytest -q` 全绿）。测试不读写真实的
+`QT_QPA_PLATFORM=offscreen python3 -m pytest -q` 全绿）。测试会隔离 `HOME` 与
+XDG 目录（config/data/cache/state/runtime），不读写真实用户目录或旧
 `~/.wiithon-ng`，也不要求 GTK3。真实 USB/WBFS/FAT32 介质上的写操作、取消与失败
 恢复按 [docs/ACCEPTANCE-hardware.md](docs/ACCEPTANCE-hardware.md) 人工验收。
 

@@ -52,12 +52,16 @@ make qt-check    # compileall + headless smoke test
 Expected result for 0.3:
 
 ```text
-488 passed, 1 skipped
+531 passed, 1 skipped
 ```
 
-- `tests/conftest.py` redirects `HOME` to a temporary directory, so the real
-  `~/.wiithon-ng` and the delete/create side effects of importing `config` are
-  avoided.
+- `tests/conftest.py` redirects `HOME`, `WIITHON_NG_HOME` and all XDG variables
+  (`XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_STATE_HOME`,
+  `XDG_RUNTIME_DIR`) to isolated temporary directories, so the real
+  `~/.config`, `~/.cache`, `~/.local` and the delete/create side effects of
+  importing `config` are avoided. `tests/test_config_paths.py` covers absolute
+  values, empty/relative fallbacks, missing HOME, the application single-root
+  override and the derived locations.
 - `tests/test_no_gtk_in_qt.py` imports `wiithon_ng.repository` in a subprocess
   with `gi`/`gi_compat` blocked and statically scans the Qt sources for imports;
   it passes now that `util` loads GTK lazily (no xfail any more).

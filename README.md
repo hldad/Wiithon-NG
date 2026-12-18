@@ -128,6 +128,26 @@ bash packaging/debian/build-deb.sh \
   --distro debian --suite trixie --version 0.3 --output dist
 ```
 
+## Data directories
+
+Wiithon-NG follows the XDG Base Directory specification. Each `XDG_*_HOME`
+variable is used only when it is a non-empty absolute path; otherwise the
+defaults below apply. An absolute `WIITHON_NG_HOME` overrides all five roots
+with `config/`, `data/`, `cache/`, `state/` and `runtime/` subdirectories.
+
+| Purpose | Environment variable | Application directory |
+| --- | --- | --- |
+| config | `XDG_CONFIG_HOME` | `$XDG_CONFIG_HOME/wiithon-ng` (default `~/.config/wiithon-ng`) |
+| data/DB | `XDG_DATA_HOME` | `$XDG_DATA_HOME/wiithon-ng` (default `~/.local/share/wiithon-ng`) |
+| cache/covers | `XDG_CACHE_HOME` | `$XDG_CACHE_HOME/wiithon-ng` (default `~/.cache/wiithon-ng`) |
+| state/logs | `XDG_STATE_HOME` | `$XDG_STATE_HOME/wiithon-ng` (default `~/.local/state/wiithon-ng`) |
+| runtime | `XDG_RUNTIME_DIR` | `$XDG_RUNTIME_DIR/wiithon-ng` (only used when set; otherwise lock files live in `$XDG_CACHE_HOME/wiithon-ng/runtime`, default `~/.cache/wiithon-ng/runtime`) |
+
+The database lives under `bdd/` in the data directory, `proceso.log` under
+`logs/` in the state directory, and covers/disc images under `covers/`,
+`caratulas/` and `discos/` in the cache directory. The old `~/.wiithon-ng`
+directory is neither read nor migrated.
+
 ## Tests
 
 ```bash
@@ -143,7 +163,9 @@ make qt-check
 
 Expected results are documented in [docs/TESTING.md](docs/TESTING.md)
 (currently `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` is green). The tests
-never read or write the real `~/.wiithon-ng` and do not require GTK3. Write
+isolate `HOME` and the XDG directories (config/data/cache/state/runtime), so
+they never read or write the real user directories or the old `~/.wiithon-ng`;
+they also do not require GTK3. Write
 operations, cancellation and failure recovery on real USB/WBFS/FAT32 media are
 verified manually according to
 [docs/ACCEPTANCE-hardware.md](docs/ACCEPTANCE-hardware.md).
