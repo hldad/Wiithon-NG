@@ -123,3 +123,18 @@
   - 版本：`python3 doc/VERSION 2` → `0.3`，`doc/REVISION` 为 `2`，
     `PKGBUILD` 与 `.SRCINFO` 的 `pkgver` 均为 `0.3`。
 - **未解决：** 无。
+
+### `refactor(layout): drop proven-dead files` 审查
+
+- **范围：** 目录重构第一阶段（`docs/REFACTOR-PLAN.md` §7.1）的删除项：
+  `test.py`（草稿，`pytest.ini` 的 `testpaths = tests` 不会收集它，且会遮蔽
+  标准库 `test` 包）、`publish.sh`（`bzr push`，`.bzr` 已不存在）、
+  `recursos/bazaar-plugins/gnulog.py`（Bazaar 日志插件）与根 `TODO`（西语草稿）。
+  无代码、`Makefile`、打包或 CI 引用，因此不涉及导入与构建改动。
+- **结果：** 未发现代码问题。核对项：`git grep -nE 'test\.py|publish\.sh|
+  bazaar-plugins' -- '*.py' Makefile packaging .github tests` 只剩 `conftest.py`
+  子串误匹配；三个打包入口的复制清单未包含被删文件（`test.py` 只通过
+  `./*.py` 被顺手打包，`gnulog.py` 只通过 `cp -a recursos`）。
+- **验证：** `QT_QPA_PLATFORM=offscreen pytest -q` → 531 passed, 1 skipped；
+  `compileall`、`make-srcinfo.py --check`、`.sh` 的 `bash -n` 全部通过。
+- **未解决：** 无。
