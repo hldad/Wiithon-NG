@@ -62,22 +62,9 @@ jobs:
           - distro: ubuntu
             suite: resolute
             image: ubuntu:26.04
-          # UOS 20 / UnionTech OS is based on Debian 10 (buster); no official
-          # public container image exists, so the oldest supported baseline is
-          # used and the package is tagged as a UOS build.
-          - distro: uos
-            suite: uos20
-            image: debian:10
     container:
       image: ${{ matrix.image }}
     steps:
-      - name: Point buster at the Debian archive (UOS 20 baseline)
-        if: matrix.distro == 'uos'
-        shell: bash
-        run: |
-          printf '%s\n' 'deb [trusted=yes] http://archive.debian.org/debian buster main' > /etc/apt/sources.list
-          printf '%s\n' 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99archive
-          apt-get -o Acquire::Retries=3 update
       - name: Install build dependencies
         run: |
           apt-get update
