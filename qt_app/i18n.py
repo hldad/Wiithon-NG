@@ -40,11 +40,11 @@ def available_locales():
     '''Locales that ship a compiled catalogue, sorted alphabetically.'''
     if not os.path.isdir(TRANSLATIONS_DIR):
         return []
-    prefijo = CATALOGUE_PREFIX + '_'
+    prefix = CATALOGUE_PREFIX + '_'
     return [
-        nombre[len(prefijo):-len('.qm')]
-        for nombre in sorted(os.listdir(TRANSLATIONS_DIR))
-        if nombre.startswith(prefijo) and nombre.endswith('.qm')
+        name[len(prefix):-len('.qm')]
+        for name in sorted(os.listdir(TRANSLATIONS_DIR))
+        if name.startswith(prefix) and name.endswith('.qm')
     ]
 
 
@@ -55,22 +55,22 @@ def resolve_locale(preference):
     explicit English choice, an unknown language, or a system locale without a
     catalogue.
     '''
-    valor = (preference or '').strip()
-    if not valor or valor == SYSTEM_LANGUAGE:
-        valor = QLocale.system().name()
+    value = (preference or '').strip()
+    if not value or value == SYSTEM_LANGUAGE:
+        value = QLocale.system().name()
 
-    if valor in ('', 'C', DEFAULT_LANGUAGE):
+    if value in ('', 'C', DEFAULT_LANGUAGE):
         return ''
-    if os.path.isfile(catalogue_path(valor)):
-        return valor
+    if os.path.isfile(catalogue_path(value)):
+        return value
 
     # Fall back to any catalogue sharing the language part ("zh_TW" -> "zh_CN").
-    idioma = valor.split('_')[0]
-    if idioma in ('', DEFAULT_LANGUAGE):
+    language = value.split('_')[0]
+    if language in ('', DEFAULT_LANGUAGE):
         return ''
-    for candidato in available_locales():
-        if candidato.split('_')[0] == idioma:
-            return candidato
+    for candidate in available_locales():
+        if candidate.split('_')[0] == language:
+            return candidate
     return ''
 
 
@@ -90,17 +90,17 @@ def install_translators(app, preference=None):
     if not locale:
         return ''
 
-    traductor = QTranslator(app)
-    if not traductor.load(catalogue_path(locale)):
+    translator = QTranslator(app)
+    if not translator.load(catalogue_path(locale)):
         return ''
-    app.installTranslator(traductor)
-    _installed.append(traductor)
+    app.installTranslator(translator)
+    _installed.append(translator)
 
     # Standard Qt strings (dialog buttons, context menus) come from Qt itself.
     base = QTranslator(app)
-    carpeta = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
-    if base.load('qtbase_%s' % locale, carpeta) \
-            or base.load('qt_%s' % locale, carpeta):
+    folder = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
+    if base.load('qtbase_%s' % locale, folder) \
+            or base.load('qt_%s' % locale, folder):
         app.installTranslator(base)
         _installed.append(base)
     return locale

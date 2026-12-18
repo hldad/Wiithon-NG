@@ -124,14 +124,14 @@ def _classified(lines, kind):
     specific = []
     generic = []
     for line in lines:
-        texto = line.strip()
-        if not texto:
+        text = line.strip()
+        if not text:
             continue
-        bajo = texto.lower()
-        if any(hint in bajo for hint in hints):
-            specific.append(texto)
-        elif not any(hint in bajo for hint in sum(_KIND_HINTS.values(), ())):
-            generic.append(texto)
+        lower = text.lower()
+        if any(hint in lower for hint in hints):
+            specific.append(text)
+        elif not any(hint in lower for hint in sum(_KIND_HINTS.values(), ())):
+            generic.append(text)
     return (specific or generic or [''])[0]
 
 
@@ -139,8 +139,8 @@ def custom_provider(cover_lines, disc_lines):
     '''Build a provider mapping from the two legacy URL lists.'''
     mapping = {'name': CUSTOM_PROVIDER}
     for kind in covers.KINDS:
-        origen = disc_lines if kind.startswith('disc') else cover_lines
-        plantilla = _template(_classified(origen, kind))
+        source = disc_lines if kind.startswith('disc') else cover_lines
+        plantilla = _template(_classified(source, kind))
         mapping[kind] = plantilla or covers.PROVIDER_TEMPLATES[
             DEFAULT_PROVIDER][kind]
     return mapping
@@ -345,10 +345,10 @@ class CoverService(QObject):
         self._errors.pop(key, None)
         self._discarded.discard(key)
 
-        tarea = _FetchTask(self.cache, request, force=force)
-        tarea.signals.finished.connect(self._on_finished)
-        self._tasks[key] = tarea
-        self._pool.start(tarea)
+        task = _FetchTask(self.cache, request, force=force)
+        task.signals.finished.connect(self._on_finished)
+        self._tasks[key] = task
+        self._pool.start(task)
         return ''
 
     def _on_finished(self, result):
@@ -420,9 +420,6 @@ class CoverService(QObject):
 
     # ---------------------------------------------------------------- shutdown
 
-    def pending(self, idgame, kind):
-        return self.is_pending(idgame, kind)
-
     def wait_for_idle(self, timeout_ms=5000):
         '''Block for tests/teardown; the GUI never calls this.'''
         return self._pool.waitForDone(int(timeout_ms))
@@ -434,10 +431,10 @@ class CoverService(QObject):
             # while its idle threads expire, which made every window close
             # cost a second in the headless suite.
             return True
-        terminado = self._pool.waitForDone(int(timeout_ms))
-        if terminado:
+        finished = self._pool.waitForDone(int(timeout_ms))
+        if finished:
             self._tasks.clear()
-        return terminado
+        return finished
 
 
 __all__ = [

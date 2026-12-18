@@ -4,7 +4,6 @@
 '''Application-wide Qt style sheet and font setup.'''
 
 from PySide6.QtGui import QFont
-from PySide6.QtWidgets import QApplication
 
 STYLESHEET = '''
 QMainWindow, QWidget#central { background: #f5f6fa; }
@@ -172,8 +171,8 @@ QLabel#statusBadge { color: #6b7280; padding: 0 8px; }
 
 def apply_theme(app):
     app.setStyle('Fusion')
-    fuente = QFont()
-    fuente.setPointSize(10)
-    app.setFont(fuente)
+    font = QFont()
+    font.setPointSize(10)
+    app.setFont(font)
     app.setStyleSheet(STYLESHEET)
     return app

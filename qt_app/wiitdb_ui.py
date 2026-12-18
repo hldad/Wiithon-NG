@@ -10,8 +10,6 @@ small filter dialog that turns the stored main/auxiliary languages into the
 language subset handed to the importer.  Nothing here imports GTK.
 '''
 
-from __future__ import annotations
-
 from PySide6.QtCore import QCoreApplication, QObject, Signal
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLabel, QVBoxLayout,
@@ -40,17 +38,17 @@ def settings_languages(primary, secondary):
     Empty and repeated codes are dropped; when neither is set the importer
     stores every language (``None``).
     '''
-    codigos = []
-    for codigo in (primary, secondary):
-        codigo = (codigo or '').strip().upper()
-        if codigo and codigo not in codigos:
-            codigos.append(codigo)
-    return tuple(codigos) or None
+    codes = []
+    for code in (primary, secondary):
+        code = (code or '').strip().upper()
+        if code and code not in codes:
+            codes.append(code)
+    return tuple(codes) or None
 
 
 def stats_text(stats):
     '''Human readable summary of one finished import (no Qt widgets needed).'''
-    lineas = [
+    lines = [
         QCoreApplication.translate('WiiTdb', 'Games processed: %d')
         % stats.total,
         QCoreApplication.translate('WiiTdb', 'Added: %d') % stats.added,
@@ -59,18 +57,18 @@ def stats_text(stats):
         QCoreApplication.translate('WiiTdb', 'Failed: %d') % stats.failed,
     ]
     if getattr(stats, 'version', 0):
-        lineas.append(
+        lines.append(
             QCoreApplication.translate('WiiTdb', 'Catalogue version: %d')
             % stats.version)
-    errores = list(getattr(stats, 'errors', ()) or ())
-    if errores:
-        lineas.append('')
-        lineas.extend(errores[:3])
-        if len(errores) > 3:
-            lineas.append(
+    errors = list(getattr(stats, 'errors', ()) or ())
+    if errors:
+        lines.append('')
+        lines.extend(errors[:3])
+        if len(errors) > 3:
+            lines.append(
                 QCoreApplication.translate('WiiTdb', '… and %d more')
-                % (len(errores) - 3))
-    return '\n'.join(lineas)
+                % (len(errors) - 3))
+    return '\n'.join(lines)
 
 
 def progress_text(stage, current, total):
@@ -139,7 +137,7 @@ class WiiTdbWorker(QObject):
 
     def run(self):
         api = self._api or wiitdb_import
-        opciones = {
+        options = {
             'languages': self._languages,
             'regions': self._regions,
             'primary_language': self._primary_language,
@@ -148,17 +146,17 @@ class WiiTdbWorker(QObject):
         }
         try:
             if self._mode == UPDATE:
-                descarga = {}
+                download = {}
                 if self._fetcher is not None:
-                    descarga['fetcher'] = self._fetcher
+                    download['fetcher'] = self._fetcher
                 if self._retries is not None:
-                    descarga['retries'] = self._retries
+                    download['retries'] = self._retries
                 if self._retry_delay is not None:
-                    descarga['retry_delay'] = self._retry_delay
+                    download['retry_delay'] = self._retry_delay
                 stats = api.update_wiitdb(
-                    self._url, proxy=self._proxy, **descarga, **opciones)
+                    self._url, proxy=self._proxy, **download, **options)
             elif self._mode == IMPORT:
-                stats = api.import_wiitdb(self._source, **opciones)
+                stats = api.import_wiitdb(self._source, **options)
             else:
                 raise ValueError('unknown WIITDB action: %r' % (self._mode,))
         except wiitdb_import.WiiTdbCancelled:
@@ -191,38 +189,38 @@ class WiiTdbFilterDialog(QDialog):
         layout.setContentsMargins(18, 16, 18, 12)
         layout.setSpacing(10)
 
-        formulario = QFormLayout()
-        formulario.setSpacing(10)
+        form = QFormLayout()
+        form.setSpacing(10)
 
         self.languages = QComboBox()
         self.languages.addItem(
             self.tr('Use the languages from Settings'), 'settings')
         self.languages.addItem(
             self.tr('Store every language in the file'), 'all')
-        formulario.addRow(self.tr('Descriptions'), self.languages)
+        form.addRow(self.tr('Descriptions'), self.languages)
 
         self.regions = QComboBox()
         self.regions.addItem(self.tr('All regions'), '')
-        for codigo in REGIONS:
-            self.regions.addItem(codigo, codigo)
-        formulario.addRow(self.tr('Regions'), self.regions)
-        layout.addLayout(formulario)
+        for code in REGIONS:
+            self.regions.addItem(code, code)
+        form.addRow(self.tr('Regions'), self.regions)
+        layout.addLayout(form)
 
-        aviso = QLabel(
+        notice = QLabel(
             self.tr('Titles use the main language from Settings (%s); the '
                     'auxiliary language (%s) is stored as a second '
                     'description.')
             % (primary or '—', secondary or '—'))
-        aviso.setWordWrap(True)
-        aviso.setObjectName('settingsHint')
-        layout.addWidget(aviso)
+        notice.setWordWrap(True)
+        notice.setObjectName('settingsHint')
+        layout.addWidget(notice)
 
-        botones = QDialogButtonBox(
+        buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok
             | QDialogButtonBox.StandardButton.Cancel)
-        botones.accepted.connect(self.accept)
-        botones.rejected.connect(self.reject)
-        layout.addWidget(botones)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
 
     def filters(self):
         '''Return ``(languages, regions)`` for the import call.

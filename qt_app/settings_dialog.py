@@ -93,12 +93,12 @@ COLOURS = (
 
 # One URL per line; ``%s`` is replaced by the IDGAME by the downloader.
 DEFAULT_COVER_PROVIDERS = '\n'.join(
-    'http://art.gametdb.com/wii/%s/%s/%%s.png' % (tipo, idioma)
-    for tipo in ('cover', 'cover3D', 'coverfull')
+    'http://art.gametdb.com/wii/%s/%s/%%s.png' % (kind, idioma)
+    for kind in ('cover', 'cover3D', 'coverfull')
     for idioma in ('ES', 'EN', 'US'))
 DEFAULT_DISC_PROVIDERS = '\n'.join(
-    'http://art.gametdb.com/wii/%s/%s/%%s.png' % (tipo, idioma)
-    for tipo in ('disc', 'disccustom')
+    'http://art.gametdb.com/wii/%s/%s/%%s.png' % (kind, idioma)
+    for kind in ('disc', 'disccustom')
     for idioma in ('ES', 'EN', 'US'))
 
 # Search templates shared with the game list context menu; the defaults mirror
@@ -153,76 +153,76 @@ class SettingsDialog(QDialog):
         pestañas.addTab(self._build_colours(), self.tr('Colors'))
         layout.addWidget(pestañas)
 
-        botones = QDialogButtonBox(
+        buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok
             | QDialogButtonBox.StandardButton.Cancel)
-        botones.accepted.connect(self.accept)
-        botones.rejected.connect(self.reject)
-        layout.addWidget(botones)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
 
     # ------------------------------------------------------------------ pages
 
     def _build_general(self):
-        pagina = QWidget()
-        formulario = QFormLayout(pagina)
-        formulario.setContentsMargins(14, 16, 14, 14)
-        formulario.setSpacing(10)
+        page = QWidget()
+        form = QFormLayout(page)
+        form.setContentsMargins(14, 16, 14, 14)
+        form.setSpacing(10)
 
-        opciones = [(SYSTEM_LANGUAGE, self.tr('Follow system'))]
-        opciones.extend(LANGUAGES)
+        choices = [(SYSTEM_LANGUAGE, self.tr('Follow system'))]
+        choices.extend(LANGUAGES)
         combo = self._add_combo(
-            formulario, self.tr('Language'), 'APPLICATION_LANGUAGE',
-            opciones, 'en')
+            form, self.tr('Language'), 'APPLICATION_LANGUAGE',
+            choices, 'en')
         self._initial_language = combo.currentData()
 
-        hilos = QSpinBox()
-        hilos.setRange(1, 64)
-        hilos.setValue(self._int_value('NUM_HILOS', 16))
-        formulario.addRow(self.tr('Background threads'), hilos)
-        self._fields['NUM_HILOS'] = ('int', hilos)
+        threads = QSpinBox()
+        threads.setRange(1, 64)
+        threads.setValue(self._int_value('NUM_HILOS', 16))
+        form.addRow(self.tr('Background threads'), threads)
+        self._fields['NUM_HILOS'] = ('int', threads)
 
         self._add_combo(
-            formulario, self.tr('Initial order'), 'ORDEN_INICIAL',
+            form, self.tr('Initial order'), 'ORDEN_INICIAL',
             self._initial_orders(), 'F')
 
         self._add_line(
-            formulario, self.tr('Open folders command'),
+            form, self.tr('Open folders command'),
             'COMANDO_ABRIR_CARPETA', 'xdg-open')
         self._add_line(
-            formulario, self.tr('Open web command'), 'COMANDO_ABRIR_WEB',
+            form, self.tr('Open web command'), 'COMANDO_ABRIR_WEB',
             'xdg-open')
 
         self._add_check(
-            formulario, self.tr('Warn when no WBFS partition is found'),
+            form, self.tr('Warn when no WBFS partition is found'),
             'ADVERTENCIA_NO_WBFS', True)
         self._add_check(
-            formulario, self.tr('Warn when a game has no WIITDB information'),
+            form, self.tr('Warn when a game has no WIITDB information'),
             'ADVERTENCIA_ACTUALIZAR_WIITDB', True)
         self._add_check(
-            formulario, self.tr('Start maximized'), 'init_minimize', False)
+            form, self.tr('Start maximized'), 'init_minimize', False)
 
         self._add_check(
-            formulario,
+            form,
             self.tr('Replace extracted ISO images without asking'),
             'rar_overwrite_iso', True)
         self._add_check(
-            formulario, self.tr('Ask before deleting the .iso after an add'),
+            form, self.tr('Ask before deleting the .iso after an add'),
             'rar_preguntar_borrar_iso', True)
         self._add_check(
-            formulario, self.tr('Ask before deleting the .rar after an add'),
+            form, self.tr('Ask before deleting the .rar after an add'),
             'rar_preguntar_borrar_rar', False)
         self._add_check(
-            formulario, self.tr('Propose a WIITDB title after adding a game'),
+            form, self.tr('Propose a WIITDB title after adding a game'),
             'proponer_nombre', True)
 
-        aviso = QLabel(
+        notice = QLabel(
             self.tr('Language changes take effect after Wiithon restarts. '
                     'This interface ships English and Simplified Chinese '
                     'translations.'))
-        aviso.setWordWrap(True)
-        aviso.setObjectName('settingsHint')
-        formulario.addRow('', aviso)
-        return pagina
+        notice.setWordWrap(True)
+        notice.setObjectName('settingsHint')
+        form.addRow('', notice)
+        return page
 
     def _initial_orders(self):
         '''Translated choices for the initial sort order (explicit tr calls).'''
@@ -232,161 +232,161 @@ class SettingsDialog(QDialog):
         )
 
     def _build_paths(self):
-        pagina = QWidget()
-        formulario = QFormLayout(pagina)
-        formulario.setContentsMargins(14, 16, 14, 14)
-        formulario.setSpacing(10)
+        page = QWidget()
+        form = QFormLayout(page)
+        form.setContentsMargins(14, 16, 14, 14)
+        form.setSpacing(10)
 
         self._add_line(
-            formulario, self.tr('Add games from'), 'ruta_anadir', os.getcwd())
+            form, self.tr('Add games from'), 'ruta_anadir', os.getcwd())
         self._add_line(
-            formulario, self.tr('Extract ISO to'), 'ruta_extraer_iso',
+            form, self.tr('Extract ISO to'), 'ruta_extraer_iso',
             os.getcwd())
         self._add_line(
-            formulario, self.tr('Extract RAR to'), 'ruta_extraer_rar', '/tmp')
+            form, self.tr('Extract RAR to'), 'ruta_extraer_rar', '/tmp')
         self._add_line(
-            formulario, self.tr('Copy covers to'), 'ruta_copiar_caratulas',
+            form, self.tr('Copy covers to'), 'ruta_copiar_caratulas',
             os.getcwd())
         self._add_line(
-            formulario, self.tr('Copy disc art to'), 'ruta_copiar_discos',
+            form, self.tr('Copy disc art to'), 'ruta_copiar_discos',
             os.getcwd())
         self._add_combo(
-            formulario, self.tr('WBFS extraction format'),
+            form, self.tr('WBFS extraction format'),
             'FORMATO_WBFS_SALIDA', WBFS_OUTPUT_FORMATS, '-l f1')
-        return pagina
+        return page
 
     def _build_covers(self):
-        pagina = QWidget()
-        formulario = QFormLayout(pagina)
-        formulario.setContentsMargins(14, 16, 14, 14)
-        formulario.setSpacing(10)
+        page = QWidget()
+        form = QFormLayout(page)
+        form.setContentsMargins(14, 16, 14, 14)
+        form.setSpacing(10)
 
         self._add_check(
-            formulario, self.tr('Show cover thumbnails'),
+            form, self.tr('Show cover thumbnails'),
             'mostrar_caratulas', True)
         self._add_combo(
-            formulario, self.tr('Cover provider'), 'COVER_PROVIDER',
+            form, self.tr('Cover provider'), 'COVER_PROVIDER',
             COVER_PROVIDERS, 'gametdb')
         self._add_combo(
-            formulario, self.tr('Cover language'), 'IDIOMA_CARATULAS',
+            form, self.tr('Cover language'), 'IDIOMA_CARATULAS',
             self._cover_languages(), 'EN')
 
         self._add_int(
-            formulario, self.tr('Cover width'), 'WIDTH_COVERS', 160,
+            form, self.tr('Cover width'), 'WIDTH_COVERS', 160,
             16, 1024)
         self._add_int(
-            formulario, self.tr('Cover height'), 'HEIGHT_COVERS', 224,
+            form, self.tr('Cover height'), 'HEIGHT_COVERS', 224,
             16, 1024)
         self._add_int(
-            formulario, self.tr('Disc art width'), 'WIDTH_DISCS', 160,
+            form, self.tr('Disc art width'), 'WIDTH_DISCS', 160,
             16, 1024)
         self._add_int(
-            formulario, self.tr('Disc art height'), 'HEIGHT_DISCS', 160,
+            form, self.tr('Disc art height'), 'HEIGHT_DISCS', 160,
             16, 1024)
 
         self._add_path(
-            formulario, self.tr('Cover cache folder'),
+            form, self.tr('Cover cache folder'),
             'ruta_cache_caratulas', DEFAULT_COVER_CACHE)
 
         self._add_memo(
-            formulario, self.tr('Cover providers'), 'PROVIDER_COVERS',
+            form, self.tr('Cover providers'), 'PROVIDER_COVERS',
             DEFAULT_COVER_PROVIDERS,
             self.tr('One URL per line; %s is replaced by the IDGAME. '
                     'Used by the “Custom URLs” provider.'))
         self._add_memo(
-            formulario, self.tr('Disc art providers'), 'PROVIDER_DISCS',
+            form, self.tr('Disc art providers'), 'PROVIDER_DISCS',
             DEFAULT_DISC_PROVIDERS,
             self.tr('One URL per line; %s is replaced by the IDGAME. '
                     'Used by the “Custom URLs” provider.'))
 
         self._add_combo(
-            formulario, self.tr('Default cover type'), 'tipo_caratula',
+            form, self.tr('Default cover type'), 'tipo_caratula',
             self._cover_types(), '0')
         self._add_combo(
-            formulario, self.tr('Default disc art type'), 'tipo_disc_art',
+            form, self.tr('Default disc art type'), 'tipo_disc_art',
             self._disc_types(), '0')
-        return pagina
+        return page
 
     def _build_wiitdb(self):
-        pagina = QWidget()
-        formulario = QFormLayout(pagina)
-        formulario.setContentsMargins(14, 16, 14, 14)
-        formulario.setSpacing(10)
+        page = QWidget()
+        form = QFormLayout(page)
+        form.setContentsMargins(14, 16, 14, 14)
+        form.setSpacing(10)
 
         self._add_line(
-            formulario, self.tr('WIITDB download URL'), 'URL_ZIP_WIITDB',
+            form, self.tr('WIITDB download URL'), 'URL_ZIP_WIITDB',
             'https://www.gametdb.com/wiitdb.zip')
         self._add_line(
-            formulario, self.tr('HTTP proxy (optional)'), 'PROXY_WIITDB', '')
+            form, self.tr('HTTP proxy (optional)'), 'PROXY_WIITDB', '')
         self._add_combo(
-            formulario, self.tr('Main synopsis language'), 'LANG_PRINCIPAL',
+            form, self.tr('Main synopsis language'), 'LANG_PRINCIPAL',
             self._wiitdb_languages(), 'EN')
         self._add_combo(
-            formulario, self.tr('Auxiliary synopsis language'),
+            form, self.tr('Auxiliary synopsis language'),
             'LANG_SECUNDARIO', self._wiitdb_languages(), 'ES')
         self._add_line(
-            formulario, self.tr('WIITDB account'), 'USER_WIITDB', '')
-        clave = self._add_line(
-            formulario, self.tr('WIITDB password'), 'PASS_WIITDB', '')
-        clave.setEchoMode(QLineEdit.EchoMode.Password)
+            form, self.tr('WIITDB account'), 'USER_WIITDB', '')
+        key = self._add_line(
+            form, self.tr('WIITDB password'), 'PASS_WIITDB', '')
+        key.setEchoMode(QLineEdit.EchoMode.Password)
 
-        aviso = QLabel(
+        notice = QLabel(
             self.tr('The URL, proxy and languages above drive “Update WIITDB '
                     'from GameTDB” and local imports: the main language '
                     'provides the title and the auxiliary language is stored '
                     'too. No account is needed to download or import the '
                     'catalogue; the user and password are kept for the '
                     'legacy WiiTDB editor.'))
-        aviso.setWordWrap(True)
-        aviso.setObjectName('settingsHint')
-        formulario.addRow('', aviso)
-        return pagina
+        notice.setWordWrap(True)
+        notice.setObjectName('settingsHint')
+        form.addRow('', notice)
+        return page
 
     def _build_search(self):
-        pagina = QWidget()
-        formulario = QFormLayout(pagina)
-        formulario.setContentsMargins(14, 16, 14, 14)
-        formulario.setSpacing(10)
+        page = QWidget()
+        form = QFormLayout(page)
+        form.setContentsMargins(14, 16, 14, 14)
+        form.setSpacing(10)
 
-        for etiqueta, clave, defecto in SEARCH_ENGINES:
+        for label, key, default in SEARCH_ENGINES:
             self._add_line(
-                formulario, self.tr('%s search URL') % etiqueta, clave,
-                defecto)
-        aviso = QLabel(
+                form, self.tr('%s search URL') % label, key,
+                default)
+        notice = QLabel(
             self.tr('Search templates take the URL-encoded game title where '
                     'the template contains %s.'))
-        aviso.setWordWrap(True)
-        aviso.setObjectName('settingsHint')
-        formulario.addRow('', aviso)
-        return pagina
+        notice.setWordWrap(True)
+        notice.setObjectName('settingsHint')
+        form.addRow('', notice)
+        return page
 
     def _build_colours(self):
-        pagina = QWidget()
-        formulario = QFormLayout(pagina)
-        formulario.setContentsMargins(14, 16, 14, 14)
-        formulario.setSpacing(10)
+        page = QWidget()
+        form = QFormLayout(page)
+        form.setContentsMargins(14, 16, 14, 14)
+        form.setSpacing(10)
 
-        opciones = self._colour_choices()
-        for numero in (1, 2, 3):
+        choices = self._colour_choices()
+        for number in (1, 2, 3):
             self._add_combo(
-                formulario, self.tr('Partition %d background') % numero,
-                'COLOR_BACKGROUND%d' % numero, opciones, 'white')
+                form, self.tr('Partition %d background') % number,
+                'COLOR_BACKGROUND%d' % number, choices, 'white')
             self._add_combo(
-                formulario, self.tr('Partition %d text') % numero,
-                'COLOR_FOREGROUND%d' % numero, opciones,
-                ('black', 'darkgreen', 'darkblue')[numero - 1])
-        return pagina
+                form, self.tr('Partition %d text') % number,
+                'COLOR_FOREGROUND%d' % number, choices,
+                ('black', 'darkgreen', 'darkblue')[number - 1])
+        return page
 
     def _wiitdb_languages(self):
-        return tuple((codigo, self.tr(texto))
-                     for codigo, texto in WIITDB_LANGUAGES)
+        return tuple((code, self.tr(text))
+                     for code, text in WIITDB_LANGUAGES)
 
     def _colour_choices(self):
-        return tuple((codigo, self.tr(texto)) for codigo, texto in COLOURS)
+        return tuple((code, self.tr(text)) for code, text in COLOURS)
 
     def _cover_languages(self):
-        return tuple((codigo, self.tr(texto))
-                     for codigo, texto in COVER_LANGUAGES)
+        return tuple((code, self.tr(text))
+                     for code, text in COVER_LANGUAGES)
 
     def _cover_types(self):
         return (
@@ -403,93 +403,93 @@ class SettingsDialog(QDialog):
 
     # ---------------------------------------------------------------- helpers
 
-    def _add_combo(self, formulario, etiqueta, clave, opciones, defecto):
+    def _add_combo(self, form, label, key, choices, default):
         combo = QComboBox()
-        for codigo, texto in opciones:
-            combo.addItem(texto, codigo)
-        indice = combo.findData(self._value(clave, defecto))
-        combo.setCurrentIndex(indice if indice >= 0 else 0)
-        formulario.addRow(etiqueta, combo)
-        self._fields[clave] = ('select', combo)
+        for code, text in choices:
+            combo.addItem(text, code)
+        index = combo.findData(self._value(key, default))
+        combo.setCurrentIndex(index if index >= 0 else 0)
+        form.addRow(label, combo)
+        self._fields[key] = ('select', combo)
         return combo
 
-    def _add_line(self, formulario, etiqueta, clave, defecto):
-        editor = QLineEdit(self._value(clave, defecto))
-        formulario.addRow(etiqueta, editor)
-        self._fields[clave] = ('string', editor)
+    def _add_line(self, form, label, key, default):
+        editor = QLineEdit(self._value(key, default))
+        form.addRow(label, editor)
+        self._fields[key] = ('string', editor)
         return editor
 
-    def _add_int(self, formulario, etiqueta, clave, defecto, minimo, maximo):
+    def _add_int(self, form, label, key, default, minimum, maximum):
         editor = QSpinBox()
-        editor.setRange(minimo, maximo)
-        editor.setValue(self._int_value(clave, defecto))
-        formulario.addRow(etiqueta, editor)
-        self._fields[clave] = ('int', editor)
+        editor.setRange(minimum, maximum)
+        editor.setValue(self._int_value(key, default))
+        form.addRow(label, editor)
+        self._fields[key] = ('int', editor)
         return editor
 
-    def _add_path(self, formulario, etiqueta, clave, defecto):
-        contenedor = QWidget()
-        fila = QHBoxLayout(contenedor)
-        fila.setContentsMargins(0, 0, 0, 0)
-        fila.setSpacing(6)
-        editor = QLineEdit(self._value(clave, defecto))
-        boton = QPushButton(self.tr('Browse…'))
-        boton.clicked.connect(lambda: self._pick_folder(editor))
-        fila.addWidget(editor, 1)
-        fila.addWidget(boton)
-        formulario.addRow(etiqueta, contenedor)
-        self._fields[clave] = ('string', editor)
+    def _add_path(self, form, label, key, default):
+        container = QWidget()
+        row = QHBoxLayout(container)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(6)
+        editor = QLineEdit(self._value(key, default))
+        button = QPushButton(self.tr('Browse…'))
+        button.clicked.connect(lambda: self._pick_folder(editor))
+        row.addWidget(editor, 1)
+        row.addWidget(button)
+        form.addRow(label, container)
+        self._fields[key] = ('string', editor)
         return editor
 
     def _pick_folder(self, editor):
-        carpeta = QFileDialog.getExistingDirectory(
+        folder = QFileDialog.getExistingDirectory(
             self, self.tr('Select folder'), editor.text().strip())
-        if carpeta:
-            editor.setText(carpeta)
+        if folder:
+            editor.setText(folder)
 
-    def _add_memo(self, formulario, etiqueta, clave, defecto, ayuda=''):
+    def _add_memo(self, form, label, key, default, help_text=''):
         editor = QPlainTextEdit()
-        editor.setPlainText(self._value(clave, defecto))
+        editor.setPlainText(self._value(key, default))
         editor.setFixedHeight(96)
-        if ayuda:
-            editor.setToolTip(ayuda)
-        formulario.addRow(etiqueta, editor)
-        self._fields[clave] = ('memo', editor)
+        if help_text:
+            editor.setToolTip(help_text)
+        form.addRow(label, editor)
+        self._fields[key] = ('memo', editor)
         return editor
 
-    def _add_check(self, formulario, etiqueta, clave, defecto):
-        casilla = QCheckBox(etiqueta)
-        casilla.setChecked(
-            self._value(clave, 'True' if defecto else 'False') == 'True')
-        formulario.addRow('', casilla)
-        self._fields[clave] = ('bool', casilla)
-        return casilla
+    def _add_check(self, form, label, key, default):
+        checkbox = QCheckBox(label)
+        checkbox.setChecked(
+            self._value(key, 'True' if default else 'False') == 'True')
+        form.addRow('', checkbox)
+        self._fields[key] = ('bool', checkbox)
+        return checkbox
 
     @staticmethod
-    def _value(clave, defecto):
-        return repository.get_preference(clave, str(defecto))
+    def _value(key, default):
+        return repository.get_preference(key, str(default))
 
-    def _int_value(self, clave, defecto):
+    def _int_value(self, key, default):
         try:
-            return int(self._value(clave, defecto))
+            return int(self._value(key, default))
         except ValueError:
-            return defecto
+            return default
 
     # ---------------------------------------------------------------- persist
 
     def accept(self):
         combo = self._fields['APPLICATION_LANGUAGE'][1]
         self.language_changed = combo.currentData() != self._initial_language
-        for clave, (tipo, widget) in self._fields.items():
-            if tipo == 'bool':
-                valor = 'True' if widget.isChecked() else 'False'
-            elif tipo == 'int':
-                valor = str(widget.value())
-            elif tipo == 'select':
-                valor = widget.currentData()
-            elif tipo == 'memo':
-                valor = widget.toPlainText().strip()
+        for key, (kind, widget) in self._fields.items():
+            if kind == 'bool':
+                value = 'True' if widget.isChecked() else 'False'
+            elif kind == 'int':
+                value = str(widget.value())
+            elif kind == 'select':
+                value = widget.currentData()
+            elif kind == 'memo':
+                value = widget.toPlainText().strip()
             else:
-                valor = widget.text().strip()
-            repository.set_preference(clave, valor, tipo)
+                value = widget.text().strip()
+            repository.set_preference(key, value, kind)
         super().accept()

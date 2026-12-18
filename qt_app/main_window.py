@@ -101,34 +101,34 @@ class RenameDialog(QDialog):
         self.setModal(True)
         self.setMinimumWidth(420)
 
-        formulario = QFormLayout(self)
-        formulario.setContentsMargins(18, 16, 18, 12)
-        formulario.setSpacing(10)
+        form = QFormLayout(self)
+        form.setContentsMargins(18, 16, 18, 12)
+        form.setSpacing(10)
 
         self.title_edit = QLineEdit(game.title)
         self.title_edit.setMaxLength(config.TITULO_LONGITUD_MAX - 1)
-        formulario.addRow(self.tr('Title'), self.title_edit)
+        form.addRow(self.tr('Title'), self.title_edit)
 
         self.id_edit = QLineEdit(game.idgame)
         self.id_edit.setMaxLength(6)
         self.id_edit.setValidator(
             QRegularExpressionValidator(QRegularExpression('[A-Za-z0-9]{6}'), self))
-        formulario.addRow(self.tr('IDGAME'), self.id_edit)
+        form.addRow(self.tr('IDGAME'), self.id_edit)
 
-        botones = QDialogButtonBox(
+        buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok
             | QDialogButtonBox.StandardButton.Cancel)
-        botones.accepted.connect(self.accept)
-        botones.rejected.connect(self.reject)
-        formulario.addRow(botones)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        form.addRow(buttons)
 
     def values(self):
         '''Return the trimmed title and the upper-cased IDGAME.'''
         return self.title_edit.text().strip(), self.id_edit.text().strip().upper()
 
     def accept(self):
-        titulo, idgame = self.values()
-        if not titulo:
+        title, idgame = self.values()
+        if not title:
             QMessageBox.warning(
                 self, self.tr('Rename game'),
                 self.tr('The title cannot be empty.'))
@@ -157,39 +157,39 @@ class WriteWorker(QObject):
     cancelled = Signal()
     progressed = Signal(object)
 
-    def __init__(self, funcion, *args, cancel_event=None,
+    def __init__(self, function, *args, cancel_event=None,
                  report_progress=False):
         super().__init__()
-        self._funcion = funcion
+        self._function = function
         self._args = args
         self._cancel_event = cancel_event
         self._report_progress = report_progress
 
     def run(self):
-        opciones = {'cancel_event': self._cancel_event}
+        options = {'cancel_event': self._cancel_event}
         if self._report_progress:
-            opciones['on_progress'] = self.progressed.emit
+            options['on_progress'] = self.progressed.emit
         try:
-            resultado = self._funcion(*self._args, **opciones)
+            result = self._function(*self._args, **options)
         except repository.RepositoryCancelled:
             self.cancelled.emit()
             return
         except Exception as error:  # noqa: BLE001 - report every failure to the UI
             self.failed.emit(str(error) or error.__class__.__name__)
             return
-        self.finished.emit(resultado)
+        self.finished.emit(result)
 
 
 def _apply_rename(game, title, new_idgame, cancel_event=None):
     '''Rename the title and/or the IDGAME, in that order.'''
-    resultado = game
+    result = game
     if title != game.title:
-        resultado = repository.rename_title(
+        result = repository.rename_title(
             game, title, cancel_event=cancel_event)
     if new_idgame != game.idgame:
-        resultado = repository.rename_idgame(
-            resultado, new_idgame, cancel_event=cancel_event)
-    return resultado
+        result = repository.rename_idgame(
+            result, new_idgame, cancel_event=cancel_event)
+    return result
 
 
 class RefreshWorker(QObject):
@@ -200,11 +200,11 @@ class RefreshWorker(QObject):
 
     def run(self):
         try:
-            refreshed, particiones, juegos = repository.sync_library()
+            refreshed, partitions, games = repository.sync_library()
         except Exception as error:  # noqa: BLE001 - report any failure to the UI
             self.failed.emit(str(error))
             return
-        self.finished.emit(refreshed, particiones, juegos)
+        self.finished.emit(refreshed, partitions, games)
 
 
 class MainWindow(QMainWindow):
@@ -226,7 +226,6 @@ class MainWindow(QMainWindow):
         self._remembered_idgame = repository.get_preference(IDGAME_PREF, '')
         self._refreshing = False
         self._start_order_applied = False
-        self._context_menu = None
 
         self._write_thread = None
         self._write_worker = None
@@ -293,10 +292,10 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ setup
 
     def _app_icon(self):
-        ruta = config.ICONO
-        if os.path.exists(ruta):
+        path = config.ICONO
+        if os.path.exists(path):
             from PySide6.QtGui import QIcon
-            return QIcon(ruta)
+            return QIcon(path)
         return self.windowIcon()
 
     def _build_actions(self):
@@ -383,55 +382,55 @@ class MainWindow(QMainWindow):
         quit_action.setShortcut(QKeySequence('Ctrl+Q'))
         quit_action.triggered.connect(self.close)
 
-        menu_archivo = self.menuBar().addMenu(self.tr('File'))
-        menu_archivo.addAction(self.refresh_action)
-        menu_archivo.addSeparator()
-        menu_archivo.addAction(self.add_action)
-        menu_archivo.addAction(self.add_archive_action)
-        menu_archivo.addAction(self.add_folder_action)
-        menu_archivo.addAction(self.extract_action)
-        menu_archivo.addAction(self.clone_action)
-        menu_archivo.addAction(self.clone_all_action)
-        menu_archivo.addAction(self.convert_action)
-        menu_archivo.addAction(self.rename_action)
-        menu_archivo.addAction(self.delete_action)
-        menu_archivo.addSeparator()
-        menu_archivo.addAction(self.format_action)
-        menu_archivo.addSeparator()
-        menu_archivo.addAction(self.settings_action)
-        menu_archivo.addSeparator()
-        menu_archivo.addAction(quit_action)
+        file_menu = self.menuBar().addMenu(self.tr('File'))
+        file_menu.addAction(self.refresh_action)
+        file_menu.addSeparator()
+        file_menu.addAction(self.add_action)
+        file_menu.addAction(self.add_archive_action)
+        file_menu.addAction(self.add_folder_action)
+        file_menu.addAction(self.extract_action)
+        file_menu.addAction(self.clone_action)
+        file_menu.addAction(self.clone_all_action)
+        file_menu.addAction(self.convert_action)
+        file_menu.addAction(self.rename_action)
+        file_menu.addAction(self.delete_action)
+        file_menu.addSeparator()
+        file_menu.addAction(self.format_action)
+        file_menu.addSeparator()
+        file_menu.addAction(self.settings_action)
+        file_menu.addSeparator()
+        file_menu.addAction(quit_action)
 
-        menu_wiitdb = self.menuBar().addMenu(self.tr('WiiTDB'))
-        menu_wiitdb.addAction(self.wiitdb_update_action)
-        menu_wiitdb.addAction(self.wiitdb_import_action)
+        wiitdb_menu = self.menuBar().addMenu(self.tr('WiiTDB'))
+        wiitdb_menu.addAction(self.wiitdb_update_action)
+        wiitdb_menu.addAction(self.wiitdb_import_action)
 
-        menu_ayuda = self.menuBar().addMenu(self.tr('Help'))
-        menu_ayuda.addAction(about)
+        help_menu = self.menuBar().addMenu(self.tr('Help'))
+        help_menu.addAction(about)
 
     def _build_toolbar(self):
-        barra = QToolBar(self.tr('Main'), self)
-        barra.setObjectName('mainToolbar')
-        barra.setMovable(False)
-        barra.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        toolbar = QToolBar(self.tr('Main'), self)
+        toolbar.setObjectName('mainToolbar')
+        toolbar.setMovable(False)
+        toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
 
-        marca = QLabel(APP_TITLE)
-        marca.setObjectName('brand')
-        barra.addWidget(marca)
+        brand = QLabel(APP_TITLE)
+        brand.setObjectName('brand')
+        toolbar.addWidget(brand)
 
-        barra.addAction(self.refresh_action)
-        barra.addAction(self.add_action)
-        barra.addAction(self.add_archive_action)
-        barra.addAction(self.add_folder_action)
-        barra.addAction(self.extract_action)
-        barra.addAction(self.clone_action)
-        barra.addAction(self.convert_action)
-        barra.addAction(self.rename_action)
-        barra.addAction(self.delete_action)
+        toolbar.addAction(self.refresh_action)
+        toolbar.addAction(self.add_action)
+        toolbar.addAction(self.add_archive_action)
+        toolbar.addAction(self.add_folder_action)
+        toolbar.addAction(self.extract_action)
+        toolbar.addAction(self.clone_action)
+        toolbar.addAction(self.convert_action)
+        toolbar.addAction(self.rename_action)
+        toolbar.addAction(self.delete_action)
 
-        espaciador = QWidget()
-        espaciador.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        barra.addWidget(espaciador)
+        spacer = QWidget()
+        spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        toolbar.addWidget(spacer)
 
         self.search = QLineEdit()
         self.search.setObjectName('searchBox')
@@ -439,10 +438,10 @@ class MainWindow(QMainWindow):
         self.search.setClearButtonEnabled(True)
         self.search.setFixedWidth(260)
         self.search.textChanged.connect(self._on_search_changed)
-        barra.addWidget(self.search)
+        toolbar.addWidget(self.search)
 
-        self.addToolBar(barra)
-        return barra
+        self.addToolBar(toolbar)
+        return toolbar
 
     def _build_central(self):
         self._build_toolbar()
@@ -453,18 +452,18 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
-        divisor = QSplitter(Qt.Orientation.Horizontal)
-        divisor.setObjectName('mainSplitter')
-        divisor.setChildrenCollapsible(False)
-        divisor.addWidget(self._build_sidebar())
-        divisor.addWidget(self._build_content())
-        divisor.addWidget(self._build_details())
-        divisor.setStretchFactor(0, 0)
-        divisor.setStretchFactor(1, 1)
-        divisor.setStretchFactor(2, 0)
-        divisor.setSizes([250, 620, 320])
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        splitter.setObjectName('mainSplitter')
+        splitter.setChildrenCollapsible(False)
+        splitter.addWidget(self._build_sidebar())
+        splitter.addWidget(self._build_content())
+        splitter.addWidget(self._build_details())
+        splitter.setStretchFactor(0, 0)
+        splitter.setStretchFactor(1, 1)
+        splitter.setStretchFactor(2, 0)
+        splitter.setSizes([250, 620, 320])
 
-        layout.addWidget(divisor)
+        layout.addWidget(splitter)
         self.setCentralWidget(central)
 
     def _build_sidebar(self):
@@ -477,9 +476,9 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(14, 18, 14, 14)
         layout.setSpacing(10)
 
-        titulo = QLabel(self.tr('LIBRARY'))
-        titulo.setObjectName('sectionTitle')
-        layout.addWidget(titulo)
+        title = QLabel(self.tr('LIBRARY'))
+        title.setObjectName('sectionTitle')
+        layout.addWidget(title)
 
         self.sidebar_list = QListWidget()
         self.sidebar_list.setObjectName('sidebarList')
@@ -496,33 +495,33 @@ class MainWindow(QMainWindow):
         return panel
 
     def _build_content(self):
-        contenedor = QWidget()
-        contenedor.setObjectName('content')
-        layout = QVBoxLayout(contenedor)
+        container = QWidget()
+        container.setObjectName('content')
+        layout = QVBoxLayout(container)
         layout.setContentsMargins(22, 16, 22, 0)
         layout.setSpacing(12)
 
-        cabecera = QHBoxLayout()
-        cabecera.setSpacing(8)
+        header = QHBoxLayout()
+        header.setSpacing(8)
         self.view_title = QLabel(self.tr('All games'))
         self.view_title.setObjectName('viewTitle')
         self.view_count = QLabel(self.count_text(0, 'game'))
         self.view_count.setObjectName('viewCount')
-        cabecera.addWidget(self.view_title)
-        cabecera.addWidget(self.view_count)
-        cabecera.addStretch(1)
-        layout.addLayout(cabecera)
+        header.addWidget(self.view_title)
+        header.addWidget(self.view_count)
+        header.addStretch(1)
+        layout.addLayout(header)
 
         self.stack = QStackedWidget()
         self.stack.addWidget(self._build_empty_page())
         self.stack.addWidget(self._build_table())
         layout.addWidget(self.stack, 1)
 
-        return contenedor
+        return container
 
     def _build_empty_page(self):
-        pagina = QWidget()
-        layout = QVBoxLayout(pagina)
+        page = QWidget()
+        layout = QVBoxLayout(page)
         layout.setContentsMargins(24, 24, 24, 24)
         layout.setSpacing(10)
         layout.addStretch(1)
@@ -544,18 +543,18 @@ class MainWindow(QMainWindow):
         self.empty_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.empty_button.clicked.connect(self._on_empty_action)
 
-        botonera = QHBoxLayout()
-        botonera.addStretch(1)
-        botonera.addWidget(self.empty_button)
-        botonera.addStretch(1)
+        button_row = QHBoxLayout()
+        button_row.addStretch(1)
+        button_row.addWidget(self.empty_button)
+        button_row.addStretch(1)
 
         layout.addWidget(self.empty_title)
         layout.addWidget(self.empty_subtitle)
         layout.addSpacing(6)
-        layout.addLayout(botonera)
+        layout.addLayout(button_row)
         layout.addStretch(2)
 
-        return pagina
+        return page
 
     def _build_table(self):
         self.table = QTableView()
@@ -572,19 +571,19 @@ class MainWindow(QMainWindow):
         self.table.verticalHeader().setDefaultSectionSize(52)
         self.table.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
 
-        cabecera = self.table.horizontalHeader()
-        cabecera.setHighlightSections(False)
-        cabecera.setDefaultAlignment(
+        header = self.table.horizontalHeader()
+        header.setHighlightSections(False)
+        header.setDefaultAlignment(
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        cabecera.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for columna, ancho in zip(COLUMN_WIDTHS_COLUMNS, DEFAULT_COLUMN_WIDTHS):
-            cabecera.setSectionResizeMode(
-                columna, QHeaderView.ResizeMode.Interactive)
-            cabecera.resizeSection(columna, ancho)
-        cabecera.sectionResized.connect(self._on_column_resized)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        for column, width in zip(COLUMN_WIDTHS_COLUMNS, DEFAULT_COLUMN_WIDTHS):
+            header.setSectionResizeMode(
+                column, QHeaderView.ResizeMode.Interactive)
+            header.resizeSection(column, width)
+        header.sectionResized.connect(self._on_column_resized)
 
         # The table starts sorted by title A->Z (same default as the model).
-        cabecera.setSortIndicator(0, Qt.SortOrder.AscendingOrder)
+        header.setSortIndicator(0, Qt.SortOrder.AscendingOrder)
         self.table.setSortingEnabled(True)
         self.table.selectionModel().selectionChanged.connect(self._on_game_selected)
         self.table.setContextMenuPolicy(
@@ -611,16 +610,16 @@ class MainWindow(QMainWindow):
         panel.setMinimumWidth(290)
         panel.setMaximumWidth(400)
 
-        exterior = QVBoxLayout(panel)
-        exterior.setContentsMargins(0, 0, 0, 0)
+        outer = QVBoxLayout(panel)
+        outer.setContentsMargins(0, 0, 0, 0)
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
 
-        contenido = QWidget()
-        layout = QVBoxLayout(contenido)
+        content = QWidget()
+        layout = QVBoxLayout(content)
         layout.setContentsMargins(20, 20, 20, 18)
         layout.setSpacing(12)
 
@@ -631,15 +630,15 @@ class MainWindow(QMainWindow):
         self.cover_status = QLabel('')
         self.cover_status.setObjectName('artStatus')
         self.cover_status.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        portada = QHBoxLayout()
-        portada.addStretch(1)
-        columna_portada = QVBoxLayout()
-        columna_portada.setSpacing(4)
-        columna_portada.addWidget(self.cover)
-        columna_portada.addWidget(self.cover_status)
-        portada.addLayout(columna_portada)
-        portada.addStretch(1)
-        layout.addLayout(portada)
+        cover_row = QHBoxLayout()
+        cover_row.addStretch(1)
+        cover_column = QVBoxLayout()
+        cover_column.setSpacing(4)
+        cover_column.addWidget(self.cover)
+        cover_column.addWidget(self.cover_status)
+        cover_row.addLayout(cover_column)
+        cover_row.addStretch(1)
+        layout.addLayout(cover_row)
 
         self.disc = QLabel(self.tr('No disc art'))
         self.disc.setObjectName('cover')
@@ -648,51 +647,51 @@ class MainWindow(QMainWindow):
         self.disc_status = QLabel('')
         self.disc_status.setObjectName('artStatus')
         self.disc_status.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        disco = QHBoxLayout()
-        disco.addStretch(1)
-        columna_disco = QVBoxLayout()
-        columna_disco.setSpacing(4)
-        columna_disco.addWidget(self.disc)
-        columna_disco.addWidget(self.disc_status)
-        disco.addLayout(columna_disco)
-        disco.addStretch(1)
-        layout.addLayout(disco)
+        disc_row = QHBoxLayout()
+        disc_row.addStretch(1)
+        disc_column = QVBoxLayout()
+        disc_column.setSpacing(4)
+        disc_column.addWidget(self.disc)
+        disc_column.addWidget(self.disc_status)
+        disc_row.addLayout(disc_column)
+        disc_row.addStretch(1)
+        layout.addLayout(disc_row)
 
-        arte = QHBoxLayout()
-        arte.setSpacing(6)
+        art_row = QHBoxLayout()
+        art_row.setSpacing(6)
         self.art_target = QComboBox()
         self.art_target.addItem(self.tr('Cover'), 'cover')
         self.art_target.addItem(self.tr('Disc art'), 'disc')
-        arte.addWidget(self.art_target, 1)
+        art_row.addWidget(self.art_target, 1)
         self.art_download_button = QPushButton(self.tr('Download'))
         self.art_download_button.setObjectName('artDownload')
         self.art_download_button.clicked.connect(self.download_current_art)
-        arte.addWidget(self.art_download_button)
+        art_row.addWidget(self.art_download_button)
         self.art_replace_button = QPushButton(self.tr('Replace…'))
         self.art_replace_button.setObjectName('artReplace')
         self.art_replace_button.clicked.connect(self.replace_current_art)
-        arte.addWidget(self.art_replace_button)
+        art_row.addWidget(self.art_replace_button)
         self.art_delete_button = QPushButton(self.tr('Delete'))
         self.art_delete_button.setObjectName('artDelete')
         self.art_delete_button.setToolTip(
             self.tr('Delete the cached artwork from the local cover cache'))
         self.art_delete_button.clicked.connect(self.delete_current_art)
-        arte.addWidget(self.art_delete_button)
-        layout.addLayout(arte)
+        art_row.addWidget(self.art_delete_button)
+        layout.addLayout(art_row)
 
-        lote = QHBoxLayout()
-        lote.setSpacing(6)
+        batch = QHBoxLayout()
+        batch.setSpacing(6)
         self.covers_selected_button = QPushButton(
             self.tr('Download selected'))
         self.covers_selected_button.setObjectName('coversSelected')
         self.covers_selected_button.clicked.connect(
             self.download_selected_covers)
-        lote.addWidget(self.covers_selected_button)
+        batch.addWidget(self.covers_selected_button)
         self.covers_all_button = QPushButton(self.tr('Download all'))
         self.covers_all_button.setObjectName('coversAll')
         self.covers_all_button.clicked.connect(self.download_all_covers)
-        lote.addWidget(self.covers_all_button)
-        layout.addLayout(lote)
+        batch.addWidget(self.covers_all_button)
+        layout.addLayout(batch)
 
         self.detail_title = QLabel(self.tr('No game selected'))
         self.detail_title.setObjectName('detailTitle')
@@ -719,29 +718,29 @@ class MainWindow(QMainWindow):
         layout.addWidget(self._separator())
 
         self.meta_box = QWidget()
-        rejilla = QGridLayout(self.meta_box)
-        rejilla.setContentsMargins(0, 0, 0, 0)
-        rejilla.setHorizontalSpacing(14)
-        rejilla.setVerticalSpacing(8)
-        rejilla.setColumnStretch(1, 1)
+        grid = QGridLayout(self.meta_box)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setHorizontalSpacing(14)
+        grid.setVerticalSpacing(8)
+        grid.setColumnStretch(1, 1)
         self.meta_values = {}
-        for fila, (clave, etiqueta) in enumerate(self._meta_labels()):
-            nombre = QLabel(etiqueta)
-            nombre.setObjectName('metaName')
-            valor = QLabel('—')
-            valor.setObjectName('metaValue')
-            valor.setWordWrap(True)
-            valor.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-            rejilla.addWidget(nombre, fila, 0)
-            rejilla.addWidget(valor, fila, 1)
-            self.meta_values[clave] = valor
+        for row, (key, label) in enumerate(self._meta_labels()):
+            name = QLabel(label)
+            name.setObjectName('metaName')
+            value = QLabel('—')
+            value.setObjectName('metaValue')
+            value.setWordWrap(True)
+            value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            grid.addWidget(name, row, 0)
+            grid.addWidget(value, row, 1)
+            self.meta_values[key] = value
         layout.addWidget(self.meta_box)
 
         layout.addWidget(self._separator())
 
-        etiqueta_sinopsis = QLabel(self.tr('DESCRIPTION'))
-        etiqueta_sinopsis.setObjectName('sectionTitle')
-        layout.addWidget(etiqueta_sinopsis)
+        synopsis_title = QLabel(self.tr('DESCRIPTION'))
+        synopsis_title.setObjectName('sectionTitle')
+        layout.addWidget(synopsis_title)
 
         self.synopsis = QLabel(self.tr('Select a game to see its details.'))
         self.synopsis.setObjectName('synopsis')
@@ -751,52 +750,50 @@ class MainWindow(QMainWindow):
 
         layout.addStretch(1)
 
-        scroll.setWidget(contenido)
-        exterior.addWidget(scroll, 1)
-        exterior.addWidget(self._build_detail_actions())
+        scroll.setWidget(content)
+        outer.addWidget(scroll, 1)
+        outer.addWidget(self._build_detail_actions())
         return panel
 
     def _build_detail_actions(self):
         self.actions_bar = QWidget()
         self.actions_bar.setObjectName('actionBar')
 
-        acciones = QHBoxLayout(self.actions_bar)
-        acciones.setContentsMargins(16, 10, 16, 12)
-        acciones.setSpacing(8)
+        actions = QHBoxLayout(self.actions_bar)
+        actions.setContentsMargins(16, 10, 16, 12)
+        actions.setSpacing(8)
 
         self.extract_button = QPushButton(self.tr('Extract'))
         self.extract_button.clicked.connect(self.extract_game)
-        acciones.addWidget(self.extract_button)
+        actions.addWidget(self.extract_button)
 
         self.rename_button = QPushButton(self.tr('Rename'))
         self.rename_button.clicked.connect(self.rename_game)
-        acciones.addWidget(self.rename_button)
+        actions.addWidget(self.rename_button)
 
         self.delete_button = QPushButton(self.tr('Delete'))
         self.delete_button.clicked.connect(self.delete_game)
-        acciones.addWidget(self.delete_button)
+        actions.addWidget(self.delete_button)
 
-        self.action_buttons = [
-            self.extract_button, self.rename_button, self.delete_button]
-        acciones.addStretch(1)
+        actions.addStretch(1)
         return self.actions_bar
 
     @staticmethod
     def _separator():
-        linea = QFrame()
-        linea.setObjectName('hsep')
-        linea.setFrameShape(QFrame.Shape.HLine)
-        linea.setFixedHeight(1)
-        return linea
+        line = QFrame()
+        line.setObjectName('hsep')
+        line.setFrameShape(QFrame.Shape.HLine)
+        line.setFixedHeight(1)
+        return line
 
     def count_text(self, count, kind):
         '''Translated "N games" / "N partitions" label (kind: game/partition).'''
         if kind == 'game':
-            plantilla = self.tr('%d game') if count == 1 else self.tr('%d games')
+            template = self.tr('%d game') if count == 1 else self.tr('%d games')
         else:
-            plantilla = (self.tr('%d partition') if count == 1
+            template = (self.tr('%d partition') if count == 1
                          else self.tr('%d partitions'))
-        return plantilla % count
+        return template % count
 
     def _counts_text(self, partitions, games):
         return self.tr('%(partitions)s · %(games)s · DB v%(version)d') % {
@@ -824,61 +821,61 @@ class MainWindow(QMainWindow):
         self.status_counts = QLabel(self._counts_text(0, 0))
         self.status_counts.setObjectName('statusBadge')
 
-        barra = self.statusBar()
-        barra.addPermanentWidget(self.status_busy)
-        barra.addPermanentWidget(self.status_selection)
-        barra.addPermanentWidget(self.status_space)
-        barra.addPermanentWidget(self.status_sync)
-        barra.addPermanentWidget(self.status_counts)
-        barra.showMessage(self.tr('Ready'))
+        status_bar = self.statusBar()
+        status_bar.addPermanentWidget(self.status_busy)
+        status_bar.addPermanentWidget(self.status_selection)
+        status_bar.addPermanentWidget(self.status_space)
+        status_bar.addPermanentWidget(self.status_sync)
+        status_bar.addPermanentWidget(self.status_counts)
+        status_bar.showMessage(self.tr('Ready'))
 
     # ------------------------------------------------------------ status text
 
     def _sync_text(self):
         '''Label for the last library sync stored in the preferences table.'''
-        crudo = repository.get_preference(LAST_SYNC_PREF, '')
-        if not crudo:
+        raw = repository.get_preference(LAST_SYNC_PREF, '')
+        if not raw:
             return self.tr('Not synced yet')
         try:
-            momento = datetime.fromisoformat(crudo)
+            moment = datetime.fromisoformat(raw)
         except ValueError:
-            return self.tr('Last sync: %s') % crudo
-        return self.tr('Last sync: %s') % momento.strftime('%Y-%m-%d %H:%M')
+            return self.tr('Last sync: %s') % raw
+        return self.tr('Last sync: %s') % moment.strftime('%Y-%m-%d %H:%M')
 
     def _record_sync_time(self):
-        momento = datetime.now().replace(microsecond=0).isoformat()
-        repository.set_preference(LAST_SYNC_PREF, momento, 'string')
+        moment = datetime.now().replace(microsecond=0).isoformat()
+        repository.set_preference(LAST_SYNC_PREF, moment, 'string')
         self.status_sync.setText(self._sync_text())
 
-    def _space_text(self, usado, total, libre):
+    def _space_text(self, used, total, free):
         return self.tr(
             '%(used).1f / %(total).1f GB · %(free).1f GB free') % {
-                'used': usado, 'total': total, 'free': libre}
+                'used': used, 'total': total, 'free': free}
 
     def _update_status_summary(self):
         '''Per-partition space, aggregate, last sync and multi-select summary.'''
-        particion = self._current_partition()
-        if particion is not None:
+        partition = self._current_partition()
+        if partition is not None:
             self.status_space.setText(self._space_text(
-                particion.used_gb, particion.total_gb, particion.free_gb))
+                partition.used_gb, partition.total_gb, partition.free_gb))
             self.status_space.setToolTip('%s · %s' % (
-                particion.device, particion.title))
+                partition.device, partition.title))
         elif self._partitions:
-            usado = sum(item.used_gb for item in self._partitions)
+            used = sum(item.used_gb for item in self._partitions)
             total = sum(item.total_gb for item in self._partitions)
-            libre = sum(item.free_gb for item in self._partitions)
-            self.status_space.setText(self._space_text(usado, total, libre))
+            free = sum(item.free_gb for item in self._partitions)
+            self.status_space.setText(self._space_text(used, total, free))
             self.status_space.setToolTip(
                 self.tr('Total across %d partitions') % len(self._partitions))
         else:
             self.status_space.setText(self.tr('No partition detected'))
             self.status_space.setToolTip('')
 
-        juegos = self._selected_games()
-        if len(juegos) > 1:
+        games = self._selected_games()
+        if len(games) > 1:
             self.status_selection.setText(
                 self.tr('%d games selected · %.2f GB')
-                % (len(juegos), sum(juego.size_gb for juego in juegos)))
+                % (len(games), sum(game.size_gb for game in games)))
             self.status_selection.setVisible(True)
         else:
             self.status_selection.setVisible(False)
@@ -908,11 +905,11 @@ class MainWindow(QMainWindow):
         self._thread.start()
 
     def _cleanup_thread(self):
-        hilo = self._thread
+        thread = self._thread
         self._thread = None
         self._worker = None
-        if hilo is not None:
-            hilo.deleteLater()
+        if thread is not None:
+            thread.deleteLater()
         self._update_actions()
         if self._close_pending and self._batch is None \
                 and self._write_thread is None \
@@ -920,9 +917,9 @@ class MainWindow(QMainWindow):
             self._close_pending = False
             QTimer.singleShot(0, self.close)
 
-    def _on_refreshed(self, refreshed, particiones, juegos):
-        self._partitions = list(particiones)
-        self._games = list(juegos)
+    def _on_refreshed(self, refreshed, partitions, games):
+        self._partitions = list(partitions)
+        self._games = list(games)
         self._refreshing = True
         try:
             self.model.set_games(self._games)
@@ -946,7 +943,7 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(
                 self.tr('No WBFS partition detected'), 5000)
 
-    def _apply_start_order(self, juegos):
+    def _apply_start_order(self, games):
         '''Sort the first refresh by the ``ORDEN_INICIAL`` preference.
 
         ``F`` means newest WiiTDB release first (dates are read through
@@ -954,35 +951,35 @@ class MainWindow(QMainWindow):
         keeps the alphabetical title order.
         '''
         if repository.get_preference(ORDER_PREF, 'F') == 'F':
-            fechas = {}
-            for juego in juegos:
+            dates = {}
+            for game in games:
                 try:
-                    fecha = repository.load_details(juego).release
+                    date = repository.load_details(game).release
                 except Exception:  # noqa: BLE001 - one bad row must not block the list
-                    fecha = ''
-                if fecha:
-                    fechas[juego.idgame] = fecha
-            self.model.set_release_dates(fechas)
+                    date = ''
+                if date:
+                    dates[game.idgame] = date
+            self.model.set_release_dates(dates)
             self.model.set_start_order('date')
-            orden = Qt.SortOrder.DescendingOrder
+            order = Qt.SortOrder.DescendingOrder
         else:
             self.model.set_start_order('name')
-            orden = Qt.SortOrder.AscendingOrder
-        cabecera = self.table.horizontalHeader()
-        anterior = cabecera.blockSignals(True)
-        cabecera.setSortIndicator(0, orden)
-        cabecera.blockSignals(anterior)
+            order = Qt.SortOrder.AscendingOrder
+        header = self.table.horizontalHeader()
+        previous = header.blockSignals(True)
+        header.setSortIndicator(0, order)
+        header.blockSignals(previous)
 
-    def _on_refresh_failed(self, mensaje):
+    def _on_refresh_failed(self, message):
         self._set_busy(False)
         self.statusBar().showMessage(
-            self.tr('Refresh failed: %s') % mensaje, 8000)
+            self.tr('Refresh failed: %s') % message, 8000)
 
-    def _set_busy(self, ocupado, mensaje=''):
-        self.status_busy.setVisible(ocupado)
+    def _set_busy(self, busy, message=''):
+        self.status_busy.setVisible(busy)
         self._update_actions()
-        if ocupado and mensaje:
-            self.statusBar().showMessage(mensaje)
+        if busy and message:
+            self.statusBar().showMessage(message)
 
     # ------------------------------------------------------------- write state
 
@@ -992,130 +989,130 @@ class MainWindow(QMainWindow):
                 or self._wiitdb_thread is not None)
 
     def _selected_rows(self):
-        filas = [indice.row()
-                 for indice in self.table.selectionModel().selectedRows()]
-        return sorted(filas)
+        rows = [index.row()
+                 for index in self.table.selectionModel().selectedRows()]
+        return sorted(rows)
 
     def _selected_games(self):
-        return [self.model.game_at(fila) for fila in self._selected_rows()]
+        return [self.model.game_at(row) for row in self._selected_rows()]
 
     def _selected_game(self):
-        filas = self._selected_rows()
-        return self.model.game_at(filas[0]) if filas else None
+        rows = self._selected_rows()
+        return self.model.game_at(rows[0]) if rows else None
 
     def _selected_row(self):
-        filas = self._selected_rows()
-        return filas[0] if filas else -1
+        rows = self._selected_rows()
+        return rows[0] if rows else -1
 
     def _current_partition(self):
-        dispositivo = self._current_device()
-        for particion in self._partitions:
-            if particion.device == dispositivo:
-                return particion
+        device = self._current_device()
+        for partition in self._partitions:
+            if partition.device == device:
+                return partition
         return None
 
     def _partition_writable(self, device):
         '''A WBFS partition accepts writes; FAT32 ``wbfs`` folders do not.'''
-        for particion in self._partitions:
-            if particion.device == device:
-                return particion.kind == 'wbfs' and not particion.library_path
+        for partition in self._partitions:
+            if partition.device == device:
+                return partition.kind == 'wbfs' and not partition.library_path
         return True
 
     def _partition_for(self, device):
-        for particion in self._partitions:
-            if particion.device == device:
-                return particion
+        for partition in self._partitions:
+            if partition.device == device:
+                return partition
         return None
 
-    def _fat32_state(self, particion):
+    def _fat32_state(self, partition):
         '''Classify a FAT32 row from the fields reported by the data layer.
 
         ``library`` drives already keep games in a ``wbfs/`` folder and stay
         read-only; ``empty`` drives are mounted and can be formatted; a drive
         without a mount point is ``unmounted`` until the user mounts it.
         '''
-        if particion.kind != 'fat32':
+        if partition.kind != 'fat32':
             return 'wbfs'
-        if particion.has_wbfs_library or particion.library_path \
-                or particion.games:
+        if partition.has_wbfs_library or partition.library_path \
+                or partition.games:
             # A drive with a `wbfs/` folder, or with known games, stays a
             # read-only FAT32 library instead of being offered for formatting.
             return 'library'
-        if particion.mount_point:
+        if partition.mount_point:
             return 'empty'
         return 'unmounted'
 
     def _clone_targets(self, source):
         '''WBFS partitions a clone of *source* can be written to.'''
-        origen = source.device if source is not None else ''
-        return [particion for particion in self._partitions
-                if particion.kind == 'wbfs' and not particion.library_path
-                and particion.device != origen]
+        source_device = source.device if source is not None else ''
+        return [partition for partition in self._partitions
+                if partition.kind == 'wbfs' and not partition.library_path
+                and partition.device != source_device]
 
-    def _can_clone(self, juego):
+    def _can_clone(self, game):
         '''A clone needs a WBFS source, a second WBFS partition and the tool.'''
-        if juego is None or not tool_available(config.WBFS_APP):
+        if game is None or not tool_available(config.WBFS_APP):
             return False
-        origen = self._partition_for(juego.device)
-        if origen is None or origen.kind != 'wbfs' or origen.library_path:
+        source = self._partition_for(game.device)
+        if source is None or source.kind != 'wbfs' or source.library_path:
             return False
-        return bool(self._clone_targets(origen))
+        return bool(self._clone_targets(source))
 
     def _convert_tools_available(self):
-        return any(tool_available(ruta) for ruta in (
+        return any(tool_available(path) for path in (
             config.WBFS_FILE, config.ISO_TO_WDF, config.WDF_TO_ISO))
 
     def _update_actions(self):
-        ocupado = self._write_busy()
-        juegos = [] if ocupado else self._selected_games()
-        particion = None if ocupado else self._current_partition()
-        puede_lote = bool(juegos) and all(
-            self._partition_writable(juego.device) for juego in juegos)
-        puede_uno = puede_lote and len(juegos) == 1
-        escribible = bool(
-            particion and particion.kind == 'wbfs'
-            and not particion.library_path and not ocupado)
-        puede_clonar_todo = bool(
-            escribible and tool_available(config.WBFS_APP)
-            and self._clone_targets(particion))
+        busy = self._write_busy()
+        games = [] if busy else self._selected_games()
+        partition = None if busy else self._current_partition()
+        can_batch = bool(games) and all(
+            self._partition_writable(game.device) for game in games)
+        can_single = can_batch and len(games) == 1
+        writable = bool(
+            partition and partition.kind == 'wbfs'
+            and not partition.library_path and not busy)
+        can_clone_all = bool(
+            writable and tool_available(config.WBFS_APP)
+            and self._clone_targets(partition))
 
-        self.refresh_action.setEnabled(not ocupado)
-        self.add_action.setEnabled(escribible)
-        self.add_archive_action.setEnabled(escribible)
-        self.add_folder_action.setEnabled(escribible)
-        self.extract_action.setEnabled(puede_lote)
+        self.refresh_action.setEnabled(not busy)
+        self.add_action.setEnabled(writable)
+        self.add_archive_action.setEnabled(writable)
+        self.add_folder_action.setEnabled(writable)
+        self.extract_action.setEnabled(can_batch)
         self.clone_action.setEnabled(
-            puede_uno and self._can_clone(juegos[0]))
-        self.clone_all_action.setEnabled(puede_clonar_todo)
+            can_single and self._can_clone(games[0]))
+        self.clone_all_action.setEnabled(can_clone_all)
         self.convert_action.setEnabled(
-            not ocupado and self._convert_tools_available())
-        self.rename_action.setEnabled(puede_uno)
-        self.delete_action.setEnabled(puede_lote)
+            not busy and self._convert_tools_available())
+        self.rename_action.setEnabled(can_single)
+        self.delete_action.setEnabled(can_batch)
         self.format_action.setEnabled(
-            bool(particion and particion.kind == 'fat32'
-                 and self._fat32_state(particion) != 'unmounted'
-                 and not ocupado))
-        self.wiitdb_update_action.setEnabled(not ocupado)
-        self.wiitdb_import_action.setEnabled(not ocupado)
-        self.extract_button.setEnabled(puede_lote)
-        self.delete_button.setEnabled(puede_lote)
-        self.rename_button.setEnabled(puede_uno)
-        self.art_target.setEnabled(puede_uno)
-        self.art_download_button.setEnabled(puede_uno)
-        self.art_replace_button.setEnabled(puede_uno)
-        self.art_delete_button.setEnabled(puede_uno)
-        self.covers_selected_button.setEnabled(bool(juegos) and not ocupado)
-        self.covers_all_button.setEnabled(bool(self._games) and not ocupado)
+            bool(partition and partition.kind == 'fat32'
+                 and self._fat32_state(partition) != 'unmounted'
+                 and not busy))
+        self.wiitdb_update_action.setEnabled(not busy)
+        self.wiitdb_import_action.setEnabled(not busy)
+        self.extract_button.setEnabled(can_batch)
+        self.delete_button.setEnabled(can_batch)
+        self.rename_button.setEnabled(can_single)
+        self.art_target.setEnabled(can_single)
+        self.art_download_button.setEnabled(can_single)
+        self.art_replace_button.setEnabled(can_single)
+        self.art_delete_button.setEnabled(can_single)
+        self.covers_selected_button.setEnabled(bool(games) and not busy)
+        self.covers_all_button.setEnabled(bool(self._games) and not busy)
 
     def _remember_selection(self):
-        juegos = self._selected_games()
-        if len(juegos) > 1:
+        games = self._selected_games()
+        if len(games) > 1:
             self._pending_selection = (
                 'games',
-                tuple((juego.device, juego.idgame) for juego in juegos))
-        elif juegos:
+                tuple((game.device, game.idgame) for game in games))
+        elif games:
             self._pending_selection = (
-                'game', juegos[0].device, juegos[0].idgame)
+                'game', games[0].device, games[0].idgame)
         else:
             self._pending_selection = ('row', self._selected_row())
 
@@ -1124,35 +1121,35 @@ class MainWindow(QMainWindow):
         spec = self._pending_selection
         self._pending_selection = None
         if spec is None:
-            recordada = self._row_for_idgame(self._remembered_idgame)
-            if recordada is not None:
-                self.table.selectRow(recordada)
+            remembered = self._row_for_idgame(self._remembered_idgame)
+            if remembered is not None:
+                self.table.selectRow(remembered)
                 return
             spec = ('row', -1)
         if spec[0] == 'row':
-            fila = spec[1]
+            row = spec[1]
             if self.model.rowCount():
                 self.table.selectRow(
-                    min(max(fila, 0), self.model.rowCount() - 1))
+                    min(max(row, 0), self.model.rowCount() - 1))
             else:
                 self._show_game(None)
             return
         if spec[0] == 'games':
-            filas = [
-                fila for fila in range(self.model.rowCount())
-                if any((not device or self.model.game_at(fila).device == device)
-                       and self.model.game_at(fila).idgame == idgame
+            rows = [
+                row for row in range(self.model.rowCount())
+                if any((not device or self.model.game_at(row).device == device)
+                       and self.model.game_at(row).idgame == idgame
                        for device, idgame in spec[1])
             ]
-            if filas:
-                self._select_rows(filas)
+            if rows:
+                self._select_rows(rows)
             else:
                 self._select_first()
             return
         _, device, idgame = spec
-        fila = self._row_for_idgame(idgame, device)
-        if fila is not None:
-            self.table.selectRow(fila)
+        row = self._row_for_idgame(idgame, device)
+        if row is not None:
+            self.table.selectRow(row)
             return
         self._select_first()
 
@@ -1160,21 +1157,21 @@ class MainWindow(QMainWindow):
         '''First visible row for *idgame* (optionally limited to *device*).'''
         if not idgame:
             return None
-        for fila in range(self.model.rowCount()):
-            juego = self.model.game_at(fila)
-            if juego.idgame == idgame and (not device or juego.device == device):
-                return fila
+        for row in range(self.model.rowCount()):
+            game = self.model.game_at(row)
+            if game.idgame == idgame and (not device or game.device == device):
+                return row
         return None
 
-    def _select_rows(self, filas):
+    def _select_rows(self, rows):
         '''Select several rows at once without dropping the existing flags.'''
-        seleccion = QItemSelection()
-        columnas = self.model.columnCount()
-        for fila in filas:
-            seleccion.select(self.model.index(fila, 0),
-                             self.model.index(fila, columnas - 1))
+        selection = QItemSelection()
+        columns = self.model.columnCount()
+        for row in rows:
+            selection.select(self.model.index(row, 0),
+                             self.model.index(row, columns - 1))
         self.table.selectionModel().select(
-            seleccion,
+            selection,
             QItemSelectionModel.SelectionFlag.ClearAndSelect
             | QItemSelectionModel.SelectionFlag.Rows)
 
@@ -1185,7 +1182,7 @@ class MainWindow(QMainWindow):
     # ---------------------------------------------------------------- sidebar
 
     def _populate_sidebar(self):
-        actual = self._current_device() or self._remembered_device
+        current = self._current_device() or self._remembered_device
 
         self.sidebar_list.blockSignals(True)
         self.sidebar_list.clear()
@@ -1195,52 +1192,52 @@ class MainWindow(QMainWindow):
         item.setToolTip(self.tr('Every game in the library'))
         self.sidebar_list.addItem(item)
 
-        for particion in self._partitions:
-            estado = self._fat32_state(particion)
-            if estado == 'library':
-                etiqueta = self.tr('FAT32 (wbfs library, read-only)')
-                detalle = '%.1f / %.0f GB' % (
-                    particion.used_gb, particion.total_gb)
-            elif estado == 'empty':
-                etiqueta = self.tr('Empty FAT32')
-                detalle = '%.1f / %.0f GB' % (
-                    particion.used_gb, particion.total_gb)
-            elif estado == 'unmounted':
-                etiqueta = self.tr('FAT32 (not mounted)')
-                detalle = ''
+        for partition in self._partitions:
+            state = self._fat32_state(partition)
+            if state == 'library':
+                label = self.tr('FAT32 (wbfs library, read-only)')
+                detail = '%.1f / %.0f GB' % (
+                    partition.used_gb, partition.total_gb)
+            elif state == 'empty':
+                label = self.tr('Empty FAT32')
+                detail = '%.1f / %.0f GB' % (
+                    partition.used_gb, partition.total_gb)
+            elif state == 'unmounted':
+                label = self.tr('FAT32 (not mounted)')
+                detail = ''
             else:
-                etiqueta = ''
-                detalle = '%.1f / %.0f GB' % (
-                    particion.used_gb, particion.total_gb)
+                label = ''
+                detail = '%.1f / %.0f GB' % (
+                    partition.used_gb, partition.total_gb)
 
-            partes = [parte for parte in (etiqueta, detalle) if parte]
+            parts = [part for part in (label, detail) if part]
             item = QListWidgetItem(
-                '%s\n%s' % (particion.device, ' · '.join(partes)))
-            item.setData(Qt.ItemDataRole.UserRole, particion.device)
-            if estado == 'unmounted':
+                '%s\n%s' % (partition.device, ' · '.join(parts)))
+            item.setData(Qt.ItemDataRole.UserRole, partition.device)
+            if state == 'unmounted':
                 item.setFlags(item.flags() & ~(
                     Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable))
                 item.setToolTip(
                     self.tr('%s is not mounted. Mount it to use it.')
-                    % particion.device)
+                    % partition.device)
             else:
                 item.setToolTip(
                     self.tr('%s · %s\n%d games · %.1f GB free') % (
-                        particion.device, etiqueta or 'wbfs',
-                        particion.games, particion.free_gb))
+                        partition.device, label or 'wbfs',
+                        partition.games, partition.free_gb))
             self.sidebar_list.addItem(item)
 
         self.sidebar_list.blockSignals(False)
         self.sidebar_hint.setVisible(not self._partitions)
 
-        fila = 0
-        for indice in range(self.sidebar_list.count()):
-            item = self.sidebar_list.item(indice)
-            if item.data(Qt.ItemDataRole.UserRole) == actual \
+        row = 0
+        for index in range(self.sidebar_list.count()):
+            item = self.sidebar_list.item(index)
+            if item.data(Qt.ItemDataRole.UserRole) == current \
                     and item.flags() & Qt.ItemFlag.ItemIsSelectable:
-                fila = indice
+                row = index
                 break
-        self.sidebar_list.setCurrentRow(fila)
+        self.sidebar_list.setCurrentRow(row)
 
     def _current_device(self):
         item = self.sidebar_list.currentItem()
@@ -1248,8 +1245,8 @@ class MainWindow(QMainWindow):
             return ''
         return item.data(Qt.ItemDataRole.UserRole) or ''
 
-    def _on_partition_changed(self, fila):
-        if fila < 0:
+    def _on_partition_changed(self, row):
+        if row < 0:
             return
         item = self.sidebar_list.currentItem()
         if item is not None \
@@ -1258,11 +1255,11 @@ class MainWindow(QMainWindow):
             # partition; keep "All games" selected instead.
             self.sidebar_list.setCurrentRow(0)
             return
-        dispositivo = self._current_device()
-        self.model.set_device_filter(dispositivo)
-        if dispositivo != self._remembered_device:
-            self._remembered_device = dispositivo
-            repository.set_preference(DEVICE_PREF, dispositivo, 'string')
+        device = self._current_device()
+        self.model.set_device_filter(device)
+        if device != self._remembered_device:
+            self._remembered_device = device
+            repository.set_preference(DEVICE_PREF, device, 'string')
         self._update_center()
         self._update_view_header()
         self._select_first()
@@ -1270,9 +1267,9 @@ class MainWindow(QMainWindow):
         self._update_status_summary()
 
     def _update_view_header(self):
-        dispositivo = self._current_device()
-        if dispositivo:
-            self.view_title.setText(dispositivo)
+        device = self._current_device()
+        if device:
+            self.view_title.setText(device)
         else:
             self.view_title.setText(self.tr('All games'))
         self.view_count.setText(
@@ -1281,10 +1278,10 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ center
 
     def _update_center(self):
-        filas = self.model.rowCount()
-        texto = self.search.text().strip()
+        rows = self.model.rowCount()
+        text = self.search.text().strip()
 
-        if filas:
+        if rows:
             self.stack.setCurrentIndex(1)
             self._update_view_header()
             return
@@ -1296,10 +1293,10 @@ class MainWindow(QMainWindow):
                 self.tr('Connect a WBFS or FAT32 drive, then rescan. '
                         'Wiithon stores its library in your home folder.'))
             self.empty_button.setText(self.tr('Scan again'))
-        elif texto:
+        elif text:
             self.empty_title.setText(self.tr('No matching games'))
             self.empty_subtitle.setText(
-                self.tr('Nothing in this view matches “%s”.') % texto)
+                self.tr('Nothing in this view matches “%s”.') % text)
             self.empty_button.setText(self.tr('Clear search'))
         elif self._current_device():
             self.empty_title.setText(self.tr('No games on this partition'))
@@ -1322,8 +1319,8 @@ class MainWindow(QMainWindow):
             return
         self.refresh_library()
 
-    def _on_search_changed(self, texto):
-        self.model.set_text_filter(texto)
+    def _on_search_changed(self, text):
+        self.model.set_text_filter(text)
         self._update_center()
         self._select_first()
 
@@ -1336,40 +1333,40 @@ class MainWindow(QMainWindow):
     # ----------------------------------------------------------------- details
 
     def _on_game_selected(self, *_):
-        juegos = self._selected_games()
-        if len(juegos) > 1:
-            self._show_summary(juegos)
-        elif juegos:
-            self._show_game(juegos[0])
-            self._remember_game(juegos[0])
+        games = self._selected_games()
+        if len(games) > 1:
+            self._show_summary(games)
+        elif games:
+            self._show_game(games[0])
+            self._remember_game(games[0])
         else:
             self._show_game(None)
         self._update_actions()
         self._update_status_summary()
 
-    def _remember_game(self, juego):
+    def _remember_game(self, game):
         '''Keep the selected IDGAME so the next start re-selects it.'''
-        if self._refreshing or not juego.idgame:
+        if self._refreshing or not game.idgame:
             return
-        if juego.idgame == self._remembered_idgame:
+        if game.idgame == self._remembered_idgame:
             return
-        self._remembered_idgame = juego.idgame
-        repository.set_preference(IDGAME_PREF, juego.idgame, 'string')
+        self._remembered_idgame = game.idgame
+        repository.set_preference(IDGAME_PREF, game.idgame, 'string')
 
-    def _show_summary(self, juegos):
+    def _show_summary(self, games):
         '''Show an aggregated panel while several games are selected.
 
         Rename stays a single-game action, so the panel explains that batch
         Extract/Delete apply to every selected game.
         '''
-        dispositivos = []
-        for juego in juegos:
-            if juego.device and juego.device not in dispositivos:
-                dispositivos.append(juego.device)
-        total = sum(juego.size_gb for juego in juegos)
+        devices = []
+        for game in games:
+            if game.device and game.device not in devices:
+                devices.append(game.device)
+        total = sum(game.size_gb for game in games)
 
         self.cover.clear()
-        self.cover.setText(self.count_text(len(juegos), 'game'))
+        self.cover.setText(self.count_text(len(games), 'game'))
         self.cover.setToolTip(self.tr('Multiple games are selected.'))
         self.cover_status.setText('')
         self.disc.clear()
@@ -1377,32 +1374,32 @@ class MainWindow(QMainWindow):
         self.disc.setToolTip('')
         self.disc_status.setText('')
         self.detail_title.setText(
-            self.tr('%d games selected') % len(juegos))
-        self.chip_id.setText(self.count_text(len(juegos), 'game'))
-        self.chip_partition.setText(', '.join(dispositivos) or '—')
+            self.tr('%d games selected') % len(games))
+        self.chip_id.setText(self.count_text(len(games), 'game'))
+        self.chip_partition.setText(', '.join(devices) or '—')
         self.detail_notice.setText(self.tr(
             'Batch actions apply to every selected game. Rename is only '
             'available for one game at a time.'))
         self.detail_notice.setVisible(True)
-        for clave, valor in self.meta_values.items():
-            valor.setText('%.2f GB' % total if clave == 'size' else '—')
+        for key, value in self.meta_values.items():
+            value.setText('%.2f GB' % total if key == 'size' else '—')
         self.synopsis.setText(self.tr(
             'Use Extract or Delete to act on every selected game.'))
 
-    def _show_game(self, juego):
-        if juego is None:
+    def _show_game(self, game):
+        if game is None:
             self._clear_art()
             self.detail_notice.setVisible(False)
             self.detail_title.setText(self.tr('No game selected'))
             self.chip_id.setText('—')
             self.chip_partition.setText('—')
-            for valor in self.meta_values.values():
-                valor.setText('—')
+            for value in self.meta_values.values():
+                value.setText('—')
             self.synopsis.setText(self.tr('Select a game to see its details.'))
             return
 
-        detalles = repository.load_details(juego)
-        self._render_game_art(juego)
+        detalles = repository.load_details(game)
+        self._render_game_art(game)
 
         self.detail_title.setText(detalles.game.title or detalles.game.idgame)
         self.chip_id.setText(detalles.game.idgame or '—')
@@ -1440,24 +1437,24 @@ class MainWindow(QMainWindow):
         self.disc.setToolTip('')
         self.disc_status.setText('')
 
-    def _render_game_art(self, juego, request=True):
+    def _render_game_art(self, game, request=True):
         '''Show the configured cover kind plus the configured disc kind.'''
         self._render_artwork(
-            juego, self.covers.settings.cover_kind, self.cover,
+            game, self.covers.settings.cover_kind, self.cover,
             self.cover_status, self.tr('No cover'), request=request)
         self._render_artwork(
-            juego, self.covers.settings.disc_kind, self.disc,
+            game, self.covers.settings.disc_kind, self.disc,
             self.disc_status, self.tr('No disc art'), request=request)
 
-    def _render_artwork(self, juego, kind, label, status_label, placeholder,
+    def _render_artwork(self, game, kind, label, status_label, placeholder,
                         request=True):
-        idgame = juego.idgame or ''
+        idgame = game.idgame or ''
         cached = self.covers.cached_path(idgame, kind) if idgame else ''
         path = cached
         if not path and kind in ('front', '3d', 'back'):
             # Keep showing artwork copied by the legacy GTK front-end while
             # the new cache fills in.
-            path = juego.cover_path or ''
+            path = game.cover_path or ''
         pixmap = QPixmap(path) if path else QPixmap()
         if pixmap.isNull():
             label.clear()
@@ -1477,19 +1474,19 @@ class MainWindow(QMainWindow):
             # Automatic loading follows the thumbnail switch and the offline
             # autofetch gate; the Download buttons bypass both.
             self.covers.request(idgame, kind)
-        estado = 'cached' if not pixmap.isNull() \
+        state = 'cached' if not pixmap.isNull() \
             else self.covers.status(idgame, kind)
         self._set_art_status(
-            status_label, estado, self.covers.error_text(idgame, kind))
+            status_label, state, self.covers.error_text(idgame, kind))
 
-    def _set_art_status(self, label, estado, error=''):
-        textos = {
+    def _set_art_status(self, label, state, error=''):
+        texts = {
             cover_ui.STATUS_CACHED: self.tr('Cached'),
             cover_ui.STATUS_MISSING: self.tr('Missing'),
             cover_ui.STATUS_FAILED: self.tr('Load failed'),
             cover_ui.STATUS_LOADING: self.tr('Loading…'),
         }
-        label.setText(textos.get(estado, self.tr('Missing')))
+        label.setText(texts.get(state, self.tr('Missing')))
         label.setToolTip(error or '')
 
     def _on_cover_fetched(self, result):
@@ -1497,13 +1494,13 @@ class MainWindow(QMainWindow):
         if result is None:
             return
         self.model.refresh_cover(result.idgame)
-        juego = self._selected_game()
-        if juego is not None and juego.idgame == result.idgame:
-            self._render_game_art(juego)
+        game = self._selected_game()
+        if game is not None and game.idgame == result.idgame:
+            self._render_game_art(game)
 
     def _current_art_kind(self):
-        objetivo = self.art_target.currentData()
-        if objetivo == 'disc':
+        target = self.art_target.currentData()
+        if target == 'disc':
             return self.covers.settings.disc_kind
         return self.covers.settings.cover_kind
 
@@ -1515,125 +1512,123 @@ class MainWindow(QMainWindow):
         FAT32 ``wbfs`` folders open at their mount root; WBFS partitions have
         no kernel filesystem, so they are only openable while mounted.
         '''
-        particion = self._partition_for(device)
-        if particion is not None and particion.library_path:
-            return (os.path.dirname(particion.library_path)
-                    or particion.library_path)
+        partition = self._partition_for(device)
+        if partition is not None and partition.library_path:
+            return (os.path.dirname(partition.library_path)
+                    or partition.library_path)
         return self._mount_point(device)
 
     @staticmethod
     def _mount_point(device):
         if not device:
             return ''
-        desescapar = getattr(repository, '_unescape_mount', lambda texto: texto)
+        unescape = getattr(repository, '_unescape_mount', lambda text: text)
         try:
-            with open('/proc/mounts', encoding='utf-8', errors='replace') as tabla:
-                for linea in tabla:
-                    campos = linea.split()
-                    if len(campos) >= 2 and desescapar(campos[0]) == device:
-                        return desescapar(campos[1])
+            with open('/proc/mounts', encoding='utf-8', errors='replace') as table:
+                for line in table:
+                    fields = line.split()
+                    if len(fields) >= 2 and unescape(fields[0]) == device:
+                        return unescape(fields[1])
         except OSError:
             return ''
         return ''
 
-    def _build_context_menu(self, juego):
+    def _build_context_menu(self, game):
         '''Context menu for one game (empty when nothing is selected).'''
         menu = QMenu(self)
         menu.setObjectName('gameContextMenu')
-        if juego is None:
+        if game is None:
             return menu
-        titulo = juego.title or juego.idgame
+        title = game.title or game.idgame
 
-        copiar_titulo = menu.addAction(self.tr('Copy title'))
-        copiar_titulo.setObjectName('contextCopyTitle')
-        copiar_titulo.triggered.connect(lambda: self._copy_text(titulo))
+        copy_title = menu.addAction(self.tr('Copy title'))
+        copy_title.setObjectName('contextCopyTitle')
+        copy_title.triggered.connect(lambda: self._copy_text(title))
 
-        copiar_id = menu.addAction(self.tr('Copy IDGAME'))
-        copiar_id.setObjectName('contextCopyIdgame')
-        copiar_id.triggered.connect(lambda: self._copy_text(juego.idgame))
-
-        menu.addSeparator()
-
-        descargar = menu.addAction(self.tr('Download cover/disc art'))
-        descargar.setObjectName('contextDownloadCovers')
-        descargar.triggered.connect(
-            lambda: self._download_covers_for_game(juego))
-        borrar_arte = menu.addAction(self.tr('Delete local cover'))
-        borrar_arte.setObjectName('contextDeleteCover')
-        borrar_arte.triggered.connect(
-            lambda: self._delete_local_cover(juego))
+        copy_id = menu.addAction(self.tr('Copy IDGAME'))
+        copy_id.setObjectName('contextCopyIdgame')
+        copy_id.triggered.connect(lambda: self._copy_text(game.idgame))
 
         menu.addSeparator()
 
-        ruta = self._partition_path(juego.device)
-        abrir = menu.addAction(self.tr('Open partition'))
-        abrir.setObjectName('contextOpenPartition')
-        abrir.setEnabled(bool(ruta))
-        if ruta:
-            abrir.triggered.connect(lambda: self._launch(
-                repository.get_preference(OPEN_DIR_PREF, 'xdg-open'), ruta,
+        download = menu.addAction(self.tr('Download cover/disc art'))
+        download.setObjectName('contextDownloadCovers')
+        download.triggered.connect(
+            lambda: self._download_covers_for_game(game))
+        delete_art = menu.addAction(self.tr('Delete local cover'))
+        delete_art.setObjectName('contextDeleteCover')
+        delete_art.triggered.connect(
+            lambda: self._delete_local_cover(game))
+
+        menu.addSeparator()
+
+        path = self._partition_path(game.device)
+        open_partition = menu.addAction(self.tr('Open partition'))
+        open_partition.setObjectName('contextOpenPartition')
+        open_partition.setEnabled(bool(path))
+        if path:
+            open_partition.triggered.connect(lambda: self._launch(
+                repository.get_preference(OPEN_DIR_PREF, 'xdg-open'), path,
                 self.tr('Open partition')))
         else:
-            abrir.setToolTip(self.tr('The partition is not mounted.'))
+            open_partition.setToolTip(self.tr('The partition is not mounted.'))
 
         wiitdb = menu.addAction(self.tr('View on WiiTDB'))
         wiitdb.setObjectName('contextViewWiitdb')
-        wiitdb.setEnabled(repository.load_details(juego).has_metadata)
+        wiitdb.setEnabled(repository.load_details(game).has_metadata)
         if wiitdb.isEnabled():
             wiitdb.triggered.connect(lambda: self._open_url(
-                WII_TDB_GAME_URL % juego.idgame, self.tr('View on WiiTDB')))
+                WII_TDB_GAME_URL % game.idgame, self.tr('View on WiiTDB')))
 
-        buscar = menu.addMenu(self.tr('Search the web'))
-        buscar.setObjectName('contextSearch')
-        for etiqueta, clave, defecto in SEARCH_ENGINES:
-            accion = buscar.addAction(etiqueta)
-            accion.setObjectName('contextSearch%s' % etiqueta)
-            accion.triggered.connect(
-                lambda _=False, c=clave, d=defecto, j=juego:
+        search = menu.addMenu(self.tr('Search the web'))
+        search.setObjectName('contextSearch')
+        for label, key, defecto in SEARCH_ENGINES:
+            action = search.addAction(label)
+            action.setObjectName('contextSearch%s' % label)
+            action.triggered.connect(
+                lambda _=False, c=key, d=defecto, j=game:
                 self._open_url(self._search_url(c, d, j),
                                self.tr('Search the web')))
         return menu
 
-    def _show_game_context_menu(self, posicion):
-        fila = self.table.indexAt(posicion).row()
-        juego = self.model.game_at(fila) if fila >= 0 else None
-        if juego is None:
-            juego = self._selected_game()
-        menu = self._build_context_menu(juego)
-        self._context_menu = menu
+    def _show_game_context_menu(self, position):
+        row = self.table.indexAt(position).row()
+        game = self.model.game_at(row) if row >= 0 else None
+        if game is None:
+            game = self._selected_game()
+        menu = self._build_context_menu(game)
         if menu.actions():
-            menu.exec(self.table.viewport().mapToGlobal(posicion))
+            menu.exec(self.table.viewport().mapToGlobal(position))
         menu.deleteLater()
-        self._context_menu = None
 
-    def _copy_text(self, texto):
-        QGuiApplication.clipboard().setText(texto or '')
+    def _copy_text(self, text):
+        QGuiApplication.clipboard().setText(text or '')
         self.statusBar().showMessage(
             self.tr('Copied to the clipboard'), 2000)
 
-    def _search_url(self, clave, defecto, juego):
+    def _search_url(self, key, defecto, game):
         '''Fill a search template from the preferences with the game title.'''
-        plantilla = repository.get_preference(clave, defecto)
-        titulo = urllib.parse.quote(juego.title or juego.idgame, safe='')
-        if '%s' not in plantilla:
-            return plantilla
+        template = repository.get_preference(key, defecto)
+        title = urllib.parse.quote(game.title or game.idgame, safe='')
+        if '%s' not in template:
+            return template
         try:
-            return plantilla % titulo
+            return template % title
         except (TypeError, ValueError):
-            return plantilla
+            return template
 
-    def _open_url(self, url, titulo):
+    def _open_url(self, url, title):
         self._launch(
-            repository.get_preference(OPEN_WEB_PREF, 'xdg-open'), url, titulo)
+            repository.get_preference(OPEN_WEB_PREF, 'xdg-open'), url, title)
 
-    def _launch(self, comando, destino, titulo):
-        argumentos = shlex.split(comando) or ['xdg-open']
+    def _launch(self, command, destination, title):
+        arguments = shlex.split(command) or ['xdg-open']
         try:
             subprocess.Popen(
-                argumentos + [destino], stdout=subprocess.DEVNULL,
+                arguments + [destination], stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL, close_fds=True)
         except OSError as error:
-            QMessageBox.warning(self, titulo, str(error))
+            QMessageBox.warning(self, title, str(error))
 
     # --------------------------------------------------------------- artwork
 
@@ -1644,147 +1639,147 @@ class MainWindow(QMainWindow):
 
     def _cover_task(self, idgame, kind, force=False):
         '''One cover download as a task-queue job (no partition lock needed).'''
-        solicitud = self.covers.request_for(idgame, kind)
+        request = self.covers.request_for(idgame, kind)
         cache = self.covers.cache
 
         def _run(cancel_event, _on_progress=None):
             if cancel_event is not None and cancel_event.is_set():
                 return None
-            resultado = cache.fetch(solicitud, force=force)
+            result = cache.fetch(request, force=force)
             if cancel_event is not None and cancel_event.is_set():
                 return None
-            self.covers.record(resultado)
-            return resultado
+            self.covers.record(result)
+            return result
 
         return Task(JobKind.COVER, handler=_run)
 
-    def _start_cover_batch(self, pares, title=None):
-        tareas = []
-        for juego, kind in pares:
-            etiqueta = '%s · %s' % (
-                juego.idgame or juego.title, self._art_kind_label(kind))
-            tareas.append((self._cover_task(juego.idgame, kind), etiqueta))
-        if not tareas:
+    def _start_cover_batch(self, pairs, title=None):
+        tasks = []
+        for game, kind in pairs:
+            label = '%s · %s' % (
+                game.idgame or game.title, self._art_kind_label(kind))
+            tasks.append((self._cover_task(game.idgame, kind), label))
+        if not tasks:
             self.statusBar().showMessage(
                 self.tr('Select at least one game'), 4000)
             return False
         return self._start_batch(
-            'cover', tareas, title or self.tr('Downloading covers…'),
+            'cover', tasks, title or self.tr('Downloading covers…'),
             grouped=True)
 
     def download_selected_covers(self):
-        juegos = self._selected_games()
-        if not juegos:
+        games = self._selected_games()
+        if not games:
             self.statusBar().showMessage(
                 self.tr('Select at least one game'), 4000)
             return False
-        pares = [(juego, kind) for juego in juegos
+        pairs = [(game, kind) for game in games
                  for kind in (self.covers.settings.cover_kind,
                               self.covers.settings.disc_kind)]
-        return self._start_cover_batch(pares)
+        return self._start_cover_batch(pairs)
 
     def download_all_covers(self):
         if not self._games:
             self.statusBar().showMessage(
                 self.tr('The library is empty'), 4000)
             return False
-        pares = [(juego, kind) for juego in self._games
+        pairs = [(game, kind) for game in self._games
                  for kind in (self.covers.settings.cover_kind,
                               self.covers.settings.disc_kind)]
         return self._start_cover_batch(
-            pares, self.tr('Downloading all covers…'))
+            pairs, self.tr('Downloading all covers…'))
 
-    def _download_covers_for_game(self, juego):
+    def _download_covers_for_game(self, game):
         return self._start_cover_batch(
-            [(juego, kind) for kind in (self.covers.settings.cover_kind,
+            [(game, kind) for kind in (self.covers.settings.cover_kind,
                                         self.covers.settings.disc_kind)],
             self.tr('Downloading cover/disc art…'))
 
     def download_current_art(self):
-        juego = self._selected_game()
-        if juego is None:
+        game = self._selected_game()
+        if game is None:
             return False
         kind = self._current_art_kind()
-        etiqueta = '%s · %s' % (
-            juego.idgame or juego.title, self._art_kind_label(kind))
+        label = '%s · %s' % (
+            game.idgame or game.title, self._art_kind_label(kind))
         return self._start_batch(
-            'cover', [(self._cover_task(juego.idgame, kind, force=True),
-                       etiqueta)],
+            'cover', [(self._cover_task(game.idgame, kind, force=True),
+                       label)],
             self.tr('Downloading %s…') % self._art_kind_label(kind),
             grouped=True)
 
     def replace_current_art(self):
         '''Replace the selected cached image with a local PNG/JPEG.'''
-        juego = self._selected_game()
-        if juego is None:
+        game = self._selected_game()
+        if game is None:
             return False
         kind = self._current_art_kind()
-        ruta, _filtro = QFileDialog.getOpenFileName(
+        path, _filtro = QFileDialog.getOpenFileName(
             self, self.tr('Replace artwork'),
             '', self.tr('Images (*.png *.jpg *.jpeg)'))
-        if not ruta:
+        if not path:
             return False
         try:
-            with open(ruta, 'rb') as stream:
+            with open(path, 'rb') as stream:
                 datos = stream.read()
         except OSError as error:
             QMessageBox.warning(self, self.tr('Replace artwork'), str(error))
             return False
-        resultado = self.covers.replace(juego.idgame, kind, datos)
-        if not resultado.ok:
+        result = self.covers.replace(game.idgame, kind, datos)
+        if not result.ok:
             QMessageBox.warning(
                 self, self.tr('Replace artwork'),
-                resultado.error or self.tr('Unknown error'))
+                result.error or self.tr('Unknown error'))
             return False
-        self.model.refresh_cover(juego.idgame)
-        self._render_game_art(juego, request=False)
+        self.model.refresh_cover(game.idgame)
+        self._render_game_art(game, request=False)
         self.statusBar().showMessage(
-            self.tr('Artwork replaced from %s') % os.path.basename(ruta), 5000)
+            self.tr('Artwork replaced from %s') % os.path.basename(path), 5000)
         return True
 
     def delete_current_art(self):
-        juego = self._selected_game()
-        if juego is None:
+        game = self._selected_game()
+        if game is None:
             return False
         kind = self._current_art_kind()
-        etiqueta = self._art_kind_label(kind)
+        label = self._art_kind_label(kind)
         if QMessageBox.question(
                 self, self.tr('Delete cached artwork'),
                 self.tr('Delete the cached %(kind)s for %(game)s?') % {
-                    'kind': etiqueta,
-                    'game': juego.title or juego.idgame},
+                    'kind': label,
+                    'game': game.title or game.idgame},
                 QMessageBox.StandardButton.Yes
                 | QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
             return False
-        eliminados = self.covers.delete(juego.idgame, kind)
-        self.model.refresh_cover(juego.idgame)
-        self._render_game_art(juego, request=False)
+        deleted = self.covers.delete(game.idgame, kind)
+        self.model.refresh_cover(game.idgame)
+        self._render_game_art(game, request=False)
         self.statusBar().showMessage(
-            self.tr('Deleted %d cached file(s)') % eliminados, 5000)
+            self.tr('Deleted %d cached file(s)') % deleted, 5000)
         return True
 
-    def _delete_local_cover(self, juego):
+    def _delete_local_cover(self, game):
         '''Delete every cached front/3D/full cover of one game.'''
-        eliminados = 0
+        deleted = 0
         for kind in ('front', '3d', 'back'):
-            eliminados += self.covers.delete(juego.idgame, kind)
-        self.model.refresh_cover(juego.idgame)
+            deleted += self.covers.delete(game.idgame, kind)
+        self.model.refresh_cover(game.idgame)
         if self._selected_game() is not None \
-                and self._selected_game().idgame == juego.idgame:
+                and self._selected_game().idgame == game.idgame:
             self._render_game_art(self._selected_game(), request=False)
         self.statusBar().showMessage(
-            self.tr('Deleted %d cached cover file(s)') % eliminados, 5000)
-        return eliminados
+            self.tr('Deleted %d cached cover file(s)') % deleted, 5000)
+        return deleted
 
     def _refresh_cover_ui(self, request=True):
         self.model.refresh_all_covers()
-        juego = self._selected_game()
-        if juego is not None:
-            self._render_game_art(juego, request=request)
+        game = self._selected_game()
+        if game is not None:
+            self._render_game_art(game, request=request)
 
     # ---------------------------------------------------------------- writes
 
-    def _precheck_add_images(self, device, ficheros, rejected=None):
+    def _precheck_add_images(self, device, files, rejected=None):
         '''Validate picked images and skip the rejected ones.
 
         `repository.check_add_image()` reports missing files, unsupported or
@@ -1794,62 +1789,62 @@ class MainWindow(QMainWindow):
         (same path or inode) fail as duplicates inside one batch.  *rejected*
         receives ``(name, reason, duplicate)`` tuples for folder summaries.
         '''
-        validos = []
-        problemas = []
-        vistos = []
-        for ruta in ficheros:
-            comprobacion = repository.check_add_image(
-                device, ruta, seen_paths=vistos)
-            if comprobacion.ok:
-                validos.append(comprobacion.image_path)
-                vistos.append(comprobacion.image_path)
+        valid = []
+        problems = []
+        seen = []
+        for path in files:
+            check = repository.check_add_image(
+                device, path, seen_paths=seen)
+            if check.ok:
+                valid.append(check.image_path)
+                seen.append(check.image_path)
                 continue
-            motivo = comprobacion.message.replace('\n', ' ')
-            nombre = os.path.basename(ruta)
-            problemas.append('%s: %s' % (nombre, motivo))
+            reason = check.message.replace('\n', ' ')
+            name = os.path.basename(path)
+            problems.append('%s: %s' % (name, reason))
             if rejected is not None:
-                rejected.append((nombre, motivo, bool(comprobacion.duplicate)))
-        return validos, problemas
+                rejected.append((name, reason, bool(check.duplicate)))
+        return valid, problems
 
     def add_games(self):
         '''Pick images and queue one ADD task per file for the current partition.'''
-        particion = self._current_partition()
-        if particion is None:
+        partition = self._current_partition()
+        if partition is None:
             QMessageBox.information(
                 self, self.tr('Add games'),
                 self.tr('Select a WBFS partition first.'))
             return
-        if particion.kind != 'wbfs' or particion.library_path:
+        if partition.kind != 'wbfs' or partition.library_path:
             QMessageBox.information(
                 self, self.tr('Add games'),
                 self.tr('Adding games is only available on WBFS partitions.'))
             return
 
-        inicio = repository.get_preference(ADD_DIR_PREF, os.getcwd())
-        ficheros, _ = QFileDialog.getOpenFileNames(
-            self, self.tr('Add games'), inicio,
+        start_dir = repository.get_preference(ADD_DIR_PREF, os.getcwd())
+        files, _ = QFileDialog.getOpenFileNames(
+            self, self.tr('Add games'), start_dir,
             self.tr('Wii images (*.iso *.wbfs *.wdf)'))
-        if not ficheros:
+        if not files:
             return
         repository.set_preference(
-            ADD_DIR_PREF, os.path.dirname(ficheros[0]), 'string')
+            ADD_DIR_PREF, os.path.dirname(files[0]), 'string')
 
-        validos, problemas = self._precheck_add_images(
-            particion.device, ficheros)
-        if problemas:
+        valid, problems = self._precheck_add_images(
+            partition.device, files)
+        if problems:
             QMessageBox.warning(
                 self, self.tr('Add games'),
                 self.tr('Some files were skipped:\n%s')
-                % '\n'.join(problemas))
-        if not validos:
+                % '\n'.join(problems))
+        if not valid:
             return
 
-        tareas = [
-            (Task(JobKind.ADD, (particion.device, ruta),
-                  priority=Priority.HIGH), os.path.basename(ruta))
-            for ruta in validos
+        tasks = [
+            (Task(JobKind.ADD, (partition.device, path),
+                  priority=Priority.HIGH), os.path.basename(path))
+            for path in valid
         ]
-        self._start_batch('add', tareas, self.tr('Adding games…'))
+        self._start_batch('add', tasks, self.tr('Adding games…'))
 
     def add_archives(self):
         '''Unpack picked RAR/7z archives and add their images.
@@ -1858,9 +1853,9 @@ class MainWindow(QMainWindow):
         and the per-image add report progress and can be cancelled.  The
         summary counts added, skipped (game already stored) and failed images.
         '''
-        particion = self._current_partition()
-        if particion is None or particion.kind != 'wbfs' \
-                or particion.library_path:
+        partition = self._current_partition()
+        if partition is None or partition.kind != 'wbfs' \
+                or partition.library_path:
             QMessageBox.information(
                 self, self.tr('Add archive'),
                 self.tr('Select a WBFS partition first.'))
@@ -1875,23 +1870,23 @@ class MainWindow(QMainWindow):
                 self.tr('No RAR/7z extractor was found; install unrar or 7z.'))
             return
 
-        inicio = repository.get_preference(ADD_DIR_PREF, os.getcwd())
-        ficheros, _ = QFileDialog.getOpenFileNames(
-            self, self.tr('Add archive'), inicio,
+        start_dir = repository.get_preference(ADD_DIR_PREF, os.getcwd())
+        files, _ = QFileDialog.getOpenFileNames(
+            self, self.tr('Add archive'), start_dir,
             self.tr('RAR/7z archives (*.rar *.7z)'))
-        if not ficheros:
+        if not files:
             return
         repository.set_preference(
-            ADD_DIR_PREF, os.path.dirname(ficheros[0]), 'string')
+            ADD_DIR_PREF, os.path.dirname(files[0]), 'string')
 
-        tareas = [
-            (repository.rar_add_task(particion.device, ruta,
+        tasks = [
+            (repository.rar_add_task(partition.device, path,
                                      priority=Priority.HIGH),
-             os.path.basename(ruta))
-            for ruta in ficheros
+             os.path.basename(path))
+            for path in files
         ]
         self._start_batch(
-            'add_archive', tareas, self.tr('Adding archives…'),
+            'add_archive', tasks, self.tr('Adding archives…'),
             collect=self._collect_archive)
 
     def add_folder(self):
@@ -1902,9 +1897,9 @@ class MainWindow(QMainWindow):
         `rar_add_task()` jobs.  The batch shows current/total progress, can be
         cancelled and ends with duplicate/bad-image/failure counts.
         '''
-        particion = self._current_partition()
-        if particion is None or particion.kind != 'wbfs' \
-                or particion.library_path:
+        partition = self._current_partition()
+        if partition is None or partition.kind != 'wbfs' \
+                or partition.library_path:
             QMessageBox.information(
                 self, self.tr('Add folder'),
                 self.tr('Select a WBFS partition first.'))
@@ -1914,57 +1909,57 @@ class MainWindow(QMainWindow):
                 self.tr('Wait for the current operation to finish'), 3000)
             return
 
-        inicio = repository.get_preference(ADD_DIR_PREF, os.getcwd())
-        carpeta = QFileDialog.getExistingDirectory(
-            self, self.tr('Add folder'), inicio)
-        if not carpeta:
+        start_dir = repository.get_preference(ADD_DIR_PREF, os.getcwd())
+        folder = QFileDialog.getExistingDirectory(
+            self, self.tr('Add folder'), start_dir)
+        if not folder:
             return
-        repository.set_preference(ADD_DIR_PREF, carpeta, 'string')
+        repository.set_preference(ADD_DIR_PREF, folder, 'string')
 
-        escaneo = repository.scan_add_directory(carpeta)
-        if escaneo.errors:
+        scan = repository.scan_add_directory(folder)
+        if scan.errors:
             QMessageBox.warning(
                 self, self.tr('Add folder'),
                 self.tr('Some folders could not be read:\n%s')
-                % '\n'.join(escaneo.errors))
-        if not escaneo.images and not escaneo.archives:
+                % '\n'.join(scan.errors))
+        if not scan.images and not scan.archives:
             QMessageBox.information(
                 self, self.tr('Add folder'),
                 self.tr('No ISO/WBFS/WDF image or RAR/7z archive was found '
-                        'in %s.') % carpeta)
+                        'in %s.') % folder)
             return
 
-        rechazados = []
-        validos, problemas = self._precheck_add_images(
-            particion.device, escaneo.images, rejected=rechazados)
-        if not validos and not escaneo.archives:
+        rejected = []
+        valid, problems = self._precheck_add_images(
+            partition.device, scan.images, rejected=rejected)
+        if not valid and not scan.archives:
             QMessageBox.warning(
                 self, self.tr('Add folder'),
                 self.tr('No game can be added from %s:\n%s')
-                % (carpeta, '\n'.join(problemas)
+                % (folder, '\n'.join(problems)
                    or self.tr('No supported image was found.')))
             return
 
-        tareas = [
-            (Task(JobKind.ADD, (particion.device, ruta),
-                  priority=Priority.HIGH), os.path.basename(ruta))
-            for ruta in validos
+        tasks = [
+            (Task(JobKind.ADD, (partition.device, path),
+                  priority=Priority.HIGH), os.path.basename(path))
+            for path in valid
         ]
-        tareas.extend(
-            (repository.rar_add_task(particion.device, ruta,
+        tasks.extend(
+            (repository.rar_add_task(partition.device, path,
                                      priority=Priority.HIGH),
-             os.path.basename(ruta))
-            for ruta in escaneo.archives)
-        duplicados = sum(1 for _nombre, _motivo, copia in rechazados if copia)
+             os.path.basename(path))
+            for path in scan.archives)
+        duplicates = sum(1 for _name, _motivo, copia in rejected if copia)
         preset = {
-            'skipped': duplicados,
-            'duplicates': duplicados,
-            'invalid': len(rechazados) - duplicados,
-            'failures': ['%s: %s' % (nombre, motivo)
-                         for nombre, motivo, copia in rechazados if not copia],
+            'skipped': duplicates,
+            'duplicates': duplicates,
+            'invalid': len(rejected) - duplicates,
+            'failures': ['%s: %s' % (name, reason)
+                         for name, reason, copia in rejected if not copia],
         }
         self._start_batch(
-            'add_folder', tareas, self.tr('Adding folder…'),
+            'add_folder', tasks, self.tr('Adding folder…'),
             collect=self._collect_directory_task, preset=preset)
 
     def extract_game(self):
@@ -1973,89 +1968,89 @@ class MainWindow(QMainWindow):
         One game keeps the single-file flow; several games share one target
         directory and one output format and run sequentially in the queue.
         '''
-        juegos = self._selected_games()
-        if not juegos:
+        games = self._selected_games()
+        if not games:
             return
-        if len(juegos) > 1:
-            self._extract_games_batch(juegos)
+        if len(games) > 1:
+            self._extract_games_batch(games)
             return
-        juego = juegos[0]
+        game = games[0]
 
-        inicio = repository.get_preference(EXTRACT_DIR_PREF, os.getcwd())
-        destino = QFileDialog.getExistingDirectory(
-            self, self.tr('Extract game'), inicio)
-        if not destino:
+        start_dir = repository.get_preference(EXTRACT_DIR_PREF, os.getcwd())
+        destination = QFileDialog.getExistingDirectory(
+            self, self.tr('Extract game'), start_dir)
+        if not destination:
             return
 
-        etiquetas = [self.tr('ISO image'), self.tr('WBFS image'),
+        labels = [self.tr('ISO image'), self.tr('WBFS image'),
                      self.tr('WDF image')]
-        etiqueta, aceptado = QInputDialog.getItem(
+        label, accepted = QInputDialog.getItem(
             self, self.tr('Extract game'), self.tr('Output format'),
-            etiquetas, 0, False)
-        if not aceptado or not etiqueta:
+            labels, 0, False)
+        if not accepted or not label:
             return
-        formato = EXTRACT_FORMATS[etiquetas.index(etiqueta)]
+        format = EXTRACT_FORMATS[labels.index(label)]
 
         if self._write_busy():
             self.statusBar().showMessage(
                 self.tr('Wait for the current operation to finish'), 3000)
             return
 
-        destino = os.path.abspath(destino)
-        formato_salida = repository.get_preference(
+        destination = os.path.abspath(destination)
+        output_format = repository.get_preference(
             WBFS_OUTPUT_PREF, repository.DEFAULT_WBFS_OUTPUT)
-        objetivo = repository.extract_target(
-            juego, destino, formato, wbfs_format=formato_salida)
-        if objetivo.existing:
-            respuesta = QMessageBox.question(
+        target = repository.extract_target(
+            game, destination, format, wbfs_format=output_format)
+        if target.existing:
+            answer = QMessageBox.question(
                 self, self.tr('Extract game'),
-                self.tr('%s already exists. Overwrite it?') % objetivo.path,
+                self.tr('%s already exists. Overwrite it?') % target.path,
                 QMessageBox.StandardButton.Yes
                 | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No)
-            if respuesta != QMessageBox.StandardButton.Yes:
+            if answer != QMessageBox.StandardButton.Yes:
                 return
-            objetivo = repository.extract_target(
-                juego, destino, formato, wbfs_format=formato_salida,
+            target = repository.extract_target(
+                game, destination, format, wbfs_format=output_format,
                 overwrite=True)
-        if not objetivo.ok:
+        if not target.ok:
             QMessageBox.critical(
                 self, self.tr('Extract game'),
                 self.tr('The game cannot be extracted to %s:\n%s')
-                % (destino, objetivo.message))
+                % (destination, target.message))
             return
 
-        salida = objetivo.path
-        if objetivo.existing:
+        output = target.path
+        if target.existing:
             try:
-                os.remove(salida)
+                os.remove(output)
             except OSError as error:
                 QMessageBox.critical(
                     self, self.tr('Extract game'), str(error))
                 return
 
-        repository.set_preference(EXTRACT_DIR_PREF, destino, 'string')
-        tarea = Task(
+        repository.set_preference(EXTRACT_DIR_PREF, destination, 'string')
+        task = Task(
             JobKind.EXTRACT,
-            (juego.device, juego.idgame, formato, destino, formato_salida),
+            (game.device, game.idgame, format, destination, output_format),
             priority=Priority.HIGH)
 
-        def _verify(_tarea):
-            if formato == 'wbfs':
+        def _verify(_task):
+            if format == 'wbfs':
                 # The tool names the file after the on-disc title, which may
                 # differ from the stored one; the exit code is authoritative.
                 return None
-            if not os.path.exists(salida):
-                return self.tr('%s was not created') % salida
+            if not os.path.exists(output):
+                return self.tr('%s was not created') % output
             return None
 
         if self._start_batch(
-                'extract', [(tarea, juego.title or juego.idgame)],
+                'extract', [(task, game.title or game.idgame)],
                 self.tr('Extracting game…'), verify=_verify) \
                 and self._batch is not None:
-            self._batch['output'] = salida
+            self._batch['output'] = output
 
-    def _extract_games_batch(self, juegos):
+    def _extract_games_batch(self, games):
         '''Extract several games into one directory, sequentially.
 
         Targets are validated up front with `repository.extract_target()` so
@@ -2064,103 +2059,103 @@ class MainWindow(QMainWindow):
         accepted game becomes one task; the queue serialises them and the
         progress dialog reports the current position over the total.
         '''
-        inicio = repository.get_preference(EXTRACT_DIR_PREF, os.getcwd())
-        destino = QFileDialog.getExistingDirectory(
-            self, self.tr('Extract games'), inicio)
-        if not destino:
+        start_dir = repository.get_preference(EXTRACT_DIR_PREF, os.getcwd())
+        destination = QFileDialog.getExistingDirectory(
+            self, self.tr('Extract games'), start_dir)
+        if not destination:
             return
 
-        etiquetas = [self.tr('ISO image'), self.tr('WBFS image'),
+        labels = [self.tr('ISO image'), self.tr('WBFS image'),
                      self.tr('WDF image')]
-        etiqueta, aceptado = QInputDialog.getItem(
+        label, accepted = QInputDialog.getItem(
             self, self.tr('Extract games'), self.tr('Output format'),
-            etiquetas, 0, False)
-        if not aceptado or not etiqueta:
+            labels, 0, False)
+        if not accepted or not label:
             return
-        formato = EXTRACT_FORMATS[etiquetas.index(etiqueta)]
+        format = EXTRACT_FORMATS[labels.index(label)]
 
         if self._write_busy():
             self.statusBar().showMessage(
                 self.tr('Wait for the current operation to finish'), 3000)
             return
 
-        destino = os.path.abspath(destino)
-        formato_salida = repository.get_preference(
+        destination = os.path.abspath(destination)
+        output_format = repository.get_preference(
             WBFS_OUTPUT_PREF, repository.DEFAULT_WBFS_OUTPUT)
 
-        preparados = []
-        existentes = []
-        problemas = []
-        for juego in juegos:
-            etiqueta_juego = juego.title or juego.idgame
-            objetivo = repository.extract_target(
-                juego, destino, formato, wbfs_format=formato_salida)
-            if objetivo.existing:
+        prepared = []
+        existing = []
+        problems = []
+        for game in games:
+            game_label = game.title or game.idgame
+            target = repository.extract_target(
+                game, destination, format, wbfs_format=output_format)
+            if target.existing:
                 # The probe flags existing files when overwrite is false; ask
                 # once for the whole batch and validate the remaining limits.
-                objetivo = repository.extract_target(
-                    juego, destino, formato, wbfs_format=formato_salida,
+                target = repository.extract_target(
+                    game, destination, format, wbfs_format=output_format,
                     overwrite=True)
-                if objetivo.ok:
-                    existentes.append(objetivo.path)
-            if not objetivo.ok:
-                problemas.append('%s: %s' % (
-                    etiqueta_juego, objetivo.message.replace('\n', ' ')))
+                if target.ok:
+                    existing.append(target.path)
+            if not target.ok:
+                problems.append('%s: %s' % (
+                    game_label, target.message.replace('\n', ' ')))
                 continue
-            preparados.append((juego, etiqueta_juego, objetivo.path))
+            prepared.append((game, game_label, target.path))
 
-        if problemas:
+        if problems:
             QMessageBox.warning(
                 self, self.tr('Extract games'),
                 self.tr('Some games were skipped:\n%s')
-                % '\n'.join(problemas))
-        if not preparados:
+                % '\n'.join(problems))
+        if not prepared:
             return
 
-        if existentes:
-            respuesta = QMessageBox.question(
+        if existing:
+            answer = QMessageBox.question(
                 self, self.tr('Extract games'),
                 self.tr('%d files already exist. Overwrite them?')
-                % len(existentes),
+                % len(existing),
                 QMessageBox.StandardButton.Yes
                 | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No)
-            if respuesta != QMessageBox.StandardButton.Yes:
+            if answer != QMessageBox.StandardButton.Yes:
                 return
-            for ruta in existentes:
+            for path in existing:
                 try:
-                    os.remove(ruta)
+                    os.remove(path)
                 except OSError as error:
                     QMessageBox.critical(
                         self, self.tr('Extract games'), str(error))
                     return
 
-        repository.set_preference(EXTRACT_DIR_PREF, destino, 'string')
-        salidas = {}
-        tareas = []
-        for juego, etiqueta_juego, salida in preparados:
-            tarea = Task(
+        repository.set_preference(EXTRACT_DIR_PREF, destination, 'string')
+        outputs = {}
+        tasks = []
+        for game, game_label, output in prepared:
+            task = Task(
                 JobKind.EXTRACT,
-                (juego.device, juego.idgame, formato, destino, formato_salida),
+                (game.device, game.idgame, format, destination, output_format),
                 priority=Priority.HIGH)
-            salidas[tarea.id] = salida
-            tareas.append((tarea, etiqueta_juego))
+            outputs[task.id] = output
+            tasks.append((task, game_label))
 
-        def _verify(tarea):
-            if formato == 'wbfs':
+        def _verify(task):
+            if format == 'wbfs':
                 # The on-disc title may differ from the stored one; the exit
                 # code of the helper is authoritative.
                 return None
-            salida = salidas.get(tarea.id)
-            if salida and not os.path.exists(salida):
-                return self.tr('%s was not created') % salida
+            output = outputs.get(task.id)
+            if output and not os.path.exists(output):
+                return self.tr('%s was not created') % output
             return None
 
         self._start_batch(
-            'extract', tareas, self.tr('Extracting games…'), verify=_verify,
+            'extract', tasks, self.tr('Extracting games…'), verify=_verify,
             selection=(
                 'games',
-                tuple((juego.device, juego.idgame) for juego in juegos)))
+                tuple((game.device, game.idgame) for game in games)))
 
     # ------------------------------------------------------- clone / convert
 
@@ -2172,8 +2167,8 @@ class MainWindow(QMainWindow):
         enough free space), so the wrapper only runs once every blocking
         problem has been reported.  The target library is reloaded afterwards.
         '''
-        juego = self._selected_game()
-        if juego is None:
+        game = self._selected_game()
+        if game is None:
             return
         if self._write_busy():
             self.statusBar().showMessage(
@@ -2184,76 +2179,76 @@ class MainWindow(QMainWindow):
         except ToolUnavailable as error:
             QMessageBox.critical(self, self.tr('Clone game'), str(error))
             return
-        origen = self._partition_for(juego.device)
-        candidatos = self._clone_targets(origen)
-        if not candidatos:
+        source = self._partition_for(game.device)
+        candidates = self._clone_targets(source)
+        if not candidates:
             QMessageBox.information(
                 self, self.tr('Clone game'),
                 self.tr('No other WBFS partition is available as the clone '
                         'target.'))
             return
 
-        etiquetas = ['%s · %s (%.1f GB free)'
-                     % (particion.device, particion.title, particion.free_gb)
-                     for particion in candidatos]
-        etiqueta, aceptado = QInputDialog.getItem(
+        labels = ['%s · %s (%.1f GB free)'
+                     % (partition.device, partition.title, partition.free_gb)
+                     for partition in candidates]
+        label, accepted = QInputDialog.getItem(
             self, self.tr('Clone game'), self.tr('Target partition'),
-            etiquetas, 0, False)
-        if not aceptado or not etiqueta:
+            labels, 0, False)
+        if not accepted or not label:
             return
-        destino = candidatos[etiquetas.index(etiqueta)].device
+        destination = candidates[labels.index(label)].device
 
-        objetivo = repository.clone_target(juego, destino)
-        if not objetivo.ok:
+        target = repository.clone_target(game, destination)
+        if not target.ok:
             QMessageBox.critical(
                 self, self.tr('Clone game'),
                 self.tr('The game cannot be cloned to %s:\n%s')
-                % (destino, objetivo.message))
+                % (destination, target.message))
             return
 
-        if objetivo.required_bytes <= 0:
-            pregunta = self.tr('Clone “%s” from %s to %s?') % (
-                juego.title or juego.idgame, objetivo.source, objetivo.target)
-        elif objetivo.free_bytes >= 0:
-            pregunta = self.tr(
+        if target.required_bytes <= 0:
+            question = self.tr('Clone “%s” from %s to %s?') % (
+                game.title or game.idgame, target.source, target.target)
+        elif target.free_bytes >= 0:
+            question = self.tr(
                 'Clone “%s” from %s to %s?\n\n%.2f GiB will be copied and '
                 '%.2f GiB is free on the target.') % (
-                    juego.title or juego.idgame, objetivo.source,
-                    objetivo.target, objetivo.required_bytes / 1024 ** 3,
-                    objetivo.free_bytes / 1024 ** 3)
+                    game.title or game.idgame, target.source,
+                    target.target, target.required_bytes / 1024 ** 3,
+                    target.free_bytes / 1024 ** 3)
         else:
-            pregunta = self.tr(
+            question = self.tr(
                 'Clone “%s” from %s to %s?\n\n%.2f GiB will be copied; the '
                 'free space of the target is unknown.') % (
-                    juego.title or juego.idgame, objetivo.source,
-                    objetivo.target, objetivo.required_bytes / 1024 ** 3)
-        if objetivo.warnings:
-            pregunta += '\n\n' + '\n'.join(objetivo.warnings)
+                    game.title or game.idgame, target.source,
+                    target.target, target.required_bytes / 1024 ** 3)
+        if target.warnings:
+            question += '\n\n' + '\n'.join(target.warnings)
         if QMessageBox.question(
-                self, self.tr('Clone game'), pregunta,
+                self, self.tr('Clone game'), question,
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No) \
                 != QMessageBox.StandardButton.Yes:
             return
 
         self._start_write(
-            repository.clone_game, juego, destino,
+            repository.clone_game, game, destination,
             on_success=self._clone_succeeded,
-            busy=self.tr('Cloning %s…') % (juego.title or juego.idgame),
+            busy=self.tr('Cloning %s…') % (game.title or game.idgame),
             progress=True)
 
-    def _clone_succeeded(self, resultado):
+    def _clone_succeeded(self, result):
         '''Announce the clone and refresh the target partition.'''
-        destino = resultado.refresh_device or resultado.target_device
+        destination = result.refresh_device or result.target_device
         self.statusBar().showMessage(
             self.tr('%s was cloned to %s')
-            % (resultado.game.title or resultado.game.idgame, destino), 8000)
+            % (result.game.title or result.game.idgame, destination), 8000)
         # Move the sidebar to the target before syncing, so the reloaded list
         # shows the clone instead of the source partition.
-        self._remembered_device = destino
+        self._remembered_device = destination
         self.sidebar_list.setCurrentRow(-1)
         self._refresh_after_write(
-            ('game', resultado.target_device, resultado.game.idgame))
+            ('game', result.target_device, result.game.idgame))
 
     def clone_all_games(self):
         '''Clone every game of the current WBFS partition into another one.
@@ -2269,8 +2264,8 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(
                 self.tr('Wait for the current operation to finish'), 3000)
             return
-        origen = self._current_partition()
-        if origen is None or origen.kind != 'wbfs' or origen.library_path:
+        source = self._current_partition()
+        if source is None or source.kind != 'wbfs' or source.library_path:
             QMessageBox.information(
                 self, self.tr('Clone all games'),
                 self.tr('Select a WBFS partition first.'))
@@ -2282,68 +2277,68 @@ class MainWindow(QMainWindow):
                 self, self.tr('Clone all games'), str(error))
             return
 
-        candidatos = self._clone_targets(origen)
-        if not candidatos:
+        candidates = self._clone_targets(source)
+        if not candidates:
             QMessageBox.information(
                 self, self.tr('Clone all games'),
                 self.tr('No other WBFS partition is available as the clone '
                         'target.'))
             return
 
-        etiquetas = ['%s · %s (%.1f GB free)'
-                     % (particion.device, particion.title, particion.free_gb)
-                     for particion in candidatos]
-        etiqueta, aceptado = QInputDialog.getItem(
+        labels = ['%s · %s (%.1f GB free)'
+                     % (partition.device, partition.title, partition.free_gb)
+                     for partition in candidates]
+        label, accepted = QInputDialog.getItem(
             self, self.tr('Clone all games'), self.tr('Target partition'),
-            etiquetas, 0, False)
-        if not aceptado or not etiqueta:
+            labels, 0, False)
+        if not accepted or not label:
             return
-        destino = candidatos[etiquetas.index(etiqueta)].device
+        destination = candidates[labels.index(label)].device
 
-        plan = repository.clone_all_target(origen.device, destino)
+        plan = repository.clone_all_target(source.device, destination)
         if not plan.ok:
             QMessageBox.critical(
                 self, self.tr('Clone all games'),
                 self.tr('The games cannot be cloned to %s:\n%s')
-                % (destino, plan.message))
+                % (destination, plan.message))
             return
         if plan.total_games == 0:
             QMessageBox.information(
                 self, self.tr('Clone all games'),
                 '\n'.join(plan.warnings)
                 or self.tr('The source partition %s has no games to clone.')
-                % origen.device)
+                % source.device)
             return
 
         if plan.to_clone:
-            pregunta = self.tr(
+            question = self.tr(
                 'Clone %d game(s) from %s to %s?\n\n%.2f GiB will be copied '
                 'and %.2f GiB is free on the target.') % (
                     len(plan.to_clone), plan.source, plan.target,
                     plan.required_bytes / 1024 ** 3,
                     max(plan.free_bytes, 0) / 1024 ** 3)
         else:
-            pregunta = self.tr(
+            question = self.tr(
                 'Every game of %s is already in %s. Switch to the target '
                 'partition?') % (plan.source, plan.target)
         if plan.skip_idgames:
-            pregunta += '\n\n' + self.tr(
+            question += '\n\n' + self.tr(
                 '%d game(s) already in the target will be skipped.') \
                 % len(plan.skip_idgames)
         if plan.warnings:
-            pregunta += '\n\n' + '\n'.join(plan.warnings)
+            question += '\n\n' + '\n'.join(plan.warnings)
         if QMessageBox.question(
-                self, self.tr('Clone all games'), pregunta,
+                self, self.tr('Clone all games'), question,
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No) \
                 != QMessageBox.StandardButton.Yes:
             return
 
-        tarea = repository.clone_all_task(origen.device, destino)
+        task = repository.clone_all_task(source.device, destination)
         self._start_batch(
-            'clone_all', [(tarea, destino)],
+            'clone_all', [(task, destination)],
             self.tr('Cloning all games…'),
-            collect=self._collect_clone_all, switch_to=destino)
+            collect=self._collect_clone_all, switch_to=destination)
 
     def convert_image(self):
         '''Convert one ISO/WBFS/WDF image to another format.
@@ -2357,187 +2352,187 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(
                 self.tr('Wait for the current operation to finish'), 3000)
             return
-        inicio = repository.get_preference(CONVERT_DIR_PREF, os.getcwd())
-        origen, _ = QFileDialog.getOpenFileName(
-            self, self.tr('Convert image'), inicio,
+        start_dir = repository.get_preference(CONVERT_DIR_PREF, os.getcwd())
+        source, _ = QFileDialog.getOpenFileName(
+            self, self.tr('Convert image'), start_dir,
             self.tr('Wii images (*.iso *.wbfs *.wdf)'))
-        if not origen:
+        if not source:
             return
-        origen = os.path.abspath(origen)
-        formato_origen = repository.detect_format(origen)
-        formatos = CONVERT_FORMATS.get(formato_origen, ())
-        if not formatos:
+        source = os.path.abspath(source)
+        source_format = repository.detect_format(source)
+        formats = CONVERT_FORMATS.get(source_format, ())
+        if not formats:
             QMessageBox.critical(
                 self, self.tr('Convert image'),
-                self.tr('Unsupported image format: %s') % origen)
+                self.tr('Unsupported image format: %s') % source)
             return
 
-        etiquetas = [self.tr(FORMAT_LABELS[formato]) for formato in formatos]
-        etiqueta, aceptado = QInputDialog.getItem(
+        labels = [self.tr(FORMAT_LABELS[format]) for format in formats]
+        label, accepted = QInputDialog.getItem(
             self, self.tr('Convert image'), self.tr('Output format'),
-            etiquetas, 0, False)
-        if not aceptado or not etiqueta:
+            labels, 0, False)
+        if not accepted or not label:
             return
-        formato = formatos[etiquetas.index(etiqueta)]
+        format = formats[labels.index(label)]
 
-        directorio = QFileDialog.getExistingDirectory(
-            self, self.tr('Convert image'), os.path.dirname(origen))
-        if not directorio:
+        directory = QFileDialog.getExistingDirectory(
+            self, self.tr('Convert image'), os.path.dirname(source))
+        if not directory:
             return
-        directorio = os.path.abspath(directorio)
+        directory = os.path.abspath(directory)
 
-        objetivo = repository.convert_target(origen, formato, directorio)
-        if objetivo.existing and objetivo.ok:
+        target = repository.convert_target(source, format, directory)
+        if target.existing and target.ok:
             if QMessageBox.question(
                     self, self.tr('Convert image'),
-                    self.tr('%s already exists. Overwrite it?') % objetivo.path,
+                    self.tr('%s already exists. Overwrite it?') % target.path,
                     QMessageBox.StandardButton.Yes
                     | QMessageBox.StandardButton.No,
                     QMessageBox.StandardButton.No) \
                     != QMessageBox.StandardButton.Yes:
                 return
-            objetivo = repository.convert_target(
-                origen, formato, directorio, overwrite=True)
-        if not objetivo.ok:
+            target = repository.convert_target(
+                source, format, directory, overwrite=True)
+        if not target.ok:
             QMessageBox.critical(
                 self, self.tr('Convert image'),
                 self.tr('The image cannot be converted to %s:\n%s')
-                % (directorio, objetivo.message))
+                % (directory, target.message))
             return
 
-        repository.set_preference(CONVERT_DIR_PREF, directorio, 'string')
+        repository.set_preference(CONVERT_DIR_PREF, directory, 'string')
         self._start_write(
-            repository.convert_image, objetivo.origin, formato, directorio,
-            objetivo.overwrite,
+            repository.convert_image, target.origin, format, directory,
+            target.overwrite,
             on_success=self._conversion_succeeded,
-            busy=self.tr('Converting %s…') % os.path.basename(origen),
+            busy=self.tr('Converting %s…') % os.path.basename(source),
             progress=True)
 
-    def _conversion_succeeded(self, resultado):
+    def _conversion_succeeded(self, result):
         '''Show the path the helper actually wrote.'''
         self.statusBar().showMessage(
-            self.tr('Conversion finished: %s') % resultado.path, 10000)
+            self.tr('Conversion finished: %s') % result.path, 10000)
         QMessageBox.information(
             self, self.tr('Conversion finished'),
-            self.tr('The image was written to:\n%s') % resultado.path)
+            self.tr('The image was written to:\n%s') % result.path)
 
     def rename_game(self):
         '''Edit the title and/or IDGAME of the selected game.'''
-        juego = self._selected_game()
-        if juego is None:
+        game = self._selected_game()
+        if game is None:
             return
-        dialogo = RenameDialog(juego, self)
-        if not dialogo.exec():
+        dialog = RenameDialog(game, self)
+        if not dialog.exec():
             return
-        titulo, nuevo_id = dialogo.values()
-        if titulo == juego.title and nuevo_id == juego.idgame:
+        title, new_id = dialog.values()
+        if title == game.title and new_id == game.idgame:
             self.statusBar().showMessage(self.tr('Nothing to rename'), 3000)
             return
         self._start_write(
-            _apply_rename, juego, titulo, nuevo_id,
+            _apply_rename, game, title, new_id,
             on_success=lambda _resultado: self._refresh_after_write(
-                ('game', juego.device, nuevo_id)),
-            busy=self.tr('Renaming %s…') % (juego.title or juego.idgame))
+                ('game', game.device, new_id)),
+            busy=self.tr('Renaming %s…') % (game.title or game.idgame))
 
     def delete_game(self):
         '''Delete the selection: one confirmation for the whole batch.'''
-        juegos = self._selected_games()
-        if not juegos:
+        games = self._selected_games()
+        if not games:
             return
-        if len(juegos) > 1:
-            self._delete_games_batch(juegos)
+        if len(games) > 1:
+            self._delete_games_batch(games)
             return
-        juego = juegos[0]
-        pregunta = self.tr(
+        game = games[0]
+        question = self.tr(
             'Delete “%s” from %s?\n\nThe game is removed from the '
             'partition and from the library.') % (
-                juego.title or juego.idgame, juego.device)
+                game.title or game.idgame, game.device)
         if QMessageBox.question(
-                self, self.tr('Delete game'), pregunta,
+                self, self.tr('Delete game'), question,
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No) \
                 != QMessageBox.StandardButton.Yes:
             return
-        fila = self._selected_row()
+        row = self._selected_row()
         self._start_write(
-            repository.delete_game, juego,
+            repository.delete_game, game,
             on_success=lambda _resultado: self._refresh_after_write(
-                ('row', fila)),
-            busy=self.tr('Deleting %s…') % (juego.title or juego.idgame))
+                ('row', row)),
+            busy=self.tr('Deleting %s…') % (game.title or game.idgame))
 
-    def _delete_games_batch(self, juegos):
+    def _delete_games_batch(self, games):
         '''Delete several games after one confirmation.
 
         The games are queued as individual DELETE tasks, so the existing task
         queue serialises them and holds the partition write lock; after the
         batch the library is reloaded and the first original row is restored.
         '''
-        filas = self._selected_rows()
-        fila = filas[0] if filas else 0
+        rows = self._selected_rows()
+        row = rows[0] if rows else 0
 
-        nombres = '\n'.join(
-            '• %s — %s' % (juego.title or juego.idgame, juego.device)
-            for juego in juegos[:5])
-        if len(juegos) > 5:
-            nombres += '\n' + self.tr('… and %d more') % (len(juegos) - 5)
-        pregunta = self.tr('Delete %d games from their partitions?') \
-            % len(juegos)
-        if nombres:
-            pregunta += '\n\n' + nombres
-        pregunta += '\n\n' + self.tr(
+        names = '\n'.join(
+            '• %s — %s' % (game.title or game.idgame, game.device)
+            for game in games[:5])
+        if len(games) > 5:
+            names += '\n' + self.tr('… and %d more') % (len(games) - 5)
+        question = self.tr('Delete %d games from their partitions?') \
+            % len(games)
+        if names:
+            question += '\n\n' + names
+        question += '\n\n' + self.tr(
             'The games are removed from the partitions and from the library.')
 
         if QMessageBox.question(
-                self, self.tr('Delete games'), pregunta,
+                self, self.tr('Delete games'), question,
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No) \
                 != QMessageBox.StandardButton.Yes:
             return
 
-        tareas = [
-            (Task(JobKind.DELETE, (juego.device, juego.idgame),
-                  priority=Priority.HIGH), juego.title or juego.idgame)
-            for juego in juegos
+        tasks = [
+            (Task(JobKind.DELETE, (game.device, game.idgame),
+                  priority=Priority.HIGH), game.title or game.idgame)
+            for game in games
         ]
         self._start_batch(
-            'delete', tareas, self.tr('Deleting games…'),
-            selection=('row', fila))
+            'delete', tasks, self.tr('Deleting games…'),
+            selection=('row', row))
 
     def format_partition(self):
         '''Format the selected FAT32 partition after two confirmations.'''
-        particion = self._current_partition()
-        if particion is None or particion.kind != 'fat32' \
-                or self._fat32_state(particion) == 'unmounted':
+        partition = self._current_partition()
+        if partition is None or partition.kind != 'fat32' \
+                or self._fat32_state(partition) == 'unmounted':
             return
-        aviso = self.tr(
+        notice = self.tr(
             'Format %s as WBFS?\n\nThis erases the whole partition and every '
             'file on it, including games that are not in the library. This '
-            'cannot be undone.') % particion.device
+            'cannot be undone.') % partition.device
         if QMessageBox.warning(
-                self, self.tr('Format as WBFS'), aviso,
+                self, self.tr('Format as WBFS'), notice,
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No) \
                 != QMessageBox.StandardButton.Yes:
             return
-        seguro = self.tr('This cannot be undone. Format %s now?') \
-            % particion.device
+        confirm = self.tr('This cannot be undone. Format %s now?') \
+            % partition.device
         if QMessageBox.warning(
-                self, self.tr('Confirm format'), seguro,
+                self, self.tr('Confirm format'), confirm,
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No) \
                 != QMessageBox.StandardButton.Yes:
             return
         self._start_write(
-            repository.format_partition, particion,
-            on_success=lambda resultado: self._format_succeeded(
-                particion.device, resultado),
-            busy=self.tr('Formatting %s…') % particion.device)
+            repository.format_partition, partition,
+            on_success=lambda result: self._format_succeeded(
+                partition.device, result),
+            busy=self.tr('Formatting %s…') % partition.device)
 
-    def _format_succeeded(self, device, resultado):
+    def _format_succeeded(self, device, result):
         '''Move the sidebar to the device that just became a WBFS partition.'''
-        actual = getattr(resultado, 'device', '')
-        if isinstance(actual, str) and actual:
-            device = actual
+        current = getattr(result, 'device', '')
+        if isinstance(current, str) and current:
+            device = current
         self.statusBar().showMessage(
             self.tr('%s was formatted as WBFS') % device, 8000)
         # Select the formatted device before syncing so the reloaded sidebar
@@ -2571,21 +2566,21 @@ class MainWindow(QMainWindow):
         return False
 
     def _wiitdb_filters(self, primary, secondary):
-        dialogo = wiitdb_ui.WiiTdbFilterDialog(primary, secondary, self)
-        aceptado = dialogo.exec()
-        filtros = dialogo.filters() if aceptado else None
-        dialogo.deleteLater()
-        return filtros
+        dialog = wiitdb_ui.WiiTdbFilterDialog(primary, secondary, self)
+        accepted = dialog.exec()
+        filters = dialog.filters() if accepted else None
+        dialog.deleteLater()
+        return filters
 
     def update_wiitdb_from_gametdb(self):
         '''Download the catalogue from the URL stored in Settings.'''
         if not self._wiitdb_ready():
             return False
         url, primary, secondary, proxy = self._wiitdb_settings()
-        filtros = self._wiitdb_filters(primary, secondary)
-        if filtros is None:
+        filters = self._wiitdb_filters(primary, secondary)
+        if filters is None:
             return False
-        languages, regions = filtros
+        languages, regions = filters
         return self._start_wiitdb_job(
             wiitdb_ui.UPDATE, title=self.tr('Updating WIITDB…'), url=url,
             languages=languages, regions=regions,
@@ -2595,19 +2590,19 @@ class MainWindow(QMainWindow):
         '''Import a local ``wiitdb.zip``/``wiitdb.xml`` chosen by the user.'''
         if not self._wiitdb_ready():
             return False
-        archivo, _filtro = QFileDialog.getOpenFileName(
+        path, _filter = QFileDialog.getOpenFileName(
             self, self.tr('Import WIITDB'), os.path.expanduser('~'),
             self.tr('WIITDB archives (*.zip *.xml);;All files (*)'))
-        if not archivo:
+        if not path:
             return False
         _url, primary, secondary, _proxy = self._wiitdb_settings()
-        filtros = self._wiitdb_filters(primary, secondary)
-        if filtros is None:
+        filters = self._wiitdb_filters(primary, secondary)
+        if filters is None:
             return False
-        languages, regions = filtros
+        languages, regions = filters
         return self._start_wiitdb_job(
             wiitdb_ui.IMPORT, title=self.tr('Importing WIITDB…'),
-            source=archivo, languages=languages, regions=regions,
+            source=path, languages=languages, regions=regions,
             primary_language=primary or None)
 
     def _start_wiitdb_job(self, mode, *, title='', fetcher=None, **options):
@@ -2644,9 +2639,9 @@ class MainWindow(QMainWindow):
         self._wiitdb_thread.start()
         return True
 
-    def _show_wiitdb_progress(self, titulo):
+    def _show_wiitdb_progress(self, title):
         self._wiitdb_progress = QProgressDialog(self)
-        self._wiitdb_progress.setLabelText(titulo)
+        self._wiitdb_progress.setLabelText(title)
         self._wiitdb_progress.setRange(0, 0)
         self._wiitdb_progress.setWindowTitle(self.tr('Wiithon'))
         self._wiitdb_progress.setWindowModality(
@@ -2661,76 +2656,76 @@ class MainWindow(QMainWindow):
         self._wiitdb_progress.show()
 
     def _cancel_wiitdb(self):
-        evento = self._wiitdb_cancel
-        if evento is None or evento.is_set():
+        event = self._wiitdb_cancel
+        if event is None or event.is_set():
             return
-        evento.set()
-        dialogo = self._wiitdb_progress
-        if dialogo is not None:
-            dialogo.setLabelText(self.tr('Cancelling…'))
-        boton = self._wiitdb_cancel_button
-        if boton is not None:
-            boton.setEnabled(False)
+        event.set()
+        dialog = self._wiitdb_progress
+        if dialog is not None:
+            dialog.setLabelText(self.tr('Cancelling…'))
+        button = self._wiitdb_cancel_button
+        if button is not None:
+            button.setEnabled(False)
 
     def _close_wiitdb_progress(self):
-        dialogo = self._wiitdb_progress
+        dialog = self._wiitdb_progress
         self._wiitdb_progress = None
         self._wiitdb_cancel_button = None
         self._wiitdb_label = ''
-        if dialogo is not None:
-            dialogo.close()
-            dialogo.deleteLater()
+        if dialog is not None:
+            dialog.close()
+            dialog.deleteLater()
 
     def _on_wiitdb_progress(self, stage, current, total):
         '''Show the stage label and, when available, a bounded progress bar.'''
-        dialogo = self._wiitdb_progress
-        if dialogo is None:
+        dialog = self._wiitdb_progress
+        if dialog is None:
             return
-        dialogo.setLabelText(
+        dialog.setLabelText(
             wiitdb_ui.progress_text(stage, current, total))
-        if self._wiitdb_progress is not dialogo:
+        if self._wiitdb_progress is not dialog:
             return
         if stage in ('download', 'extract') and total > 0:
-            if dialogo.maximum() != 100:
-                dialogo.setRange(0, 100)
-            if self._wiitdb_progress is not dialogo:
+            if dialog.maximum() != 100:
+                dialog.setRange(0, 100)
+            if self._wiitdb_progress is not dialog:
                 return
-            dialogo.setValue(int(current * 100 / total))
+            dialog.setValue(int(current * 100 / total))
         elif stage == 'import' and total > 0:
-            if dialogo.maximum() != total:
-                dialogo.setRange(0, total)
-            if self._wiitdb_progress is not dialogo:
+            if dialog.maximum() != total:
+                dialog.setRange(0, total)
+            if self._wiitdb_progress is not dialog:
                 return
-            dialogo.setValue(current)
+            dialog.setValue(current)
         else:
-            dialogo.setRange(0, 0)
+            dialog.setRange(0, 0)
 
-    def _on_wiitdb_succeeded(self, resultado):
+    def _on_wiitdb_succeeded(self, result):
         self._wiitdb_ok = True
-        self._wiitdb_result = resultado
+        self._wiitdb_result = result
 
-    def _on_wiitdb_failed(self, mensaje):
+    def _on_wiitdb_failed(self, message):
         self._wiitdb_ok = False
-        self._wiitdb_error = mensaje
+        self._wiitdb_error = message
 
     def _on_wiitdb_cancelled(self):
         self._wiitdb_ok = False
         self._wiitdb_cancelled = True
 
     def _on_wiitdb_thread_finished(self):
-        hilo = self._wiitdb_thread
+        thread = self._wiitdb_thread
         self._wiitdb_thread = None
         self._wiitdb_worker = None
         self._wiitdb_cancel = None
         self._close_wiitdb_progress()
-        if hilo is not None:
-            hilo.deleteLater()
+        if thread is not None:
+            thread.deleteLater()
 
-        modo = self._wiitdb_mode
-        correcto = self._wiitdb_ok
-        resultado = self._wiitdb_result
-        cancelado = self._wiitdb_cancelled
-        mensaje = self._wiitdb_error
+        mode = self._wiitdb_mode
+        succeeded = self._wiitdb_ok
+        result = self._wiitdb_result
+        cancelled = self._wiitdb_cancelled
+        message = self._wiitdb_error
         self._wiitdb_ok = None
         self._wiitdb_result = None
         self._wiitdb_cancelled = False
@@ -2741,35 +2736,35 @@ class MainWindow(QMainWindow):
             self._close_pending = False
             QTimer.singleShot(0, self.close)
             return
-        if cancelado:
+        if cancelled:
             self.statusBar().showMessage(
                 self.tr('WIITDB update cancelled')
-                if modo == wiitdb_ui.UPDATE
+                if mode == wiitdb_ui.UPDATE
                 else self.tr('WIITDB import cancelled'), 5000)
             return
-        if correcto:
+        if succeeded:
             self._refresh_detail_metadata()
-            titulo = (self.tr('WIITDB updated')
-                      if modo == wiitdb_ui.UPDATE
+            title = (self.tr('WIITDB updated')
+                      if mode == wiitdb_ui.UPDATE
                       else self.tr('WIITDB imported'))
             QMessageBox.information(
-                self, titulo, wiitdb_ui.stats_text(resultado))
+                self, title, wiitdb_ui.stats_text(result))
             return
         QMessageBox.critical(
             self,
-            self.tr('WIITDB update failed') if modo == wiitdb_ui.UPDATE
+            self.tr('WIITDB update failed') if mode == wiitdb_ui.UPDATE
             else self.tr('WIITDB import failed'),
-            mensaje or self.tr('Unknown error'))
+            message or self.tr('Unknown error'))
 
     def _refresh_detail_metadata(self):
         '''Reload the details panel so imported metadata appears at once.'''
-        juegos = self._selected_games()
-        if len(juegos) == 1:
-            self._show_game(juegos[0])
+        games = self._selected_games()
+        if len(games) == 1:
+            self._show_game(games[0])
 
     # ----------------------------------------------------- write thread glue
 
-    def _start_write(self, funcion, *args, on_success=None, busy='',
+    def _start_write(self, function, *args, on_success=None, busy='',
                      progress=False):
         '''Run a repository write helper in a worker thread.
 
@@ -2789,7 +2784,7 @@ class MainWindow(QMainWindow):
         self._write_cancel = threading.Event()
         self._write_thread = QThread(self)
         self._write_worker = WriteWorker(
-            funcion, *args, cancel_event=self._write_cancel,
+            function, *args, cancel_event=self._write_cancel,
             report_progress=progress)
         self._write_worker.moveToThread(self._write_thread)
         self._write_thread.started.connect(self._write_worker.run)
@@ -2814,14 +2809,14 @@ class MainWindow(QMainWindow):
         self._write_thread.start()
         return True
 
-    def _show_write_progress(self, titulo):
+    def _show_write_progress(self, title):
         '''Cancelable progress dialog for one write helper.
 
         It starts indeterminate; `_on_write_progress` turns it into a
         percentage bar once the helper prints one.
         '''
         self._write_progress = QProgressDialog(self)
-        self._write_progress.setLabelText(titulo)
+        self._write_progress.setLabelText(title)
         self._write_progress.setRange(0, 0)
         self._write_progress.setWindowTitle(self.tr('Wiithon'))
         self._write_progress.setWindowModality(Qt.WindowModality.WindowModal)
@@ -2836,73 +2831,73 @@ class MainWindow(QMainWindow):
 
     def _cancel_write(self):
         '''Ask the running helper to stop; the worker reports back later.'''
-        evento = self._write_cancel
-        if evento is None or evento.is_set():
+        event = self._write_cancel
+        if event is None or event.is_set():
             return
-        evento.set()
-        dialogo = self._write_progress
-        if dialogo is not None:
-            dialogo.setLabelText(self.tr('Cancelling…'))
-        boton = self._write_cancel_button
-        if boton is not None:
-            boton.setEnabled(False)
+        event.set()
+        dialog = self._write_progress
+        if dialog is not None:
+            dialog.setLabelText(self.tr('Cancelling…'))
+        button = self._write_cancel_button
+        if button is not None:
+            button.setEnabled(False)
 
     def _close_write_progress(self):
-        dialogo = self._write_progress
+        dialog = self._write_progress
         self._write_progress = None
         self._write_cancel_button = None
         self._write_label = ''
-        if dialogo is not None:
-            dialogo.close()
-            dialogo.deleteLater()
+        if dialog is not None:
+            dialog.close()
+            dialog.deleteLater()
 
-    def _on_write_progress(self, progreso):
+    def _on_write_progress(self, progress):
         '''Switch the write dialog to the percentage printed by the helper.
 
         ``QProgressDialog.setValue`` pumps the event loop, so the dialog may be
         gone by the time it returns; re-check after every Qt call.
         '''
-        dialogo = self._write_progress
-        if dialogo is None or (self._write_cancel is not None
+        dialog = self._write_progress
+        if dialog is None or (self._write_cancel is not None
                                and self._write_cancel.is_set()):
             return
-        if dialogo.maximum() == 0:
-            dialogo.setRange(0, 100)
-        dialogo.setValue(int(progreso.percent))
-        if self._write_progress is not dialogo:
+        if dialog.maximum() == 0:
+            dialog.setRange(0, 100)
+        dialog.setValue(int(progress.percent))
+        if self._write_progress is not dialog:
             return
-        etiqueta = self._write_label
-        if etiqueta:
-            dialogo.setLabelText(
-                self.tr('%s (%d%%)') % (etiqueta, int(progreso.percent)))
+        label = self._write_label
+        if label:
+            dialog.setLabelText(
+                self.tr('%s (%d%%)') % (label, int(progress.percent)))
 
-    def _on_write_succeeded(self, resultado):
+    def _on_write_succeeded(self, result):
         self._write_ok = True
-        self._write_result = resultado
+        self._write_result = result
 
-    def _on_write_failed(self, mensaje):
+    def _on_write_failed(self, message):
         self._write_ok = False
-        self._write_error = mensaje
+        self._write_error = message
 
     def _on_write_cancelled(self):
         self._write_ok = False
         self._write_cancelled = True
 
     def _on_write_thread_finished(self):
-        hilo = self._write_thread
+        thread = self._write_thread
         self._write_thread = None
         self._write_worker = None
         self._write_cancel = None
         self._close_write_progress()
-        if hilo is not None:
-            hilo.deleteLater()
-        despues = self._write_after
+        if thread is not None:
+            thread.deleteLater()
+        after = self._write_after
         self._write_after = None
-        seleccion = self._write_selection
+        selection = self._write_selection
         self._write_selection = None
-        correcto = self._write_ok
-        cancelado = self._write_cancelled
-        mensaje = self._write_error
+        succeeded = self._write_ok
+        cancelled = self._write_cancelled
+        message = self._write_error
         self._write_ok = None
         self._write_cancelled = False
         self._write_error = ''
@@ -2912,25 +2907,25 @@ class MainWindow(QMainWindow):
             self._close_pending = False
             QTimer.singleShot(0, self.close)
             return
-        if cancelado:
+        if cancelled:
             # Not a failure: the user asked to stop. The helper may have
             # touched the partition before stopping, so reload the library;
             # ``sync_library`` also re-detects the partition type, which
             # matters when a format was cancelled.
             self.statusBar().showMessage(self.tr('Operation cancelled'), 5000)
-            self._refresh_after_write(seleccion)
+            self._refresh_after_write(selection)
             return
-        if correcto:
-            if despues is not None:
-                despues(self._write_result)
+        if succeeded:
+            if after is not None:
+                after(self._write_result)
         else:
             QMessageBox.critical(
                 self, self.tr('Operation failed'),
-                mensaje or self.tr('Unknown error'))
+                message or self.tr('Unknown error'))
 
     # ------------------------------------------------------------ task queue
 
-    def _collect_archive(self, tarea, lote):
+    def _collect_archive(self, task, batch):
         '''Replace one-task-one-success counting with an archive result.
 
         `repository.add_archive()` reports every image it added, skipped
@@ -2938,42 +2933,42 @@ class MainWindow(QMainWindow):
         added before the stop, so the task status alone cannot describe the
         batch.  Returns True when the result was consumed.
         '''
-        resultado = getattr(tarea, 'result', None)
-        if not isinstance(resultado, repository.ArchiveAddResult):
+        result = getattr(task, 'result', None)
+        if not isinstance(result, repository.ArchiveAddResult):
             return False
-        lote['added'] += len(resultado.added)
-        lote['skipped'] += len(resultado.skipped)
-        lote['duplicates'] = lote.get('duplicates', 0) + len(resultado.skipped)
-        nombre = os.path.basename(resultado.archive)
-        lote['failures'].extend(
-            '%s: %s' % (nombre, error) for error in resultado.errors)
-        if resultado.cancelled:
-            lote['cancelled'] += 1
+        batch['added'] += len(result.added)
+        batch['skipped'] += len(result.skipped)
+        batch['duplicates'] = batch.get('duplicates', 0) + len(result.skipped)
+        name = os.path.basename(result.archive)
+        batch['failures'].extend(
+            '%s: %s' % (name, error) for error in result.errors)
+        if result.cancelled:
+            batch['cancelled'] += 1
         return True
 
-    def _collect_directory_task(self, tarea, lote):
+    def _collect_directory_task(self, task, batch):
         '''Count one folder job: an archive result or a single added image.'''
-        if tarea.kind is JobKind.RAR_ADD:
-            return self._collect_archive(tarea, lote)
+        if task.kind is JobKind.RAR_ADD:
+            return self._collect_archive(task, batch)
         return False
 
-    def _collect_clone_all(self, tarea, lote):
+    def _collect_clone_all(self, task, batch):
         '''Read the clone-all result so the summary shows per-game counts.'''
-        resultado = getattr(tarea, 'result', None)
-        if not isinstance(resultado, repository.CloneAllResult):
+        result = getattr(task, 'result', None)
+        if not isinstance(result, repository.CloneAllResult):
             return False
-        lote['added'] += len(resultado.cloned)
-        lote['skipped'] += len(resultado.skipped)
-        lote['duplicates'] = lote.get('duplicates', 0) + len(resultado.skipped)
-        for idgame, detalle in resultado.failures:
-            if detalle == 'cancelled':
+        batch['added'] += len(result.cloned)
+        batch['skipped'] += len(result.skipped)
+        batch['duplicates'] = batch.get('duplicates', 0) + len(result.skipped)
+        for idgame, detail in result.failures:
+            if detail == 'cancelled':
                 continue
-            lote['failures'].append('%s: %s' % (idgame, detalle))
-        if resultado.cancelled:
-            lote['cancelled'] += 1
+            batch['failures'].append('%s: %s' % (idgame, detail))
+        if result.cancelled:
+            batch['cancelled'] += 1
         return True
 
-    def _start_batch(self, kind, tareas, titulo, verify=None, selection=None,
+    def _start_batch(self, kind, tasks, title, verify=None, selection=None,
                      grouped=False, collect=None, preset=None, switch_to=''):
         '''Submit a list of (Task, label) pairs and show one progress dialog.
 
@@ -2990,14 +2985,14 @@ class MainWindow(QMainWindow):
                 self.tr('Wait for the current operation to finish'), 3000)
             return False
         self._remember_selection()
-        recordada = self._pending_selection
+        remembered = self._pending_selection
         self._batch = {
             'kind': kind,
-            'tasks': {tarea.id: (tarea, etiqueta)
-                      for tarea, etiqueta in tareas},
-            'order': {tarea.id: indice + 1
-                      for indice, (tarea, _etiqueta) in enumerate(tareas)},
-            'total': len(tareas),
+            'tasks': {task.id: (task, label)
+                      for task, label in tasks},
+            'order': {task.id: index + 1
+                      for index, (task, _label) in enumerate(tasks)},
+            'total': len(tasks),
             'done': 0,
             'added': 0,
             'skipped': 0,
@@ -3012,24 +3007,24 @@ class MainWindow(QMainWindow):
             'switch_to': switch_to,
             'cancelling': False,
             'grouped': grouped or selection is not None,
-            'selection': recordada if selection is None else selection,
+            'selection': remembered if selection is None else selection,
         }
         if preset:
-            for clave, valor in preset.items():
-                if clave == 'failures':
-                    self._batch['failures'].extend(valor)
-                elif clave in self._batch:
-                    self._batch[clave] = valor
+            for key, value in preset.items():
+                if key == 'failures':
+                    self._batch['failures'].extend(value)
+                elif key in self._batch:
+                    self._batch[key] = value
         self._pending_selection = None
-        self._show_progress(titulo)
+        self._show_progress(title)
         self._update_actions()
-        for tarea, _etiqueta in tareas:
-            self.tasks.submit(tarea)
+        for task, _label in tasks:
+            self.tasks.submit(task)
         return True
 
-    def _show_progress(self, titulo):
+    def _show_progress(self, title):
         self._progress = QProgressDialog(
-            titulo, self.tr('Cancel'), 0, 0, self)
+            title, self.tr('Cancel'), 0, 0, self)
         self._progress.setWindowTitle(self.tr('Wiithon'))
         self._progress.setWindowModality(Qt.WindowModality.WindowModal)
         self._progress.setMinimumDuration(0)
@@ -3038,182 +3033,182 @@ class MainWindow(QMainWindow):
         self._progress.canceled.connect(self._cancel_batch)
         self._progress.show()
 
-    def _on_task_started(self, tarea):
-        lote = self._batch
-        entrada = lote['tasks'].get(tarea.id) if lote is not None else None
-        dialogo = self._progress
-        if entrada is None or dialogo is None:
+    def _on_task_started(self, task):
+        batch = self._batch
+        entry = batch['tasks'].get(task.id) if batch is not None else None
+        dialog = self._progress
+        if entry is None or dialog is None:
             return
-        posicion = lote.get('order', {}).get(tarea.id, lote['done'] + 1)
-        if lote['kind'] == 'add':
-            dialogo.setLabelText(self.tr('Adding %s…') % entrada[1])
-        elif lote['kind'] == 'add_archive':
-            dialogo.setLabelText(
+        position = batch.get('order', {}).get(task.id, batch['done'] + 1)
+        if batch['kind'] == 'add':
+            dialog.setLabelText(self.tr('Adding %s…') % entry[1])
+        elif batch['kind'] == 'add_archive':
+            dialog.setLabelText(
                 self.tr('Unpacking %s… (%d/%d)')
-                % (entrada[1], posicion, lote['total']))
-        elif lote['kind'] == 'add_folder':
-            plantilla = (self.tr('Unpacking %s… (%d/%d)')
-                         if tarea.kind is JobKind.RAR_ADD
+                % (entry[1], position, batch['total']))
+        elif batch['kind'] == 'add_folder':
+            template = (self.tr('Unpacking %s… (%d/%d)')
+                         if task.kind is JobKind.RAR_ADD
                          else self.tr('Adding %s… (%d/%d)'))
-            dialogo.setLabelText(
-                plantilla % (entrada[1], posicion, lote['total']))
-        elif lote['kind'] == 'clone_all':
-            dialogo.setLabelText(self.tr('Cloning all games…'))
-        elif lote['kind'] == 'cover':
-            dialogo.setLabelText(
+            dialog.setLabelText(
+                template % (entry[1], position, batch['total']))
+        elif batch['kind'] == 'clone_all':
+            dialog.setLabelText(self.tr('Cloning all games…'))
+        elif batch['kind'] == 'cover':
+            dialog.setLabelText(
                 self.tr('Downloading %s… (%d/%d)')
-                % (entrada[1], posicion, lote['total']))
-        elif lote.get('grouped'):
-            plantilla = (self.tr('Extracting %s… (%d/%d)')
-                         if lote['kind'] == 'extract'
+                % (entry[1], position, batch['total']))
+        elif batch.get('grouped'):
+            template = (self.tr('Extracting %s… (%d/%d)')
+                         if batch['kind'] == 'extract'
                          else self.tr('Deleting %s… (%d/%d)'))
-            dialogo.setLabelText(
-                plantilla % (entrada[1], posicion, lote['total']))
+            dialog.setLabelText(
+                template % (entry[1], position, batch['total']))
         else:
-            dialogo.setLabelText(
-                self.tr('Extracting %s…') % entrada[1])
+            dialog.setLabelText(
+                self.tr('Extracting %s…') % entry[1])
 
-    def _on_task_progress(self, tarea, progreso):
+    def _on_task_progress(self, task, progress):
         # ``QProgressDialog.setValue`` pumps the event loop, so a FINISHED
         # event may arrive re-entrantly and close/clear the batch: always use
         # local references and re-check the state after every Qt call.
-        lote = self._batch
-        entrada = lote['tasks'].get(tarea.id) if lote is not None else None
-        dialogo = self._progress
-        if entrada is None or dialogo is None:
+        batch = self._batch
+        entry = batch['tasks'].get(task.id) if batch is not None else None
+        dialog = self._progress
+        if entry is None or dialog is None:
             return
-        lote['percent'] = progreso.percent
-        posicion = lote.get('order', {}).get(tarea.id, lote['done'] + 1)
-        if lote['kind'] == 'clone_all':
+        batch['percent'] = progress.percent
+        position = batch.get('order', {}).get(task.id, batch['done'] + 1)
+        if batch['kind'] == 'clone_all':
             # Clone-all reports one step per game: index/total plus the helper
             # percentage of the current copy, so the bar spans the whole batch.
-            total = max(int(getattr(progreso, 'total', 0) or 0), 1)
-            indice = max(int(getattr(progreso, 'index', 0) or 0), 1)
-            if dialogo.maximum() != total * 100:
-                dialogo.setRange(0, total * 100)
-                if self._batch is not lote:
+            total = max(int(getattr(progress, 'total', 0) or 0), 1)
+            index = max(int(getattr(progress, 'index', 0) or 0), 1)
+            if dialog.maximum() != total * 100:
+                dialog.setRange(0, total * 100)
+                if self._batch is not batch:
                     return
-            valor = min(total * 100, (indice - 1) * 100
-                        + int(progreso.percent))
-            dialogo.setValue(valor)
-            if self._batch is not lote or self._progress is not dialogo:
+            value = min(total * 100, (index - 1) * 100
+                        + int(progress.percent))
+            dialog.setValue(value)
+            if self._batch is not batch or self._progress is not dialog:
                 return
-            etapa = getattr(progreso, 'stage', 'clone')
-            idgame = getattr(progreso, 'idgame', '') or entrada[1]
+            etapa = getattr(progress, 'stage', 'clone')
+            idgame = getattr(progress, 'idgame', '') or entry[1]
             if etapa == 'skipped':
-                dialogo.setLabelText(
+                dialog.setLabelText(
                     self.tr('Skipped %s (%d/%d)')
-                    % (idgame, indice, total))
+                    % (idgame, index, total))
             elif etapa == 'failed':
-                dialogo.setLabelText(
+                dialog.setLabelText(
                     self.tr('Failed %s (%d/%d)')
-                    % (idgame, indice, total))
+                    % (idgame, index, total))
             else:
-                dialogo.setLabelText(
+                dialog.setLabelText(
                     self.tr('Cloning %s… (%d/%d · %d%%)')
-                    % (idgame, indice, total, int(progreso.percent)))
+                    % (idgame, index, total, int(progress.percent)))
             return
-        if dialogo.maximum() == 0:
-            dialogo.setRange(0, lote['total'] * 100)
-            if self._batch is not lote:
+        if dialog.maximum() == 0:
+            dialog.setRange(0, batch['total'] * 100)
+            if self._batch is not batch:
                 return
-        dialogo.setValue(int(lote['done'] * 100 + progreso.percent))
-        if self._batch is not lote or self._progress is not dialogo:
+        dialog.setValue(int(batch['done'] * 100 + progress.percent))
+        if self._batch is not batch or self._progress is not dialog:
             return
-        if lote['kind'] in ('add_archive', 'add_folder'):
-            texto = progreso.message or entrada[1]
-            dialogo.setLabelText(
+        if batch['kind'] in ('add_archive', 'add_folder'):
+            text = progress.message or entry[1]
+            dialog.setLabelText(
                 self.tr('%s (%d/%d · %d%%)')
-                % (texto, posicion, lote['total'], int(progreso.percent)))
-        elif lote.get('grouped'):
-            dialogo.setLabelText(
+                % (text, position, batch['total'], int(progress.percent)))
+        elif batch.get('grouped'):
+            dialog.setLabelText(
                 self.tr('%s (%d/%d · %d%%)')
-                % (entrada[1], posicion, lote['total'],
-                   int(progreso.percent)))
+                % (entry[1], position, batch['total'],
+                   int(progress.percent)))
         else:
-            dialogo.setLabelText(
-                self.tr('%s (%d%%)') % (entrada[1], int(progreso.percent)))
+            dialog.setLabelText(
+                self.tr('%s (%d%%)') % (entry[1], int(progress.percent)))
 
-    def _on_task_finished(self, tarea):
-        self._complete_batch_task(tarea)
+    def _on_task_finished(self, task):
+        self._complete_batch_task(task)
 
-    def _on_task_cancelled(self, tarea):
-        self._complete_batch_task(tarea)
+    def _on_task_cancelled(self, task):
+        self._complete_batch_task(task)
 
-    def _complete_batch_task(self, tarea):
-        lote = self._batch
-        entrada = lote['tasks'].get(tarea.id) if lote is not None else None
-        if entrada is None:
+    def _complete_batch_task(self, task):
+        batch = self._batch
+        entry = batch['tasks'].get(task.id) if batch is not None else None
+        if entry is None:
             return
-        etiqueta = entrada[1]
-        lote['done'] += 1
-        manejado = False
-        collect = lote.get('collect')
+        label = entry[1]
+        batch['done'] += 1
+        handled = False
+        collect = batch.get('collect')
         if collect is not None:
-            manejado = bool(collect(tarea, lote))
-        if not manejado:
-            if tarea.status is TaskStatus.DONE:
+            handled = bool(collect(task, batch))
+        if not handled:
+            if task.status is TaskStatus.DONE:
                 error = None
-                if lote['verify'] is not None:
-                    error = lote['verify'](tarea)
+                if batch['verify'] is not None:
+                    error = batch['verify'](task)
                 if error:
-                    lote['failures'].append('%s: %s' % (etiqueta, error))
+                    batch['failures'].append('%s: %s' % (label, error))
                 else:
-                    lote['added'] += 1
-            elif tarea.status is TaskStatus.CANCELLED:
-                lote['cancelled'] += 1
+                    batch['added'] += 1
+            elif task.status is TaskStatus.CANCELLED:
+                batch['cancelled'] += 1
             else:
-                lote['failures'].append(
-                    '%s: %s' % (etiqueta,
-                                tarea.error or self.tr('Unknown error')))
-        dialogo = self._progress
-        if dialogo is not None:
-            if dialogo.maximum() == 0:
-                dialogo.setRange(0, lote['total'] * 100)
-            dialogo.setValue(lote['done'] * 100)
-            if self._batch is not lote:
+                batch['failures'].append(
+                    '%s: %s' % (label,
+                                task.error or self.tr('Unknown error')))
+        dialog = self._progress
+        if dialog is not None:
+            if dialog.maximum() == 0:
+                dialog.setRange(0, batch['total'] * 100)
+            dialog.setValue(batch['done'] * 100)
+            if self._batch is not batch:
                 return
-        if lote['done'] >= lote['total']:
-            self._finish_batch(lote)
+        if batch['done'] >= batch['total']:
+            self._finish_batch(batch)
 
-    def _batch_summary(self, lote):
+    def _batch_summary(self, batch):
         '''Title and text of the final dialog for archive/clone-all batches.'''
-        kind = lote.get('kind')
-        added = lote.get('added', 0)
-        skipped = lote.get('skipped', 0)
-        failed = len(lote.get('failures', ()))
+        kind = batch.get('kind')
+        added = batch.get('added', 0)
+        skipped = batch.get('skipped', 0)
+        failed = len(batch.get('failures', ()))
         if kind == 'clone_all':
-            titulo = self.tr('Clone all games')
-            resumen = self.tr(
+            title = self.tr('Clone all games')
+            summary = self.tr(
                 'Clone all: %d succeeded, %d skipped, %d failed') % (
                     added, skipped, failed)
         elif kind == 'add_folder':
-            titulo = self.tr('Add folder')
-            resumen = self.tr(
+            title = self.tr('Add folder')
+            summary = self.tr(
                 'Folder add: %d added, %d skipped, %d failed') % (
                     added, skipped, failed)
         else:
-            titulo = self.tr('Add archive')
-            resumen = self.tr(
+            title = self.tr('Add archive')
+            summary = self.tr(
                 'Archive add: %d added, %d skipped, %d failed') % (
                     added, skipped, failed)
 
-        if lote.get('duplicates'):
-            resumen += '\n' + self.tr('Duplicates: %d') % lote['duplicates']
-        if lote.get('invalid'):
-            resumen += '\n' + self.tr('Invalid or missing images: %d') \
-                % lote['invalid']
-        if lote.get('cancelled'):
-            resumen += '\n' + self.tr('Cancelled before finishing.')
-        fallos = lote.get('failures') or ()
-        if fallos:
-            resumen += '\n\n' + '\n'.join(fallos[:8])
-            if len(fallos) > 8:
-                resumen += '\n' + self.tr('… and %d more') % (len(fallos) - 8)
-        return titulo, resumen, failed
+        if batch.get('duplicates'):
+            summary += '\n' + self.tr('Duplicates: %d') % batch['duplicates']
+        if batch.get('invalid'):
+            summary += '\n' + self.tr('Invalid or missing images: %d') \
+                % batch['invalid']
+        if batch.get('cancelled'):
+            summary += '\n' + self.tr('Cancelled before finishing.')
+        failures = batch.get('failures') or ()
+        if failures:
+            summary += '\n\n' + '\n'.join(failures[:8])
+            if len(failures) > 8:
+                summary += '\n' + self.tr('… and %d more') % (len(failures) - 8)
+        return title, summary, failed
 
-    def _finish_batch(self, lote):
-        if self._batch is not lote:
+    def _finish_batch(self, batch):
+        if self._batch is not batch:
             return
         self._batch = None
         if self._progress is not None:
@@ -3222,57 +3217,57 @@ class MainWindow(QMainWindow):
             self._progress = None
         self._update_actions()
 
-        resumen_kinds = ('add_archive', 'add_folder', 'clone_all')
-        if lote.get('kind') in resumen_kinds:
-            titulo, resumen, fallos = self._batch_summary(lote)
+        summary_kinds = ('add_archive', 'add_folder', 'clone_all')
+        if batch.get('kind') in summary_kinds:
+            title, summary, failures = self._batch_summary(batch)
             if not self._close_pending:
-                if fallos:
-                    QMessageBox.warning(self, titulo, resumen)
+                if failures:
+                    QMessageBox.warning(self, title, summary)
                 else:
-                    QMessageBox.information(self, titulo, resumen)
+                    QMessageBox.information(self, title, summary)
             self.statusBar().showMessage(
-                resumen.split('\n', 1)[0], 8000)
-        elif lote['failures'] and not self._close_pending:
-            detalle = '\n'.join(lote['failures'][:5])
-            if len(lote['failures']) > 5:
-                detalle += '\n' + self.tr('… and %d more') \
-                    % (len(lote['failures']) - 5)
+                summary.split('\n', 1)[0], 8000)
+        elif batch['failures'] and not self._close_pending:
+            detail = '\n'.join(batch['failures'][:5])
+            if len(batch['failures']) > 5:
+                detail += '\n' + self.tr('… and %d more') \
+                    % (len(batch['failures']) - 5)
             QMessageBox.critical(
-                self, self.tr('Operation failed'), detalle)
+                self, self.tr('Operation failed'), detail)
 
-        if lote.get('kind') not in resumen_kinds:
-            if lote['kind'] == 'add':
-                if lote['added'] == 1:
+        if batch.get('kind') not in summary_kinds:
+            if batch['kind'] == 'add':
+                if batch['added'] == 1:
                     self.statusBar().showMessage(
-                        self.tr('Added %d game') % lote['added'], 5000)
-                elif lote['added'] > 1:
+                        self.tr('Added %d game') % batch['added'], 5000)
+                elif batch['added'] > 1:
                     self.statusBar().showMessage(
-                        self.tr('Added %d games') % lote['added'], 5000)
-                elif lote['cancelled']:
+                        self.tr('Added %d games') % batch['added'], 5000)
+                elif batch['cancelled']:
                     self.statusBar().showMessage(
                         self.tr('Operation cancelled'), 5000)
-            elif lote.get('grouped'):
-                if lote['kind'] == 'cover':
-                    resumen = self.tr(
+            elif batch.get('grouped'):
+                if batch['kind'] == 'cover':
+                    summary = self.tr(
                         'Batch covers: %d succeeded, %d failed, %d cancelled')
-                elif lote['kind'] == 'delete':
-                    resumen = self.tr(
+                elif batch['kind'] == 'delete':
+                    summary = self.tr(
                         'Batch delete: %d succeeded, %d failed, %d cancelled')
                 else:
-                    resumen = self.tr(
+                    summary = self.tr(
                         'Batch extraction: %d succeeded, %d failed, %d cancelled')
                 self.statusBar().showMessage(
-                    resumen % (lote['added'], len(lote['failures']),
-                               lote['cancelled']), 8000)
-            elif lote['added']:
-                salida = lote.get('output')
-                if salida:
+                    summary % (batch['added'], len(batch['failures']),
+                               batch['cancelled']), 8000)
+            elif batch['added']:
+                output = batch.get('output')
+                if output:
                     self.statusBar().showMessage(
-                        self.tr('Extraction finished: %s') % salida, 5000)
+                        self.tr('Extraction finished: %s') % output, 5000)
                 else:
                     self.statusBar().showMessage(
                         self.tr('Extraction finished'), 5000)
-            elif lote['cancelled']:
+            elif batch['cancelled']:
                 self.statusBar().showMessage(
                     self.tr('Operation cancelled'), 5000)
 
@@ -3280,17 +3275,17 @@ class MainWindow(QMainWindow):
             self._close_pending = False
             QTimer.singleShot(0, self.close)
             return
-        destinos = lote.get('switch_to')
-        if destinos:
+        targets = batch.get('switch_to')
+        if targets:
             # Clone all: show the target partition so its new games are
             # visible instead of leaving the sidebar on the source.
-            self._remembered_device = destinos
+            self._remembered_device = targets
             self.sidebar_list.setCurrentRow(-1)
-        if lote['kind'] == 'cover':
+        if batch['kind'] == 'cover':
             self._refresh_cover_ui(request=False)
-        elif destinos or lote['added'] or lote['cancelled']:
+        elif targets or batch['added'] or batch['cancelled']:
             self._refresh_after_write(
-                ('row', -1) if destinos else lote['selection'])
+                ('row', -1) if targets else batch['selection'])
 
     def _cancel_batch(self):
         if self._batch is None or self._batch['cancelling']:
@@ -3298,9 +3293,9 @@ class MainWindow(QMainWindow):
         self._batch['cancelling'] = True
         if self._progress is not None:
             self._progress.setLabelText(self.tr('Cancelling…'))
-        for tarea, _etiqueta in self._batch['tasks'].values():
-            if not tarea.finish():
-                self.tasks.cancel(tarea.id)
+        for task, _label in self._batch['tasks'].values():
+            if not task.finish():
+                self.tasks.cancel(task.id)
 
     # ------------------------------------------------------ column widths
 
@@ -3309,35 +3304,35 @@ class MainWindow(QMainWindow):
             self._columns_timer.start()
 
     def _save_column_widths(self):
-        cabecera = self.table.horizontalHeader()
+        header = self.table.horizontalHeader()
         valores = ','.join(
-            str(cabecera.sectionSize(columna))
-            for columna in COLUMN_WIDTHS_COLUMNS)
+            str(header.sectionSize(column))
+            for column in COLUMN_WIDTHS_COLUMNS)
         repository.set_preference(COLUMN_WIDTHS_PREF, valores, 'string')
 
     def _restore_column_widths(self):
-        crudo = repository.get_preference(COLUMN_WIDTHS_PREF, '')
-        partes = [parte.strip() for parte in crudo.split(',') if parte.strip()]
-        if len(partes) != len(COLUMN_WIDTHS_COLUMNS):
+        raw = repository.get_preference(COLUMN_WIDTHS_PREF, '')
+        parts = [part.strip() for part in raw.split(',') if part.strip()]
+        if len(parts) != len(COLUMN_WIDTHS_COLUMNS):
             return
         try:
-            anchos = [int(parte) for parte in partes]
+            widths = [int(part) for part in parts]
         except ValueError:
             return
-        if any(ancho < 40 for ancho in anchos):
+        if any(width < 40 for width in widths):
             return
         self._restoring_columns = True
-        for columna, ancho in zip(COLUMN_WIDTHS_COLUMNS, anchos):
-            self.table.horizontalHeader().resizeSection(columna, ancho)
+        for column, width in zip(COLUMN_WIDTHS_COLUMNS, widths):
+            self.table.horizontalHeader().resizeSection(column, width)
         self._restoring_columns = False
 
     # -------------------------------------------------------------- misc slots
 
     def _show_settings(self):
-        dialogo = SettingsDialog(self)
-        if not dialogo.exec():
+        dialog = SettingsDialog(self)
+        if not dialog.exec():
             return
-        if dialogo.language_changed:
+        if dialog.language_changed:
             QMessageBox.information(
                 self, self.tr('Restart required'),
                 self.tr('Language changes take effect after Wiithon is '
@@ -3368,7 +3363,7 @@ class MainWindow(QMainWindow):
         self.covers.shutdown()
         self.tasks.shutdown(timeout=5)
 
-    def closeEvent(self, evento):
+    def closeEvent(self, event):
         if self._columns_timer.isActive():
             self._columns_timer.stop()
             self._save_column_widths()
@@ -3377,7 +3372,7 @@ class MainWindow(QMainWindow):
             # once the worker reports back.
             self._close_pending = True
             self.hide()
-            evento.ignore()
+            event.ignore()
             return
         if self._write_thread is not None or self._batch is not None:
             # Stop queued tasks / running helpers, then close once the worker
@@ -3386,7 +3381,7 @@ class MainWindow(QMainWindow):
             self._cancel_write()
             self._close_pending = True
             self.hide()
-            evento.ignore()
+            event.ignore()
             return
         if self._wiitdb_thread is not None:
             # The catalogue import may already hold the database transaction;
@@ -3394,7 +3389,7 @@ class MainWindow(QMainWindow):
             self._cancel_wiitdb()
             self._close_pending = True
             self.hide()
-            evento.ignore()
+            event.ignore()
             return
         self._shutdown_tasks()
-        super().closeEvent(evento)
+        super().closeEvent(event)

@@ -25,10 +25,10 @@ class GameTableModel(QAbstractTableModel):
     HEADERS = ('Title', 'ID', 'Size', 'Partition')
 
     SORT_KEYS = (
-        lambda juego: (juego.title or '').lower(),
-        lambda juego: (juego.idgame or '').lower(),
-        lambda juego: juego.size_gb,
-        lambda juego: (juego.device or '').lower(),
+        lambda game: (game.title or '').lower(),
+        lambda game: (game.idgame or '').lower(),
+        lambda game: game.size_gb,
+        lambda game: (game.device or '').lower(),
     )
 
     def __init__(self, parent=None, covers=None):
@@ -71,28 +71,28 @@ class GameTableModel(QAbstractTableModel):
         return None
 
     def _rebuild(self):
-        filas = [
-            juego for juego in self._games
-            if (not self._device or juego.device == self._device)
+        rows = [
+            game for game in self._games
+            if (not self._device or game.device == self._device)
             and (not self._text
-                 or self._text in juego.title.lower()
-                 or self._text in juego.idgame.lower())
+                 or self._text in game.title.lower()
+                 or self._text in game.idgame.lower())
         ]
         if self._release_order:
             # Newest release first, games without WIITDB date at the bottom;
             # titles stay alphabetical inside both groups.
-            filas.sort(key=lambda juego: (
-                (juego.title or '').lower(), juego.idgame))
-            filas.sort(
-                key=lambda juego: (
-                    self._release_dates.get(juego.idgame, '') != '',
-                    self._release_dates.get(juego.idgame, '')),
+            rows.sort(key=lambda game: (
+                (game.title or '').lower(), game.idgame))
+            rows.sort(
+                key=lambda game: (
+                    self._release_dates.get(game.idgame, '') != '',
+                    self._release_dates.get(game.idgame, '')),
                 reverse=True)
         elif 0 <= self._sort_column < len(self.SORT_KEYS):
-            filas.sort(
+            rows.sort(
                 key=self.SORT_KEYS[self._sort_column],
                 reverse=self._sort_order == Qt.SortOrder.DescendingOrder)
-        self._rows = filas
+        self._rows = rows
 
     def set_release_dates(self, dates):
         '''Release dates (IDGAME -> ``YYYY-MM-DD``) used by the date order.'''
@@ -137,29 +137,29 @@ class GameTableModel(QAbstractTableModel):
     def data(self, index, role=Qt.ItemDataRole.DisplayRole):
         if not index.isValid():
             return None
-        juego = self._rows[index.row()]
-        columna = index.column()
+        game = self._rows[index.row()]
+        column = index.column()
 
         if role == Qt.ItemDataRole.DisplayRole:
             return (
-                juego.title,
-                juego.idgame,
-                '%.2f GB' % juego.size_gb,
-                juego.device,
-            )[columna]
+                game.title,
+                game.idgame,
+                '%.2f GB' % game.size_gb,
+                game.device,
+            )[column]
 
-        if role == Qt.ItemDataRole.DecorationRole and columna == 0:
-            return self._icon(juego)
+        if role == Qt.ItemDataRole.DecorationRole and column == 0:
+            return self._icon(game)
 
-        if role == Qt.ItemDataRole.TextAlignmentRole and columna == 2:
+        if role == Qt.ItemDataRole.TextAlignmentRole and column == 2:
             return Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
 
         if role == Qt.ItemDataRole.ToolTipRole:
             return '%s\n%s · %.2f GB\n%s' % (
-                juego.title, juego.idgame, juego.size_gb, juego.device)
+                game.title, game.idgame, game.size_gb, game.device)
 
         if role == Qt.ItemDataRole.UserRole:
-            return juego
+            return game
 
         return None
 
@@ -172,28 +172,28 @@ class GameTableModel(QAbstractTableModel):
 
     def _header_label(self, section):
         '''Translated column title (explicit tr() calls for lupdate).'''
-        etiquetas = (
+        labels = (
             self.tr('Title'),
             self.tr('ID'),
             self.tr('Size'),
             self.tr('Partition'),
         )
-        return etiquetas[section]
+        return labels[section]
 
     # ------------------------------------------------------------- cover cache
 
-    def _icon(self, juego):
+    def _icon(self, game):
         '''Cached cover first, then the legacy cover folder, else a placeholder.
 
         A missing image never blocks the paint: the placeholder is returned and
         `CoverService.request()` queues the download for the worker pool.
         '''
-        idgame = (juego.idgame or '').strip()
+        idgame = (game.idgame or '').strip()
         path = ''
         if self._covers is not None and idgame:
             path = self._covers.cached_path(idgame, 'front')
         if not path:
-            path = juego.cover_path
+            path = game.cover_path
         if path:
             icon = self._load_icon(path)
             if icon is not None:
@@ -229,12 +229,12 @@ class GameTableModel(QAbstractTableModel):
     def refresh_cover(self, idgame):
         '''Repaint one row after its cached artwork changed.'''
         self._icons.clear()
-        for fila, juego in enumerate(self._rows):
-            if juego.idgame != idgame:
+        for row, game in enumerate(self._rows):
+            if game.idgame != idgame:
                 continue
-            indice = self.index(fila, 0)
+            index = self.index(row, 0)
             self.dataChanged.emit(
-                indice, indice,
+                index, index,
                 [Qt.ItemDataRole.DecorationRole,
                  Qt.ItemDataRole.ToolTipRole])
 

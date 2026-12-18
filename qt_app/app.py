@@ -13,8 +13,8 @@ from qt_app.theme import apply_theme
 
 
 def main(argv=None):
-    argumentos = list(sys.argv if argv is None else argv)
-    app = QApplication(argumentos)
+    arguments = list(sys.argv if argv is None else argv)
+    app = QApplication(arguments)
     app.setApplicationName('Wiithon')
     app.setApplicationDisplayName('Wiithon')
     app.setOrganizationName('Wiithon')
@@ -23,6 +23,6 @@ def main(argv=None):
     # translated label gets the right text on first paint.
     i18n.install_translators(app)
 
-    ventana = MainWindow()
-    ventana.show()
+    window = MainWindow()
+    window.show()
     return app.exec()
