@@ -14,6 +14,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import tempfile
 import threading
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -129,6 +130,42 @@ class ImageCheck:
     duplicate: bool = False
     duplicate_kind: str = ''
     duplicate_detail: str = ''
+
+    @property
+    def ok(self):
+        return not self.errors
+
+    @property
+    def message(self):
+        return '\n'.join(self.errors)
+
+
+@dataclass(frozen=True)
+class Fat32AddTarget:
+    '''Predicted `<wbfs>/<title> [IDGAME]/<IDGAME>.wbfs` path of a FAT32 add.
+
+    `errors` always carries every problem found (including the duplicates
+    reported by `ImageCheck`), and `directory` is the game folder the add will
+    create.  `required_bytes` is a conservative free-space estimate: the
+    scrubbed `.wbfs` is usually smaller than the source image.
+    '''
+    image_path: str
+    format: str = ''
+    device: str = ''
+    idgame: str = ''
+    title: str = ''
+    mount_point: str = ''
+    library_path: str = ''
+    directory: str = ''
+    path: str = ''
+    size_bytes: int = 0
+    required_bytes: int = 0
+    free_bytes: int = -1
+    duplicate: bool = False
+    duplicate_kind: str = ''
+    duplicate_detail: str = ''
+    errors: tuple = ()
+    warnings: tuple = ()
 
     @property
     def ok(self):
@@ -789,6 +826,16 @@ _FAT_FILESYSTEMS = frozenset(('vfat', 'msdos', 'fat'))
 _FAT_MAX_FILE_BYTES = 4 * 1024 ** 3 - 1
 _ISO_REQUIRED_BYTES = 4693504 * 1024
 
+# FAT32 `wbfs/` libraries keep one directory per game:
+# `<mount>/wbfs/<title> [IDGAME]/<IDGAME>.wbfs`, which is wbfs_file's `-l d2`
+# layout.  Characters FAT/exFAT reject in a name are replaced with a space, and
+# `_` is replaced too because the folder scan (`_wbfs_title`) turns `_` back
+# into a space: the stored title must survive a rescan unchanged.
+_WBFS_LIBRARY_DIR = 'wbfs'
+_FAT32_NAME_INVALID = frozenset('/\\:*?"<>|')
+_FAT32_TITLE_MAX = 160
+_FAT32_TEMP_PREFIX = '.wiithon-add-'
+
 
 def _wrapper_iso_title(title):
     '''Reproduce wiithon_wrapper's ISO name (space, '/', ':' become '_').'''
@@ -958,6 +1005,10 @@ def extract_target(game, destination, formato='iso',
     libre = _free_bytes(destino)
     existente = os.path.exists(salida)
 
+    if stored_partition_kind(game.device) == 'fat32' and formato == 'wdf':
+        errores.append(
+            'Extracting WDF from a FAT32 library is not supported; extract '
+            'the game as ISO or WBFS')
     if not os.access(destino, os.W_OK):
         errores.append('Destination folder is not writable: %s' % destino)
     if existente and not overwrite:
@@ -1447,6 +1498,10 @@ def sync_library():
 def rename_title(game, title, cancel_event=None):
     '''Rename the title stored on the partition and in the database.
 
+    A WBFS partition renames the title stored by the wrapper; a FAT32 `wbfs/`
+    library renames the game folder to `<title> [IDGAME]` and stores the
+    sanitized name, because the folder name is the title a rescan reads back.
+
     *cancel_event* is an optional ``threading.Event``; setting it stops the
     helper and raises `RepositoryCancelled`.  The database transaction is
     rolled back, but the partition may keep a partial change, so the caller
@@ -1455,9 +1510,13 @@ def rename_title(game, title, cancel_event=None):
     titulo = _validate_title(title)
     with _write_lock, _session() as session:
         juego = _require_game(session, game)
-        _run_checked(_cmd(config.WBFS_APP, '-p', juego.particion.device,
-                          'rename', juego.idgame, titulo), timeout=300,
-                     cancel=cancel_event)
+        if _is_fat32_partition(juego.particion):
+            titulo = _fat32_rename_title(juego.particion, juego, titulo,
+                                         cancel_event)
+        else:
+            _run_checked(_cmd(config.WBFS_APP, '-p', juego.particion.device,
+                              'rename', juego.idgame, titulo), timeout=300,
+                         cancel=cancel_event)
         juego.title = titulo
         session.flush()
         return _game_info(juego)
@@ -1465,6 +1524,9 @@ def rename_title(game, title, cancel_event=None):
 
 def rename_idgame(game, new_idgame, cancel_event=None):
     '''Rename the IDGAME on the partition and in the database.
+
+    A FAT32 `wbfs/` library renames the game file and its folder instead of
+    calling the WBFS wrapper.
 
     *cancel_event* stops the helper and raises `RepositoryCancelled`; the
     database is rolled back, but the partition may keep a partial change, so
@@ -1481,9 +1543,12 @@ def rename_idgame(game, new_idgame, cancel_event=None):
         if existente is not None:
             raise RepositoryError(
                 'Game %s already exists in %s' % (codigo, game.device))
-        _run_checked(_cmd(config.WBFS_APP, '-p', juego.particion.device,
-                          'rename_idgame', juego.idgame, codigo), timeout=300,
-                     cancel=cancel_event)
+        if _is_fat32_partition(juego.particion):
+            _fat32_rename_idgame(juego.particion, juego, codigo, cancel_event)
+        else:
+            _run_checked(_cmd(config.WBFS_APP, '-p', juego.particion.device,
+                              'rename_idgame', juego.idgame, codigo),
+                         timeout=300, cancel=cancel_event)
         juego.idgame = codigo
         session.flush()
         return _game_info(juego)
@@ -1492,6 +1557,10 @@ def rename_idgame(game, new_idgame, cancel_event=None):
 def delete_game(game, cancel_event=None):
     '''Delete a game from the partition and remove its database row.
 
+    A FAT32 `wbfs/` library removes the game file, its split companions and
+    the game folder when it is left empty; a WBFS partition keeps using the
+    wrapper.
+
     *cancel_event* stops the helper and raises `RepositoryCancelled`; the
     database is rolled back, but the partition may keep a partial change, so
     the caller must refresh the library.
@@ -1499,6 +1568,13 @@ def delete_game(game, cancel_event=None):
     with _write_lock, _session() as session:
         juego = _require_game(session, game)
         particion = juego.particion
+        if _is_fat32_partition(particion):
+            _fat32_delete_game(particion, juego.idgame, cancel_event)
+            session.delete(juego)
+            session.flush()
+            montaje, _root = _fat32_library_root(particion.device)
+            _fat32_refresh_usage(session, particion, montaje)
+            return
         _run_checked(_cmd(config.WBFS_APP, '-p', particion.device,
                           'rm', juego.idgame), timeout=300,
                      cancel=cancel_event)
@@ -1507,13 +1583,16 @@ def delete_game(game, cancel_event=None):
         _refresh_partition_usage(session, particion)
 
 
-def add_game(device, image_path):
+def add_game(device, image_path, cancel_event=None, on_progress=None):
     '''Add an ISO/WBFS/WDF image to *device*.
 
     The image goes through `check_add_image()` first, so unsupported formats,
     non-Wii images, duplicate IDGAMEs and already-queued files are rejected
-    before the bundled tool runs.  Returns the stored GameInfo, or None when
-    the IDGAME of the new image could not be read (WDF without a readable ID).
+    before the bundled tool runs.  A FAT32 partition stores the game as
+    `<mount>/wbfs/<title> [IDGAME]/<IDGAME>.wbfs` through
+    `_fat32_add_game()`; a WBFS partition keeps using the bundled tools.
+    Returns the stored GameInfo, or None when the IDGAME of the new image could
+    not be read (WDF without a readable ID).
     '''
     if not device:
         raise RepositoryError('A target partition is required')
@@ -1524,6 +1603,10 @@ def add_game(device, image_path):
     ruta = comprobacion.image_path
     formato = comprobacion.format
     idgame = comprobacion.idgame or None
+
+    if stored_partition_kind(device) == 'fat32':
+        return _fat32_add_game(device, comprobacion, cancel_event=cancel_event,
+                               on_progress=on_progress)
 
     with _write_lock, _session() as session:
         particion = _require_partition(session, device)
@@ -1558,6 +1641,734 @@ def add_game(device, image_path):
                 '%s was added to %s but could not be found afterwards'
                 % (idgame, device))
         return _game_info(juego)
+
+
+# -------------------------------------------------------- FAT32 wbfs/ library
+#
+# A FAT32 drive keeps one `.wbfs` file per game under `<mount>/wbfs`, inside a
+# folder named after the game: `<title> [IDGAME]/<IDGAME>.wbfs`.  That is
+# wbfs_file's `-l d2` layout, and it is the only layout these write helpers
+# create.  A drive has no WBFS header to update, so every write touches the
+# filesystem and then refreshes the database rows by rescanning the folder
+# (`_reload_partition_games`), which is also what `sync_library()` reads.
+#
+# Limits that are reported instead of silently worked around:
+#
+# * a game whose `.wbfs` exceeds the FAT 4 GiB per-file limit cannot be stored:
+#   the conversion runs with `-0` (never split) and a split `.wbf1` volume is
+#   rejected with an explicit error;
+# * only the flat layout and one directory deep are understood; a deeper tree
+#   is reported as unsupported rather than guessing which game owns a file;
+# * a rename changes the folder/file name and the database title, not the disc
+#   header inside the `.wbfs` (no bundled tool rewrites it in place);
+# * paths are resolved with `realpath` and must stay inside `<mount>/wbfs/`,
+#   so a symlink cannot make a delete or rename escape the library.
+
+def stored_partition_kind(device):
+    '''Kind stored for *device* (``''`` when it is not in the library).'''
+    if not device:
+        return ''
+    with _session() as session:
+        particion = session.query(Particion).filter(
+            Particion.device == device).first()
+        return (particion.tipo or '').lower() if particion is not None else ''
+
+
+def _is_fat32_partition(particion):
+    return (particion.tipo or '').lower() == 'fat32'
+
+
+def _fat32_check_cancel(cancel_event):
+    if cancel_event is not None and cancel_event.is_set():
+        raise RepositoryCancelled(
+            'The FAT32 library write was cancelled; the database was not '
+            'changed')
+
+
+def _fat32_safe_title(title):
+    '''FAT32-safe game title that survives a `_scan_wbfs_dir()` rescan.
+
+    Invalid path characters and control bytes become spaces, and `_` becomes a
+    space too because the folder scan turns it back into one; collapsing the
+    gaps keeps the stored title identical before and after a rescan.
+    '''
+    texto = '' if title is None else str(title)
+    limpios = []
+    for caracter in texto:
+        if caracter in _FAT32_NAME_INVALID or caracter == '_' \
+                or ord(caracter) < 0x20 or ord(caracter) == 0x7f:
+            limpios.append(' ')
+        else:
+            limpios.append(caracter)
+    titulo = ' '.join(''.join(limpios).split()).strip(' .')
+    return titulo[:_FAT32_TITLE_MAX].strip(' .')
+
+
+def _fat32_game_name(title, idgame):
+    '''Canonical folder and file name of one FAT32 game.'''
+    titulo = _fat32_safe_title(title) or idgame
+    return '%s [%s]' % (titulo, idgame), '%s.wbfs' % idgame
+
+
+def _fat32_mount(device):
+    '''Mount point of *device*, or `RepositoryError` when it is not mounted.'''
+    punto = _mount_point_for(device)
+    if not punto:
+        raise RepositoryError(
+            'Partition %s is not mounted; mount the FAT32 drive first' % device)
+    return punto
+
+
+def _fat32_library_root(device, create=False):
+    '''Return `(mount_point, <mount>/wbfs)`, creating the folder if asked.'''
+    punto = _fat32_mount(device)
+    root = os.path.join(punto, _WBFS_LIBRARY_DIR)
+    if os.path.isdir(root):
+        return punto, root
+    if os.path.exists(root):
+        raise RepositoryError('%s is not a folder' % root)
+    if not create:
+        raise RepositoryError(
+            'The FAT32 library %s does not exist' % root)
+    try:
+        os.makedirs(root)
+    except OSError as error:
+        raise RepositoryError(
+            'Could not create %s: %s' % (root, error)) from error
+    return punto, root
+
+
+def _fat32_assert_inside(root, path):
+    '''Reject *path* when its real location is outside the library *root*.'''
+    raiz = os.path.realpath(root)
+    real = os.path.realpath(path)
+    if real != raiz and not real.startswith(raiz + os.sep):
+        raise RepositoryError(
+            'Refusing to touch %s: it is outside the FAT32 library %s'
+            % (path, root))
+    return real
+
+
+def _fat32_library_files(root):
+    '''Yield every `.wbfs` directly under *root* or in one subfolder.'''
+    try:
+        entradas = sorted(os.listdir(root))
+    except OSError as error:
+        raise RepositoryError(
+            'Could not read %s: %s' % (root, error)) from error
+    for nombre in entradas:
+        ruta = os.path.join(root, nombre)
+        if os.path.isdir(ruta):
+            if nombre.startswith('.'):
+                continue
+            try:
+                hijos = sorted(os.listdir(ruta))
+            except OSError:
+                continue
+            for hijo in hijos:
+                candidato = os.path.join(ruta, hijo)
+                if hijo.lower().endswith('.wbfs') and os.path.isfile(candidato):
+                    yield candidato
+        elif nombre.lower().endswith('.wbfs') and os.path.isfile(ruta):
+            yield ruta
+
+
+def _fat32_game_id(path):
+    '''IDGAME of one library file, read from its folder or file name.'''
+    return _wbfs_idgame(os.path.basename(path),
+                        os.path.basename(os.path.dirname(path)))
+
+
+def _fat32_nested_game(root, idgame):
+    '''Path of *idgame* when it sits deeper than one folder, else ``''``.'''
+    for carpeta, _subcarpetas, ficheros in os.walk(root):
+        relativa = os.path.relpath(carpeta, root)
+        if relativa == '.' or relativa.count(os.sep) < 1:
+            continue
+        for fichero in ficheros:
+            if not fichero.lower().endswith('.wbfs'):
+                continue
+            ruta = os.path.join(carpeta, fichero)
+            if _fat32_game_id(ruta) == idgame:
+                return ruta
+    return ''
+
+
+def _fat32_find_game(root, idgame, required=True):
+    '''Path of the `.wbfs` of *idgame* inside *root*.
+
+    Raises `RepositoryError` for an ambiguous match or a game nested deeper
+    than one folder; returns ``None`` when it is missing and *required* is
+    false.
+    '''
+    coincidencias = sorted(
+        ruta for ruta in _fat32_library_files(root)
+        if _fat32_game_id(ruta) == idgame)
+    if len(coincidencias) > 1:
+        raise RepositoryError(
+            'Game %s is ambiguous in %s: %s'
+            % (idgame, root, ', '.join(coincidencias)))
+    if coincidencias:
+        _fat32_assert_inside(root, coincidencias[0])
+        return coincidencias[0]
+    anidado = _fat32_nested_game(root, idgame)
+    if anidado:
+        raise RepositoryError(
+            'Unsupported layout: game %s sits in %s, deeper than '
+            '<wbfs>/<game>/; move it next to the other games first'
+            % (idgame, anidado))
+    if required:
+        raise RepositoryError(
+            'Game %s is not in the FAT32 library of %s' % (idgame, root))
+    return None
+
+
+def _fat32_game_file(device, idgame):
+    '''Return `(library_root, path)` of a stored game.
+
+    A drive without a `wbfs/` folder is reported as "game not in the library"
+    instead of as a missing folder, so delete/rename/extract share one message
+    for "this game is not here".
+    '''
+    montaje = _fat32_mount(device)
+    root = os.path.join(montaje, _WBFS_LIBRARY_DIR)
+    if not os.path.isdir(root):
+        raise RepositoryError(
+            'Game %s is not in the FAT32 library of %s' % (idgame, device))
+    return root, _fat32_find_game(root, idgame)
+
+
+def _fat32_companions(path):
+    '''Split volumes of *path* (`.wbf1`, `.wbf2`, ...), sorted.'''
+    prefijo = re.escape(os.path.splitext(os.path.basename(path))[0].lower())
+    patron = re.compile(r'^%s\.wbf[0-9]+$' % prefijo)
+    carpeta = os.path.dirname(path)
+    try:
+        nombres = os.listdir(carpeta)
+    except OSError:
+        return []
+    return [os.path.join(carpeta, nombre) for nombre in sorted(nombres)
+            if patron.match(nombre.lower())]
+
+
+def _fat32_require(path, label):
+    try:
+        return require_tool(path, label)
+    except ToolUnavailable as error:
+        raise RepositoryError(str(error)) from error
+
+
+def _wdf_virtual_size(path):
+    '''ISO size recorded in a WDF header (0 when it cannot be read).'''
+    try:
+        datos = _read_at(path, 0x18, 8)
+    except OSError:
+        return 0
+    if len(datos) < 8:
+        return 0
+    tamano = int.from_bytes(datos, 'big')
+    return tamano if 0 < tamano <= 16 * 1024 ** 3 else 0
+
+
+def _fat32_image_title(path, formato, idgame=''):
+    '''Title used to name the game folder, before the conversion runs.'''
+    if formato in ('iso', 'wbfs'):
+        try:
+            return read_disc_header(path).title
+        except RepositoryError:
+            pass
+    elif formato == 'wdf':
+        try:
+            datos = _read_at(path, _WDF_ID_OFFSET + 0x20, 0x40)
+        except OSError:
+            datos = b''
+        titulo = datos.split(b'\0', 1)[0].decode('utf-8', 'replace').strip()
+        if titulo:
+            return titulo
+    return os.path.splitext(os.path.basename(path))[0] or idgame
+
+
+def _fat32_required_bytes(comprobacion):
+    '''Conservative free-space estimate of one FAT32 add (bytes).'''
+    tamano = max(0, comprobacion.size_bytes)
+    if comprobacion.format == 'wdf':
+        # The WDF is first expanded to a temporary ISO, so both the ISO and the
+        # resulting .wbfs live on the drive at the same time.
+        return tamano + (_wdf_virtual_size(comprobacion.image_path) or tamano)
+    return tamano
+
+
+def fat32_add_target(device, image_path, seen_paths=None):
+    '''Validate an add into a FAT32 `wbfs/` library without writing anything.
+
+    Extends `check_add_image()` (format, Wii magic, duplicate IDGAME, repeated
+    file) with the library rules: the partition must be a mounted FAT32 drive,
+    the predicted `<title> [ID]/<ID>.wbfs` must not exist yet, the game folder
+    must be free, and the drive must have room for the conservative estimate.
+    Returns a `Fat32AddTarget`.
+    '''
+    return _fat32_add_target(
+        device, check_add_image(device, image_path, seen_paths=seen_paths))
+
+
+def _fat32_add_target(device, comprobacion):
+    errores = list(comprobacion.errors)
+    avisos = list(comprobacion.warnings)
+    idgame = comprobacion.idgame
+    datos = dict(
+        image_path=comprobacion.image_path,
+        format=comprobacion.format,
+        device=device or '',
+        idgame=idgame,
+        size_bytes=comprobacion.size_bytes,
+        duplicate=comprobacion.duplicate,
+        duplicate_kind=comprobacion.duplicate_kind,
+        duplicate_detail=comprobacion.duplicate_detail,
+    )
+
+    if not device:
+        errores.append('A target partition is required')
+        return Fat32AddTarget(errors=tuple(errores), warnings=tuple(avisos),
+                              **datos)
+
+    tipo = stored_partition_kind(device)
+    if not tipo:
+        errores.append('Partition %s is not in the library' % device)
+        return Fat32AddTarget(errors=tuple(errores), warnings=tuple(avisos),
+                              **datos)
+    if tipo != 'fat32':
+        errores.append(
+            '%s is not a FAT32 partition; use the WBFS add instead' % device)
+        return Fat32AddTarget(errors=tuple(errores), warnings=tuple(avisos),
+                              **datos)
+
+    if not idgame:
+        errores.append(
+            'Could not read the game ID of %s' % comprobacion.image_path)
+
+    punto = _mount_point_for(device)
+    titulo = _fat32_image_title(comprobacion.image_path, comprobacion.format,
+                                idgame)
+    nombre, fichero = _fat32_game_name(titulo, idgame)
+    root = os.path.join(punto, _WBFS_LIBRARY_DIR) if punto else ''
+    directorio = os.path.join(root, nombre) if root else ''
+    salida = os.path.join(directorio, fichero) if directorio else ''
+    datos.update(title=_fat32_safe_title(titulo) or (idgame or ''),
+                 mount_point=punto, library_path=root,
+                 directory=directorio, path=salida)
+
+    if not punto:
+        errores.append(
+            'Partition %s is not mounted; mount the FAT32 drive first' % device)
+        return Fat32AddTarget(errors=tuple(errores), warnings=tuple(avisos),
+                              **datos)
+
+    if os.path.exists(root) and not os.path.isdir(root):
+        errores.append('%s is not a folder' % root)
+    carpeta = root if os.path.isdir(root) else punto
+    if not os.access(carpeta, os.W_OK):
+        errores.append('%s is not writable' % carpeta)
+
+    if idgame and os.path.isdir(root):
+        if _fat32_find_game(root, idgame, required=False) is not None:
+            datos.update(
+                duplicate=True, duplicate_kind='idgame',
+                duplicate_detail='Game %s is already on the FAT32 library of %s'
+                                 % (idgame, device))
+            errores.append(datos['duplicate_detail'])
+        elif os.path.exists(directorio):
+            datos.update(
+                duplicate=True, duplicate_kind='folder',
+                duplicate_detail='%s already exists' % directorio)
+            errores.append(datos['duplicate_detail'])
+
+    if comprobacion.format == 'wbfs':
+        if comprobacion.size_bytes > _FAT_MAX_FILE_BYTES:
+            errores.append(
+                '%s is over the 4 GiB FAT32 per-file limit'
+                % comprobacion.image_path)
+        companeros = _fat32_companions(comprobacion.image_path)
+        if companeros:
+            errores.append(
+                '%s is a split WBFS volume (.wbf1); split volumes are not '
+                'supported on a FAT32 library'
+                % comprobacion.image_path)
+    elif comprobacion.format in ('iso', 'wdf'):
+        avisos.append(
+            'Free space was checked against the source image size; the '
+            'scrubbed .wbfs is usually smaller')
+        avisos.append(
+            'A .wbfs over the 4 GiB FAT32 per-file limit is rejected after '
+            'the conversion; split .wbf1 volumes are not supported')
+
+    requerido = _fat32_required_bytes(comprobacion)
+    libre = _free_bytes(punto)
+    if libre < 0:
+        avisos.append(
+            'Could not read the free space of %s; it was not verified' % punto)
+    elif requerido > libre:
+        errores.append(
+            'Not enough free space on %s: %.2f GiB required, %.2f GiB '
+            'available' % (punto, requerido / 1024 ** 3, libre / 1024 ** 3))
+
+    return Fat32AddTarget(
+        required_bytes=requerido,
+        free_bytes=libre,
+        errors=tuple(errores),
+        warnings=tuple(avisos),
+        **datos,
+    )
+
+
+def _fat32_add_game(device, comprobacion, cancel_event=None,
+                    on_progress=None):
+    '''Convert/copy *comprobacion* into the FAT32 `wbfs/` library.
+
+    The image is converted in a hidden staging folder inside `<mount>/wbfs`
+    (same filesystem, so the final move is a rename), the produced `.wbfs` is
+    checked against the 4 GiB limit and split volumes, and the folder name is
+    taken from the disc header of the result.  Any failure removes the staging
+    folder and the empty game folder, so a retry does not trip over leftovers.
+    '''
+    objetivo = _fat32_add_target(device, comprobacion)
+    if not objetivo.ok:
+        raise RepositoryError(objetivo.message)
+    idgame = objetivo.idgame
+
+    with _write_lock, _session() as session:
+        particion = _require_partition(session, device)
+        if not _is_fat32_partition(particion):
+            raise RepositoryError('%s is not a FAT32 partition' % device)
+        montaje, root = _fat32_library_root(device, create=True)
+
+        if _fat32_find_game(root, idgame, required=False) is not None:
+            raise RepositoryError(
+                'Game %s is already in %s' % (idgame, device))
+        if os.path.exists(objetivo.directory):
+            raise RepositoryError(
+                '%s already exists' % objetivo.directory)
+        _fat32_check_cancel(cancel_event)
+
+        try:
+            staging = tempfile.mkdtemp(prefix=_FAT32_TEMP_PREFIX, dir=root)
+        except OSError as error:
+            raise RepositoryError(
+                'Could not create a staging folder in %s: %s'
+                % (root, error)) from error
+        creado = ''
+        try:
+            salida = os.path.join(staging, '%s.wbfs' % idgame)
+            _fat32_convert(comprobacion, salida, cancel_event, on_progress)
+            _fat32_validate_output(salida)
+            cabecera = read_disc_header(salida)
+            if cabecera.idgame != idgame:
+                raise RepositoryError(
+                    'The converted image reports game %s instead of %s'
+                    % (cabecera.idgame, idgame))
+            nombre, fichero = _fat32_game_name(cabecera.title, idgame)
+            creado = os.path.join(root, nombre)
+            if os.path.exists(creado):
+                raise RepositoryError('Game %s is already in %s'
+                                      % (idgame, device))
+            try:
+                os.makedirs(creado)
+                os.rename(salida, os.path.join(creado, fichero))
+            except OSError as error:
+                raise RepositoryError(
+                    'Could not store %s in %s: %s'
+                    % (idgame, creado, error)) from error
+        except BaseException:
+            _fat32_discard(staging, creado)
+            raise
+        else:
+            _fat32_discard(staging)
+
+        if not _reload_partition_games(session, particion, library_path=root):
+            raise RepositoryError(
+                'Could not list the games of %s after adding' % device)
+        _fat32_refresh_usage(session, particion, montaje)
+
+        juego = session.query(Juego).filter(
+            Juego.idParticion == particion.idParticion,
+            Juego.idgame == idgame).first()
+        if juego is None:
+            raise RepositoryError(
+                '%s was added to %s but could not be found afterwards'
+                % (idgame, device))
+        return _game_info(juego)
+
+
+def _fat32_discard(staging, created_dir=''):
+    '''Remove a failed add: the staging folder and an empty game folder.'''
+    shutil.rmtree(staging, ignore_errors=True)
+    if not created_dir:
+        return
+    try:
+        if os.path.isdir(created_dir) and not os.listdir(created_dir):
+            os.rmdir(created_dir)
+    except OSError:
+        pass
+
+
+def _fat32_convert(comprobacion, salida, cancel_event=None,
+                   on_progress=None):
+    '''Write the `.wbfs` of one image at *salida* with the bundled tools.'''
+    origen = comprobacion.image_path
+    formato = comprobacion.format
+    _fat32_check_cancel(cancel_event)
+
+    if formato == 'wbfs':
+        if _fat32_companions(origen):
+            raise RepositoryError(
+                '%s is a split WBFS volume (.wbf1); split volumes are not '
+                'supported on a FAT32 library' % origen)
+        try:
+            shutil.copyfile(origen, salida)
+        except OSError as error:
+            raise RepositoryError(
+                'Could not copy %s: %s' % (origen, error)) from error
+        return
+
+    if formato == 'iso':
+        herramienta = _fat32_require(config.WBFS_FILE, 'wiithon_wbfs_file')
+        _run_checked(
+            _cmd(herramienta, '-0', '-x', '0', origen, 'convert', salida),
+            timeout=7200, cancel=cancel_event, on_progress=on_progress)
+        return
+
+    if formato == 'wdf':
+        _fat32_require(config.WDF_TO_ISO, 'wiithon_wdf2iso')
+        herramienta = _fat32_require(config.WBFS_FILE, 'wiithon_wbfs_file')
+        temporal = os.path.splitext(salida)[0] + '.iso'
+        try:
+            _run_checked(
+                _cmd(config.WDF_TO_ISO, '-oP', origen, '-d', temporal),
+                timeout=7200, cancel=cancel_event, on_progress=on_progress)
+            _fat32_check_cancel(cancel_event)
+            _run_checked(
+                _cmd(herramienta, '-0', '-x', '0', temporal, 'convert',
+                     salida),
+                timeout=7200, cancel=cancel_event, on_progress=on_progress)
+        finally:
+            try:
+                os.remove(temporal)
+            except OSError:
+                pass
+        return
+
+    raise RepositoryError('Unsupported image format: %s' % formato)
+
+
+def _fat32_validate_output(path):
+    '''Reject a split or over-4 GiB `.wbfs` before it enters the library.'''
+    companeros = _fat32_companions(path)
+    if companeros:
+        raise RepositoryError(
+            'The conversion produced split volumes (%s); split .wbf1 volumes '
+            'are not supported on a FAT32 library'
+            % ', '.join(os.path.basename(fichero) for fichero in companeros))
+    try:
+        tamano = os.path.getsize(path)
+    except OSError as error:
+        raise RepositoryError(
+            'Could not read %s: %s' % (path, error)) from error
+    if tamano > _FAT_MAX_FILE_BYTES:
+        raise RepositoryError(
+            '%s is %.2f GiB, over the 4 GiB FAT32 per-file limit; split '
+            'volumes are not supported, use a WBFS or NTFS drive'
+            % (os.path.basename(path), tamano / 1024 ** 3))
+
+
+def _fat32_refresh_usage(session, particion, mount_point):
+    '''Best-effort used/free/total refresh of a FAT32 partition.'''
+    try:
+        uso = shutil.disk_usage(mount_point)
+    except OSError:
+        return
+    particion.usado = _round_gb(uso.used)
+    particion.libre = _round_gb(uso.free)
+    particion.total = _round_gb(uso.total)
+
+
+def _fat32_delete_game(particion, idgame, cancel_event=None):
+    '''Remove a game file (and its empty folder) from the FAT32 library.'''
+    root, ruta = _fat32_game_file(particion.device, idgame)
+    _fat32_check_cancel(cancel_event)
+
+    for fichero in [ruta] + _fat32_companions(ruta):
+        _fat32_assert_inside(root, fichero)
+        try:
+            os.remove(fichero)
+        except OSError as error:
+            raise RepositoryError(
+                'Could not remove %s: %s' % (fichero, error)) from error
+
+    directorio = os.path.dirname(ruta)
+    if os.path.realpath(directorio) != os.path.realpath(root):
+        _fat32_assert_inside(root, directorio)
+        try:
+            if not os.listdir(directorio):
+                os.rmdir(directorio)
+        except OSError:
+            pass
+
+
+def _fat32_replace_id(nombre, viejo, nuevo):
+    '''Replace the IDGAME inside a folder/file name, keeping the rest.'''
+    patron = re.compile(r'\[%s\]' % re.escape(viejo), re.IGNORECASE)
+    if patron.search(nombre):
+        return patron.sub('[%s]' % nuevo, nombre, count=1)
+    if nombre.upper().startswith(viejo.upper()):
+        return nuevo + nombre[len(viejo):]
+    return nombre
+
+
+def _fat32_rename_title(particion, juego, titulo, cancel_event=None):
+    '''Rename the game folder (or flat file) and return the stored title.'''
+    root, ruta = _fat32_game_file(particion.device, juego.idgame)
+    _fat32_check_cancel(cancel_event)
+    if _fat32_companions(ruta):
+        raise RepositoryError(
+            '%s is a split WBFS volume (.wbf1); renaming split volumes is not '
+            'supported' % ruta)
+
+    titulo_seguro = _fat32_safe_title(titulo) or juego.idgame
+    nombre = _fat32_game_name(titulo_seguro, juego.idgame)[0]
+    directorio = os.path.dirname(ruta)
+    plano = os.path.realpath(directorio) == os.path.realpath(root)
+
+    if plano:
+        nuevo = os.path.join(root, '%s [%s].wbfs' % (titulo_seguro,
+                                                     juego.idgame))
+        if os.path.abspath(nuevo) == os.path.abspath(ruta):
+            return titulo_seguro
+        if os.path.exists(nuevo):
+            raise RepositoryError('%s already exists' % nuevo)
+        try:
+            os.rename(ruta, nuevo)
+        except OSError as error:
+            raise RepositoryError(
+                'Could not rename %s: %s' % (ruta, error)) from error
+        return titulo_seguro
+
+    ajenos = [otro for otro in os.listdir(directorio)
+              if otro.lower().endswith('.wbfs')
+              and os.path.join(directorio, otro) != ruta]
+    if ajenos:
+        raise RepositoryError(
+            '%s holds several games; renaming a shared folder is not '
+            'supported' % directorio)
+    nuevo = os.path.join(root, nombre)
+    if os.path.abspath(nuevo) == os.path.abspath(directorio):
+        return titulo_seguro
+    if os.path.exists(nuevo):
+        raise RepositoryError('%s already exists' % nuevo)
+    try:
+        os.rename(directorio, nuevo)
+    except OSError as error:
+        raise RepositoryError(
+            'Could not rename %s: %s' % (directorio, error)) from error
+    return titulo_seguro
+
+
+def _fat32_rename_idgame(particion, juego, codigo, cancel_event=None):
+    '''Rename the file/folder of one game to the new IDGAME.'''
+    root, ruta = _fat32_game_file(particion.device, juego.idgame)
+    _fat32_check_cancel(cancel_event)
+    if _fat32_companions(ruta):
+        raise RepositoryError(
+            '%s is a split WBFS volume (.wbf1); renaming split volumes is not '
+            'supported' % ruta)
+    if _fat32_find_game(root, codigo, required=False) is not None:
+        raise RepositoryError(
+            'Game %s is already in the FAT32 library of %s'
+            % (codigo, particion.device))
+
+    directorio = os.path.dirname(ruta)
+    if os.path.realpath(directorio) == os.path.realpath(root):
+        nuevo = os.path.join(
+            root, _fat32_replace_id(os.path.basename(ruta),
+                                    juego.idgame, codigo))
+        if os.path.exists(nuevo):
+            raise RepositoryError('%s already exists' % nuevo)
+        try:
+            os.rename(ruta, nuevo)
+        except OSError as error:
+            raise RepositoryError(
+                'Could not rename %s: %s' % (ruta, error)) from error
+        return
+
+    nuevo_fichero = os.path.join(directorio, '%s.wbfs' % codigo)
+    nuevo_directorio = os.path.join(
+        root, _fat32_replace_id(os.path.basename(directorio),
+                                juego.idgame, codigo))
+    if os.path.exists(nuevo_fichero):
+        raise RepositoryError('%s already exists' % nuevo_fichero)
+    if os.path.abspath(nuevo_directorio) != os.path.abspath(directorio) \
+            and os.path.exists(nuevo_directorio):
+        raise RepositoryError('%s already exists' % nuevo_directorio)
+    try:
+        os.rename(ruta, nuevo_fichero)
+    except OSError as error:
+        raise RepositoryError(
+            'Could not rename %s: %s' % (ruta, error)) from error
+    if os.path.abspath(nuevo_directorio) == os.path.abspath(directorio):
+        return
+    try:
+        os.rename(directorio, nuevo_directorio)
+    except OSError as error:
+        try:
+            os.rename(nuevo_fichero, ruta)
+        except OSError:
+            pass
+        raise RepositoryError(
+            'Could not rename %s: %s' % (directorio, error)) from error
+
+
+def _fat32_extract_game(game, objetivo, formato, cancel_event=None):
+    '''Extract one FAT32 library game as ISO (converted) or WBFS (copied).'''
+    _root, ruta = _fat32_game_file(game.device, game.idgame)
+    _fat32_check_cancel(cancel_event)
+    salida = objetivo.path
+
+    if formato == 'wbfs':
+        padre = os.path.dirname(salida)
+        if padre and not os.path.isdir(padre):
+            try:
+                os.makedirs(padre)
+            except OSError as error:
+                raise RepositoryError(
+                    'Could not create %s: %s' % (padre, error)) from error
+        origenes = [ruta] + _fat32_companions(ruta)
+        for indice, origen in enumerate(origenes):
+            destino = salida if indice == 0 else \
+                os.path.splitext(salida)[0] + os.path.splitext(origen)[1]
+            try:
+                shutil.copyfile(origen, destino)
+            except OSError as error:
+                raise RepositoryError(
+                    'Could not copy %s: %s' % (origen, error)) from error
+        return salida
+
+    if formato != 'iso':
+        raise RepositoryError(
+            'Extracting %s from a FAT32 library is not supported; extract the '
+            'game as ISO or WBFS' % str(formato).upper())
+
+    herramienta = _fat32_require(config.WBFS_FILE, 'wiithon_wbfs_file')
+    padre = os.path.dirname(salida)
+    if padre and not os.path.isdir(padre):
+        try:
+            os.makedirs(padre)
+        except OSError as error:
+            raise RepositoryError(
+                'Could not create %s: %s' % (padre, error)) from error
+    _run_checked(_cmd(herramienta, ruta, 'convert', salida), timeout=3600,
+                 cancel=cancel_event)
+    if not os.path.exists(salida):
+        raise RepositoryError(
+            'Extraction finished but %s was not created' % salida)
+    return salida
 
 
 # ------------------------------------------------------------------- archives
@@ -1777,14 +2588,18 @@ def _extraction_outputs(destination, parent, extension):
 
 
 def extract_game(game, destination, formato='iso',
-                 wbfs_format=DEFAULT_WBFS_OUTPUT, overwrite=False):
+                 wbfs_format=DEFAULT_WBFS_OUTPUT, overwrite=False,
+                 cancel_event=None):
     '''Extract a game as ISO/WBFS/WDF; returns the created file path.
 
-    The destination is validated with `extract_target()` first.  For WBFS/WDF
-    the tool names the file from the on-disc title, which may differ from the
-    stored one; when the predicted path is missing and exactly one new file
-    with the right extension appeared, that file is returned instead.  No new
-    file (or several candidates) is reported as a `RepositoryError`.
+    The destination is validated with `extract_target()` first.  A FAT32
+    `wbfs/` library is read from its `.wbfs` file (ISO through wbfs_file, WBFS
+    by copying the file and its split companions); a WBFS partition keeps
+    using the wrapper.  For WBFS/WDF the tool names the file from the on-disc
+    title, which may differ from the stored one; when the predicted path is
+    missing and exactly one new file with the right extension appeared, that
+    file is returned instead.  No new file (or several candidates) is reported
+    as a `RepositoryError`.
     '''
     destino = os.path.abspath(destination or '.')
     objetivo = extract_target(game, destino, formato, wbfs_format,
@@ -1798,6 +2613,11 @@ def extract_game(game, destination, formato='iso',
             os.remove(salida)
         except OSError as error:
             raise RepositoryError('Could not remove %s: %s' % (salida, error))
+
+    if stored_partition_kind(game.device) == 'fat32':
+        with _write_lock:
+            return _fat32_extract_game(game, objetivo, formato,
+                                       cancel_event=cancel_event)
 
     padre = os.path.dirname(salida)
     extension = os.path.splitext(salida)[1].lower()
@@ -1814,7 +2634,8 @@ def extract_game(game, destination, formato='iso',
                        '-oW', game.idgame)
 
     with _write_lock:
-        _run_checked(comando, timeout=3600, cwd=destino)
+        _run_checked(comando, timeout=3600, cwd=destino,
+                     cancel=cancel_event)
         if not os.path.exists(salida):
             creados = sorted(_extraction_outputs(destino, padre, extension)
                              - antes)
