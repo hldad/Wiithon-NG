@@ -45,7 +45,7 @@ make qt-check    # compileall + 无头冒烟
 本集成分支的预期结果：
 
 ```text
-348 passed, 1 skipped
+356 passed, 1 skipped
 ```
 
 - `tests/conftest.py` 会把 `HOME` 重定向到临时目录，避免污染 `~/.wiithon`
@@ -96,6 +96,11 @@ workflow `build-packages.yml` 保持独立，不在 CI 中构建包。
   分区与 wrapper 可用性启用，目标选择、确认/取消、进度与取消、成功后刷新
   目标分区并恢复克隆游戏选中；转换只提供受支持的格式对，覆盖确认与取消、
   预检/执行失败提示、成功显示实际输出路径。
+- `tests/test_fat32_ui.py`：空 FAT32 界面接线——侧栏区分空 FAT32、已有
+  `wbfs/` 只读库与未挂载设备（未挂载条目不可选）；空 FAT32 上添加/删除/
+  重命名/提取/克隆与详情按钮保持禁用而格式化启用；格式化两次确认均可取消，
+  确认后调用 `repository.format_partition`、显示进度框、Cancel 停止工具，
+  成功后刷新并把侧栏切到新的 WBFS 分区；zh_CN 关键文案有翻译。
 - `tests/test_detect_paths.py`：检测链路回归——`wbfs/` 目录布局、含空格/引号
   的挂载点与检测脚本路径、缺空间数据的分区记录、`WIITHON_WRAPPER` 传递。
 - `tests/test_tasks_*.py`、`tests/test_progress.py`、`tests/test_device.py`：

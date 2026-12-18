@@ -86,7 +86,10 @@
       `wiithon_autodetectar_fat32.sh` 与挂载表，返回 `kind='fat32'`、设备、
       挂载点、已用/剩余/总量与 `has_wbfs_library`；`tests/test_fat32_detect.py`
       覆盖空盘、已有 `wbfs/`、WBFS、非 FAT32、脚本失败/工具缺失、系统盘过滤
-- [ ] 空 FAT32 分区接线到界面（分区栏与格式化入口），单独一步完成
+- [x] 空 FAT32 分区接线到界面：侧栏区分空 FAT32、FAT32 `wbfs/` 只读库与
+      未挂载设备，“格式化为 WBFS”对已挂载 FAT32 启用并保留二次确认、
+      进度/取消与成功后刷新切换；`tests/test_fat32_ui.py` 覆盖空盘状态、
+      启用规则、确认取消、格式化调用/刷新/切换、只读库与未挂载
 
 ### P1 — 重要（体验与完整性）
 
@@ -295,7 +298,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   `idgame_seleccionado` 供下次启动恢复选择。新增
   `tests/test_status_bar.py`、`tests/test_context_menu.py`、
   `tests/test_settings_p1.py`、`tests/test_startup_order.py`；zh_CN 同步新增
-  46 条文案；当前 `python -m pytest -q` 348 项通过、1 项跳过（无 `makepkg`）。
+  46 条文案；当时 `python -m pytest -q` 348 项通过、1 项跳过（无 `makepkg`）。
 
 - AUR 元数据同步（`rewrite/packaging-srcinfo`）：`packaging/arch/.SRCINFO`
   按当前 PKGBUILD 重新生成，补上 `pyside6`、`systemd` 依赖，去掉已不存在的
@@ -319,9 +322,21 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   `particion` 表无这两列）。脚本侧改为 FAT 判定时依次尝试 blkid、file、
   挂载表，`df` 使用 `LC_ALL=C df -P --` 并精确匹配设备名，跳过 loop/ram，
   `/proc` 路径可用 `WIITHON_PROC_PARTITIONS`/`WIITHON_PROC_MOUNTS` 覆盖以便
-  无硬件测试。新增 `tests/test_fat32_detect.py`（17 项）；`qt_app/main_window.py`
-  未改动，界面接线留待下一步；GTK-free 测试子集 199 项通过（本沙箱缺
-  `libEGL.so.1`，Qt 用例无法收集）。
+  无硬件测试。新增 `tests/test_fat32_detect.py`（17 项）；当时
+  `qt_app/main_window.py` 未改动，界面接线由下一步 `rewrite/fat32-ui` 完成。
+
+- 空 FAT32 界面接线（`rewrite/fat32-ui`）：侧栏按 `detect_partitions()` 的
+  `kind`/`mount_point`/`has_wbfs_library` 区分三种 FAT32 状态——空 FAT32 显示
+  “Empty FAT32”并可选中；已有 `wbfs/` 库显示
+  “FAT32 (wbfs library, read-only)”，添加/删除/重命名/提取/克隆继续禁用；
+  未挂载 FAT32 显示“FAT32 (not mounted)”且条目不可选。选中空 FAT32 时上述
+  动作全部禁用；“Format as WBFS…”只在已挂载 FAT32 上启用（空盘与已有库都可
+  格式化），确认框明确提示会清空整个分区，并保留第二次确认；格式化继续使用
+  `_start_write` 的进度框与 Cancel，成功后把 `device_seleccionado` 指向该设备、
+  刷新并切到新的 WBFS 分区。新增 `tests/test_fat32_ui.py`（8 项），既有 FAT32
+  测试夹具补 `mount_point`/`has_wbfs_library`；zh_CN 新增 6 条文案；当前
+  `QT_QPA_PLATFORM=offscreen python -m pytest -q` 356 项通过、1 项跳过
+  （无 `makepkg`）。
 
 ## 9. 已知风险
 
