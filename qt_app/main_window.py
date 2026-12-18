@@ -9,9 +9,11 @@ stays responsive while drives are probed.
 
 Write operations use two paths: add/extract go through the shared task queue
 (``qt_app.tasks``) so they can report progress and be cancelled, while rename,
-delete and format call the transactional helpers of ``qt_app.repository`` in a
-worker thread, also behind a busy progress dialog whose Cancel button stops the
-bundled tool. The window allows only one write operation at a time and keeps
+delete, format, 1:1 clone and image conversion call the transactional helpers
+of ``qt_app.repository`` in a worker thread, also behind a progress dialog
+whose Cancel button stops the bundled tool. Clone and conversion report the
+percentages printed by the helper; the other helpers keep an indeterminate
+dialog. The window allows only one write operation at a time and keeps
 the game selection across the refresh that follows a successful write; a
 cancelled write reloads the library because the partition may hold a partial
 change.
@@ -46,7 +48,10 @@ from qt_app import repository
 from qt_app.models import GameTableModel
 from qt_app.settings_dialog import SettingsDialog
 from qt_app.task_qt import TaskBridge
-from qt_app.tasks import JobKind, Priority, Task, TaskManager, TaskStatus, Toolchain
+from qt_app.tasks import (
+    JobKind, Priority, Task, TaskManager, TaskStatus, Toolchain,
+    ToolUnavailable, require_tool, tool_available,
+)
 
 APP_TITLE = 'Wiithon'
 
@@ -57,9 +62,23 @@ DEFAULT_COLUMN_WIDTHS = (95, 90, 130)
 
 ADD_DIR_PREF = 'ruta_anadir'
 EXTRACT_DIR_PREF = 'ruta_extraer_iso'
+CONVERT_DIR_PREF = 'ruta_convertir'
 WBFS_OUTPUT_PREF = 'FORMATO_WBFS_SALIDA'
 
 EXTRACT_FORMATS = ('iso', 'wbfs', 'wdf')
+
+# Pairs implemented by the bundled converters; anything else is refused before
+# a dialog is offered, mirroring `repository.convert_target()`.
+CONVERT_FORMATS = {
+    'iso': ('wbfs', 'wdf'),
+    'wbfs': ('iso',),
+    'wdf': ('iso',),
+}
+FORMAT_LABELS = {
+    'iso': 'ISO image',
+    'wbfs': 'WBFS image',
+    'wdf': 'WDF image',
+}
 
 
 class RenameDialog(QDialog):
@@ -117,23 +136,30 @@ class WriteWorker(QObject):
     The helper receives the window's ``cancel_event`` so the Cancel button can
     stop the bundled tool; a stopped helper raises
     `repository.RepositoryCancelled`, which has its own signal so the window
-    does not show it as an error.
+    does not show it as an error.  With ``report_progress`` the helper also
+    receives ``on_progress``; the callback only emits a signal, so the parsed
+    percentages cross to the GUI thread safely.
     '''
 
     finished = Signal(object)
     failed = Signal(str)
     cancelled = Signal()
+    progressed = Signal(object)
 
-    def __init__(self, funcion, *args, cancel_event=None):
+    def __init__(self, funcion, *args, cancel_event=None,
+                 report_progress=False):
         super().__init__()
         self._funcion = funcion
         self._args = args
         self._cancel_event = cancel_event
+        self._report_progress = report_progress
 
     def run(self):
+        opciones = {'cancel_event': self._cancel_event}
+        if self._report_progress:
+            opciones['on_progress'] = self.progressed.emit
         try:
-            resultado = self._funcion(
-                *self._args, cancel_event=self._cancel_event)
+            resultado = self._funcion(*self._args, **opciones)
         except repository.RepositoryCancelled:
             self.cancelled.emit()
             return
@@ -198,6 +224,7 @@ class MainWindow(QMainWindow):
         self._write_selection = None
         self._write_progress = None
         self._write_cancel_button = None
+        self._write_label = ''
         self._pending_selection = None
         self._batch = None
         self._progress = None
@@ -257,6 +284,16 @@ class MainWindow(QMainWindow):
             self.tr('Extract the selected game as ISO, WBFS or WDF'))
         self.extract_action.triggered.connect(self.extract_game)
 
+        self.clone_action = QAction(self.tr('Clone 1:1…'), self)
+        self.clone_action.setToolTip(
+            self.tr('Clone the selected game to another WBFS partition'))
+        self.clone_action.triggered.connect(self.clone_game)
+
+        self.convert_action = QAction(self.tr('Convert image…'), self)
+        self.convert_action.setToolTip(
+            self.tr('Convert an ISO, WBFS or WDF image to another format'))
+        self.convert_action.triggered.connect(self.convert_image)
+
         self.rename_action = QAction(self.tr('Rename…'), self)
         self.rename_action.setToolTip(
             self.tr('Change the title or the IDGAME of the selected game'))
@@ -288,6 +325,8 @@ class MainWindow(QMainWindow):
         menu_archivo.addSeparator()
         menu_archivo.addAction(self.add_action)
         menu_archivo.addAction(self.extract_action)
+        menu_archivo.addAction(self.clone_action)
+        menu_archivo.addAction(self.convert_action)
         menu_archivo.addAction(self.rename_action)
         menu_archivo.addAction(self.delete_action)
         menu_archivo.addSeparator()
@@ -313,6 +352,8 @@ class MainWindow(QMainWindow):
         barra.addAction(self.refresh_action)
         barra.addAction(self.add_action)
         barra.addAction(self.extract_action)
+        barra.addAction(self.clone_action)
+        barra.addAction(self.convert_action)
         barra.addAction(self.rename_action)
         barra.addAction(self.delete_action)
 
@@ -738,6 +779,32 @@ class MainWindow(QMainWindow):
                 return particion.kind == 'wbfs' and not particion.library_path
         return True
 
+    def _partition_for(self, device):
+        for particion in self._partitions:
+            if particion.device == device:
+                return particion
+        return None
+
+    def _clone_targets(self, source):
+        '''WBFS partitions a clone of *source* can be written to.'''
+        origen = source.device if source is not None else ''
+        return [particion for particion in self._partitions
+                if particion.kind == 'wbfs' and not particion.library_path
+                and particion.device != origen]
+
+    def _can_clone(self, juego):
+        '''A clone needs a WBFS source, a second WBFS partition and the tool.'''
+        if juego is None or not tool_available(config.WBFS_APP):
+            return False
+        origen = self._partition_for(juego.device)
+        if origen is None or origen.kind != 'wbfs' or origen.library_path:
+            return False
+        return bool(self._clone_targets(origen))
+
+    def _convert_tools_available(self):
+        return any(tool_available(ruta) for ruta in (
+            config.WBFS_FILE, config.ISO_TO_WDF, config.WDF_TO_ISO))
+
     def _update_actions(self):
         ocupado = self._write_busy()
         juegos = [] if ocupado else self._selected_games()
@@ -751,6 +818,10 @@ class MainWindow(QMainWindow):
             bool(particion and particion.kind == 'wbfs'
                  and not particion.library_path and not ocupado))
         self.extract_action.setEnabled(puede_lote)
+        self.clone_action.setEnabled(
+            puede_uno and self._can_clone(juegos[0]))
+        self.convert_action.setEnabled(
+            not ocupado and self._convert_tools_available())
         self.rename_action.setEnabled(puede_uno)
         self.delete_action.setEnabled(puede_lote)
         self.format_action.setEnabled(
@@ -1291,6 +1362,175 @@ class MainWindow(QMainWindow):
                 'games',
                 tuple((juego.device, juego.idgame) for juego in juegos)))
 
+    # ------------------------------------------------------- clone / convert
+
+    def clone_game(self):
+        '''Clone the selected game 1:1 into another WBFS partition.
+
+        `repository.clone_target()` validates the pair before the confirmation
+        (WBFS source and target, a different partition, no duplicate IDGAME,
+        enough free space), so the wrapper only runs once every blocking
+        problem has been reported.  The target library is reloaded afterwards.
+        '''
+        juego = self._selected_game()
+        if juego is None:
+            return
+        if self._write_busy():
+            self.statusBar().showMessage(
+                self.tr('Wait for the current operation to finish'), 3000)
+            return
+        try:
+            require_tool(config.WBFS_APP, 'wiithon_wrapper')
+        except ToolUnavailable as error:
+            QMessageBox.critical(self, self.tr('Clone game'), str(error))
+            return
+        origen = self._partition_for(juego.device)
+        candidatos = self._clone_targets(origen)
+        if not candidatos:
+            QMessageBox.information(
+                self, self.tr('Clone game'),
+                self.tr('No other WBFS partition is available as the clone '
+                        'target.'))
+            return
+
+        etiquetas = ['%s · %s (%.1f GB free)'
+                     % (particion.device, particion.title, particion.free_gb)
+                     for particion in candidatos]
+        etiqueta, aceptado = QInputDialog.getItem(
+            self, self.tr('Clone game'), self.tr('Target partition'),
+            etiquetas, 0, False)
+        if not aceptado or not etiqueta:
+            return
+        destino = candidatos[etiquetas.index(etiqueta)].device
+
+        objetivo = repository.clone_target(juego, destino)
+        if not objetivo.ok:
+            QMessageBox.critical(
+                self, self.tr('Clone game'),
+                self.tr('The game cannot be cloned to %s:\n%s')
+                % (destino, objetivo.message))
+            return
+
+        if objetivo.required_bytes <= 0:
+            pregunta = self.tr('Clone “%s” from %s to %s?') % (
+                juego.title or juego.idgame, objetivo.source, objetivo.target)
+        elif objetivo.free_bytes >= 0:
+            pregunta = self.tr(
+                'Clone “%s” from %s to %s?\n\n%.2f GiB will be copied and '
+                '%.2f GiB is free on the target.') % (
+                    juego.title or juego.idgame, objetivo.source,
+                    objetivo.target, objetivo.required_bytes / 1024 ** 3,
+                    objetivo.free_bytes / 1024 ** 3)
+        else:
+            pregunta = self.tr(
+                'Clone “%s” from %s to %s?\n\n%.2f GiB will be copied; the '
+                'free space of the target is unknown.') % (
+                    juego.title or juego.idgame, objetivo.source,
+                    objetivo.target, objetivo.required_bytes / 1024 ** 3)
+        if objetivo.warnings:
+            pregunta += '\n\n' + '\n'.join(objetivo.warnings)
+        if QMessageBox.question(
+                self, self.tr('Clone game'), pregunta,
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No) \
+                != QMessageBox.StandardButton.Yes:
+            return
+
+        self._start_write(
+            repository.clone_game, juego, destino,
+            on_success=self._clone_succeeded,
+            busy=self.tr('Cloning %s…') % (juego.title or juego.idgame),
+            progress=True)
+
+    def _clone_succeeded(self, resultado):
+        '''Announce the clone and refresh the target partition.'''
+        destino = resultado.refresh_device or resultado.target_device
+        self.statusBar().showMessage(
+            self.tr('%s was cloned to %s')
+            % (resultado.game.title or resultado.game.idgame, destino), 8000)
+        # Move the sidebar to the target before syncing, so the reloaded list
+        # shows the clone instead of the source partition.
+        self._remembered_device = destino
+        self.sidebar_list.setCurrentRow(-1)
+        self._refresh_after_write(
+            ('game', resultado.target_device, resultado.game.idgame))
+
+    def convert_image(self):
+        '''Convert one ISO/WBFS/WDF image to another format.
+
+        `repository.convert_target()` predicts the output name and checks the
+        supported pair, the bundled tool, an existing file, the FAT 4 GiB
+        limit and the free space before the tool runs; the success dialog
+        shows the path the helper actually created.
+        '''
+        if self._write_busy():
+            self.statusBar().showMessage(
+                self.tr('Wait for the current operation to finish'), 3000)
+            return
+        inicio = repository.get_preference(CONVERT_DIR_PREF, os.getcwd())
+        origen, _ = QFileDialog.getOpenFileName(
+            self, self.tr('Convert image'), inicio,
+            self.tr('Wii images (*.iso *.wbfs *.wdf)'))
+        if not origen:
+            return
+        origen = os.path.abspath(origen)
+        formato_origen = repository.detect_format(origen)
+        formatos = CONVERT_FORMATS.get(formato_origen, ())
+        if not formatos:
+            QMessageBox.critical(
+                self, self.tr('Convert image'),
+                self.tr('Unsupported image format: %s') % origen)
+            return
+
+        etiquetas = [self.tr(FORMAT_LABELS[formato]) for formato in formatos]
+        etiqueta, aceptado = QInputDialog.getItem(
+            self, self.tr('Convert image'), self.tr('Output format'),
+            etiquetas, 0, False)
+        if not aceptado or not etiqueta:
+            return
+        formato = formatos[etiquetas.index(etiqueta)]
+
+        directorio = QFileDialog.getExistingDirectory(
+            self, self.tr('Convert image'), os.path.dirname(origen))
+        if not directorio:
+            return
+        directorio = os.path.abspath(directorio)
+
+        objetivo = repository.convert_target(origen, formato, directorio)
+        if objetivo.existing and objetivo.ok:
+            if QMessageBox.question(
+                    self, self.tr('Convert image'),
+                    self.tr('%s already exists. Overwrite it?') % objetivo.path,
+                    QMessageBox.StandardButton.Yes
+                    | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No) \
+                    != QMessageBox.StandardButton.Yes:
+                return
+            objetivo = repository.convert_target(
+                origen, formato, directorio, overwrite=True)
+        if not objetivo.ok:
+            QMessageBox.critical(
+                self, self.tr('Convert image'),
+                self.tr('The image cannot be converted to %s:\n%s')
+                % (directorio, objetivo.message))
+            return
+
+        repository.set_preference(CONVERT_DIR_PREF, directorio, 'string')
+        self._start_write(
+            repository.convert_image, objetivo.origin, formato, directorio,
+            objetivo.overwrite,
+            on_success=self._conversion_succeeded,
+            busy=self.tr('Converting %s…') % os.path.basename(origen),
+            progress=True)
+
+    def _conversion_succeeded(self, resultado):
+        '''Show the path the helper actually wrote.'''
+        self.statusBar().showMessage(
+            self.tr('Conversion finished: %s') % resultado.path, 10000)
+        QMessageBox.information(
+            self, self.tr('Conversion finished'),
+            self.tr('The image was written to:\n%s') % resultado.path)
+
     def rename_game(self):
         '''Edit the title and/or IDGAME of the selected game.'''
         juego = self._selected_game()
@@ -1403,12 +1643,15 @@ class MainWindow(QMainWindow):
 
     # ----------------------------------------------------- write thread glue
 
-    def _start_write(self, funcion, *args, on_success=None, busy=''):
+    def _start_write(self, funcion, *args, on_success=None, busy='',
+                     progress=False):
         '''Run a repository write helper in a worker thread.
 
         The helper receives a fresh ``threading.Event``; the Cancel button of
         the progress dialog sets it, which stops the bundled tool and makes the
-        helper raise `repository.RepositoryCancelled`.
+        helper raise `repository.RepositoryCancelled`.  With *progress* the
+        helper also receives ``on_progress`` and the dialog switches from
+        indeterminate to the percentages printed by the tool.
         '''
         if self._write_busy():
             self.statusBar().showMessage(
@@ -1420,12 +1663,14 @@ class MainWindow(QMainWindow):
         self._write_cancel = threading.Event()
         self._write_thread = QThread(self)
         self._write_worker = WriteWorker(
-            funcion, *args, cancel_event=self._write_cancel)
+            funcion, *args, cancel_event=self._write_cancel,
+            report_progress=progress)
         self._write_worker.moveToThread(self._write_thread)
         self._write_thread.started.connect(self._write_worker.run)
         self._write_worker.finished.connect(self._on_write_succeeded)
         self._write_worker.failed.connect(self._on_write_failed)
         self._write_worker.cancelled.connect(self._on_write_cancelled)
+        self._write_worker.progressed.connect(self._on_write_progress)
         self._write_worker.finished.connect(self._write_thread.quit)
         self._write_worker.failed.connect(self._write_thread.quit)
         self._write_worker.cancelled.connect(self._write_thread.quit)
@@ -1436,6 +1681,7 @@ class MainWindow(QMainWindow):
         self._write_error = ''
         self._write_cancelled = False
         self._write_after = on_success
+        self._write_label = busy
         if busy:
             self._show_write_progress(busy)
         self._update_actions()
@@ -1443,7 +1689,11 @@ class MainWindow(QMainWindow):
         return True
 
     def _show_write_progress(self, titulo):
-        '''Busy progress dialog with a Cancel button for one write helper.'''
+        '''Cancelable progress dialog for one write helper.
+
+        It starts indeterminate; `_on_write_progress` turns it into a
+        percentage bar once the helper prints one.
+        '''
         self._write_progress = QProgressDialog(self)
         self._write_progress.setLabelText(titulo)
         self._write_progress.setRange(0, 0)
@@ -1475,9 +1725,30 @@ class MainWindow(QMainWindow):
         dialogo = self._write_progress
         self._write_progress = None
         self._write_cancel_button = None
+        self._write_label = ''
         if dialogo is not None:
             dialogo.close()
             dialogo.deleteLater()
+
+    def _on_write_progress(self, progreso):
+        '''Switch the write dialog to the percentage printed by the helper.
+
+        ``QProgressDialog.setValue`` pumps the event loop, so the dialog may be
+        gone by the time it returns; re-check after every Qt call.
+        '''
+        dialogo = self._write_progress
+        if dialogo is None or (self._write_cancel is not None
+                               and self._write_cancel.is_set()):
+            return
+        if dialogo.maximum() == 0:
+            dialogo.setRange(0, 100)
+        dialogo.setValue(int(progreso.percent))
+        if self._write_progress is not dialogo:
+            return
+        etiqueta = self._write_label
+        if etiqueta:
+            dialogo.setLabelText(
+                self.tr('%s (%d%%)') % (etiqueta, int(progreso.percent)))
 
     def _on_write_succeeded(self, resultado):
         self._write_ok = True
