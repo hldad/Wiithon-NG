@@ -208,7 +208,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   处理已存在确认、空间不足、目录不可写、FAT 4 GiB 单文件限制与不可预测的
   WBFS 布局，成功后状态栏显示该路径。`repository.py` 公开 API 未改动；
   新增 `tests/test_ui_precheck.py` 覆盖预检拒绝/重复跳过/提取目标不可写/已存在/
-  成功路径提示；当前 `python -m pytest -q` 190 项全部通过。
+  成功路径提示；当前 `python -m pytest -q` 202 项全部通过。
 - 已知样例限制：旧 GTK 的批量复制/克隆、封面与磁盘图下载、WIITDB 导入、
   RAR 解包添加、转换器、数据库格式化、拖放导入等尚未接入 Qt（见第 5 节 P2）。
 
