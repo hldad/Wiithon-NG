@@ -13,7 +13,7 @@ import os
 
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLabel,
-    QLineEdit, QSpinBox, QTabWidget, QVBoxLayout, QWidget,
+    QLineEdit, QPlainTextEdit, QSpinBox, QTabWidget, QVBoxLayout, QWidget,
 )
 
 from qt_app import repository
@@ -39,6 +39,68 @@ LANGUAGES = (
     ('da_DK', 'Danish'),
 )
 
+# synopsis languages understood by the WIITDB catalogue.
+WIITDB_LANGUAGES = (
+    ('EN', 'English'),
+    ('JA', 'Japanese'),
+    ('FR', 'French'),
+    ('DE', 'German'),
+    ('ES', 'Spanish'),
+    ('IT', 'Italian'),
+    ('NL', 'Dutch'),
+    ('PT', 'Portuguese'),
+    ('ZHTW', 'Chinese-Taiwan'),
+    ('ZHCN', 'Chinese'),
+    ('KO', 'Korean'),
+)
+
+COLOURS = (
+    ('darkred', 'Dark Red'),
+    ('darkgreen', 'Dark Green'),
+    ('darkblue', 'Dark Blue'),
+    ('#FF0000', 'Red'),
+    ('#00FF00', 'Green'),
+    ('#0000FF', 'Blue'),
+    ('white', 'White'),
+    ('black', 'Black'),
+)
+
+# One URL per line; ``%s`` is replaced by the IDGAME by the downloader.
+DEFAULT_COVER_PROVIDERS = '\n'.join(
+    'http://art.gametdb.com/wii/%s/%s/%%s.png' % (tipo, idioma)
+    for tipo in ('cover', 'cover3D', 'coverfull')
+    for idioma in ('ES', 'EN', 'US'))
+DEFAULT_DISC_PROVIDERS = '\n'.join(
+    'http://art.gametdb.com/wii/%s/%s/%%s.png' % (tipo, idioma)
+    for tipo in ('disc', 'disccustom')
+    for idioma in ('ES', 'EN', 'US'))
+
+# Search templates shared with the game list context menu; the defaults mirror
+# `preferencias.py`.
+SEARCH_ENGINES = (
+    ('Google', 'BUSCAR_URL_GOOGLE',
+     'http://www.google.es/#hl=es&q=wii %s&meta=&aq=f&oq=&fp=5251967318b7af98'),
+    ('Wikipedia', 'BUSCAR_URL_WIKIPEDIA',
+     'http://es.wikipedia.org/w/index.php?title=Especial:Buscar&search=wii %s&fulltext=Buscar'),
+    ('YouTube', 'BUSCAR_URL_YOUTUBE',
+     'http://www.youtube.com/results?search_query=wii %s&search_type=&aq=f'),
+    ('IGN', 'BUSCAR_URL_IGN',
+     'https://es.ign.com/se/?model=article&video&order_by=-date&q=wii %s'),
+    ('GameSpot', 'BUSCAR_URL_GAMESPOT',
+     'https://www.gamespot.com/search/?i=site&q=wii %s'),
+    ('VGChartz', 'BUSCAR_URL_VGCHARTZ',
+     'https://www.vgchartz.com/games/games.php?name=%s&console=Wii&region=All&boxart=Both'),
+)
+
+WBFS_OUTPUT_FORMATS = (
+    ('-l f0', 'IDGAME.wbfs'),
+    ('-l f1', 'IDGAME_TITLE.wbfs'),
+    ('-l f2', 'TITLE [IDGAME].wbfs'),
+    ('-l d0', 'IDGAME/IDGAME.wbfs'),
+    ('-l d1', 'IDGAME_TITLE/IDGAME.wbfs'),
+    ('-l d2', 'TITLE [IDGAME]/IDGAME.wbfs'),
+)
+
 
 class SettingsDialog(QDialog):
 
@@ -59,6 +121,10 @@ class SettingsDialog(QDialog):
         pestañas = QTabWidget()
         pestañas.addTab(self._build_general(), self.tr('General'))
         pestañas.addTab(self._build_paths(), self.tr('Paths'))
+        pestañas.addTab(self._build_covers(), self.tr('Covers'))
+        pestañas.addTab(self._build_wiitdb(), self.tr('WiiTDB'))
+        pestañas.addTab(self._build_search(), self.tr('Search'))
+        pestañas.addTab(self._build_colours(), self.tr('Colors'))
         layout.addWidget(pestañas)
 
         botones = QDialogButtonBox(
@@ -109,6 +175,20 @@ class SettingsDialog(QDialog):
         self._add_check(
             formulario, self.tr('Start maximized'), 'init_minimize', False)
 
+        self._add_check(
+            formulario,
+            self.tr('Replace extracted ISO images without asking'),
+            'rar_overwrite_iso', True)
+        self._add_check(
+            formulario, self.tr('Ask before deleting the .iso after an add'),
+            'rar_preguntar_borrar_iso', True)
+        self._add_check(
+            formulario, self.tr('Ask before deleting the .rar after an add'),
+            'rar_preguntar_borrar_rar', False)
+        self._add_check(
+            formulario, self.tr('Propose a WIITDB title after adding a game'),
+            'proponer_nombre', True)
+
         aviso = QLabel(
             self.tr('Language changes take effect after Wiithon restarts. '
                     'This interface ships English and Simplified Chinese '
@@ -144,7 +224,123 @@ class SettingsDialog(QDialog):
         self._add_line(
             formulario, self.tr('Copy disc art to'), 'ruta_copiar_discos',
             os.getcwd())
+        self._add_combo(
+            formulario, self.tr('WBFS extraction format'),
+            'FORMATO_WBFS_SALIDA', WBFS_OUTPUT_FORMATS, '-l f1')
         return pagina
+
+    def _build_covers(self):
+        pagina = QWidget()
+        formulario = QFormLayout(pagina)
+        formulario.setContentsMargins(14, 16, 14, 14)
+        formulario.setSpacing(10)
+
+        self._add_int(
+            formulario, self.tr('Cover width'), 'WIDTH_COVERS', 160,
+            16, 1024)
+        self._add_int(
+            formulario, self.tr('Cover height'), 'HEIGHT_COVERS', 224,
+            16, 1024)
+        self._add_int(
+            formulario, self.tr('Disc art width'), 'WIDTH_DISCS', 160,
+            16, 1024)
+        self._add_int(
+            formulario, self.tr('Disc art height'), 'HEIGHT_DISCS', 160,
+            16, 1024)
+
+        self._add_memo(
+            formulario, self.tr('Cover providers'), 'PROVIDER_COVERS',
+            DEFAULT_COVER_PROVIDERS,
+            self.tr('One URL per line; %s is replaced by the IDGAME.'))
+        self._add_memo(
+            formulario, self.tr('Disc art providers'), 'PROVIDER_DISCS',
+            DEFAULT_DISC_PROVIDERS,
+            self.tr('One URL per line; %s is replaced by the IDGAME.'))
+
+        self._add_combo(
+            formulario, self.tr('Default cover type'), 'tipo_caratula',
+            self._cover_types(), '0')
+        self._add_combo(
+            formulario, self.tr('Default disc art type'), 'tipo_disc_art',
+            self._disc_types(), '0')
+        return pagina
+
+    def _build_wiitdb(self):
+        pagina = QWidget()
+        formulario = QFormLayout(pagina)
+        formulario.setContentsMargins(14, 16, 14, 14)
+        formulario.setSpacing(10)
+
+        self._add_line(
+            formulario, self.tr('WIITDB download URL'), 'URL_ZIP_WIITDB',
+            'https://www.gametdb.com/wiitdb.zip')
+        self._add_combo(
+            formulario, self.tr('Main synopsis language'), 'LANG_PRINCIPAL',
+            self._wiitdb_languages(), 'EN')
+        self._add_combo(
+            formulario, self.tr('Auxiliary synopsis language'),
+            'LANG_SECUNDARIO', self._wiitdb_languages(), 'ES')
+        self._add_line(
+            formulario, self.tr('WIITDB account'), 'USER_WIITDB', '')
+        clave = self._add_line(
+            formulario, self.tr('WIITDB password'), 'PASS_WIITDB', '')
+        clave.setEchoMode(QLineEdit.EchoMode.Password)
+        return pagina
+
+    def _build_search(self):
+        pagina = QWidget()
+        formulario = QFormLayout(pagina)
+        formulario.setContentsMargins(14, 16, 14, 14)
+        formulario.setSpacing(10)
+
+        for etiqueta, clave, defecto in SEARCH_ENGINES:
+            self._add_line(
+                formulario, self.tr('%s search URL') % etiqueta, clave,
+                defecto)
+        aviso = QLabel(
+            self.tr('Search templates take the URL-encoded game title where '
+                    'the template contains %s.'))
+        aviso.setWordWrap(True)
+        aviso.setObjectName('settingsHint')
+        formulario.addRow('', aviso)
+        return pagina
+
+    def _build_colours(self):
+        pagina = QWidget()
+        formulario = QFormLayout(pagina)
+        formulario.setContentsMargins(14, 16, 14, 14)
+        formulario.setSpacing(10)
+
+        opciones = self._colour_choices()
+        for numero in (1, 2, 3):
+            self._add_combo(
+                formulario, self.tr('Partition %d background') % numero,
+                'COLOR_BACKGROUND%d' % numero, opciones, 'white')
+            self._add_combo(
+                formulario, self.tr('Partition %d text') % numero,
+                'COLOR_FOREGROUND%d' % numero, opciones,
+                ('black', 'darkgreen', 'darkblue')[numero - 1])
+        return pagina
+
+    def _wiitdb_languages(self):
+        return tuple((codigo, self.tr(texto))
+                     for codigo, texto in WIITDB_LANGUAGES)
+
+    def _colour_choices(self):
+        return tuple((codigo, self.tr(texto)) for codigo, texto in COLOURS)
+
+    def _cover_types(self):
+        return (
+            ('0', self.tr('Normal cover')),
+            ('1', self.tr('3D cover')),
+            ('2', self.tr('Full cover')),
+        )
+
+    def _disc_types(self):
+        return (
+            ('0', self.tr('Original disc')),
+            ('1', self.tr('Custom disc')),
+        )
 
     # ---------------------------------------------------------------- helpers
 
@@ -162,6 +358,24 @@ class SettingsDialog(QDialog):
         editor = QLineEdit(self._value(clave, defecto))
         formulario.addRow(etiqueta, editor)
         self._fields[clave] = ('string', editor)
+        return editor
+
+    def _add_int(self, formulario, etiqueta, clave, defecto, minimo, maximo):
+        editor = QSpinBox()
+        editor.setRange(minimo, maximo)
+        editor.setValue(self._int_value(clave, defecto))
+        formulario.addRow(etiqueta, editor)
+        self._fields[clave] = ('int', editor)
+        return editor
+
+    def _add_memo(self, formulario, etiqueta, clave, defecto, ayuda=''):
+        editor = QPlainTextEdit()
+        editor.setPlainText(self._value(clave, defecto))
+        editor.setFixedHeight(96)
+        if ayuda:
+            editor.setToolTip(ayuda)
+        formulario.addRow(etiqueta, editor)
+        self._fields[clave] = ('memo', editor)
         return editor
 
     def _add_check(self, formulario, etiqueta, clave, defecto):
@@ -194,6 +408,8 @@ class SettingsDialog(QDialog):
                 valor = str(widget.value())
             elif tipo == 'select':
                 valor = widget.currentData()
+            elif tipo == 'memo':
+                valor = widget.toPlainText().strip()
             else:
                 valor = widget.text().strip()
             repository.set_preference(clave, valor, tipo)
