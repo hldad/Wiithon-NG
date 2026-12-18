@@ -12,12 +12,18 @@ and tests can use them on their own.
 
 import re
 from dataclasses import dataclass
+from typing import Iterable, List, Optional
 
 # Mirrors config.SEPARADOR.  The literal is repeated because importing config
 # pulls in util, which imports GTK through gi_compat.
 SEPARATOR = ';@;'
 
 _PERCENT = re.compile(r'(?<![\d.])(\d{1,3}(?:[.,]\d+)?)\s*%')
+
+# Field counts of the ``df``/``ls`` records and of the copy record
+# (percent, hours, minutes, seconds).
+_POSITIONAL_FIELDS = 3
+_PROGRESS_FIELDS = 4
 
 
 class MalformedOutput(ValueError):
@@ -26,6 +32,8 @@ class MalformedOutput(ValueError):
 
 @dataclass(frozen=True)
 class DiskUsage:
+    '''Used, free and total size of one partition, in gigabytes.'''
+
     used_gb: float
     free_gb: float
     total_gb: float
@@ -33,6 +41,8 @@ class DiskUsage:
 
 @dataclass(frozen=True)
 class GameRecord:
+    '''One game listed by ``<wrapper> -p <device> ls``.'''
+
     idgame: str
     title: str
     size_gb: float
@@ -40,66 +50,72 @@ class GameRecord:
 
 @dataclass(frozen=True)
 class Progress:
+    '''Completion percentage plus the output line it was parsed from.'''
+
     percent: float
     message: str = ''
 
 
-def split_fields(line):
+def split_fields(line: str) -> List[str]:
     '''Split one ``;@;`` record into stripped fields.'''
     return [field.strip() for field in line.split(SEPARATOR)]
 
 
-def _number(text):
-    limpio = text.strip().replace(',', '.')
-    if limpio.lower().endswith('g'):
-        limpio = limpio[:-1]
-    return float(limpio)
+def _number(text: str) -> float:
+    '''Parse one size field, accepting a decimal comma and a trailing ``G``.'''
+    number = text.strip().replace(',', '.')
+    if number.lower().endswith('g'):
+        number = number[:-1]
+    return float(number)
 
 
-def parse_df(text):
+def _split_record(line: str, expected: int, label: str) -> List[str]:
+    '''Split *line* and require exactly *expected* fields.'''
+    fields = split_fields(line)
+    if len(fields) != expected:
+        raise MalformedOutput('%s expected %d fields, got %d: %r'
+                              % (label, expected, len(fields), line))
+    return fields
+
+
+def parse_df(text: str) -> DiskUsage:
     '''Parse the single line printed by ``<wrapper> -p <device> df``.'''
-    campos = split_fields(text)
-    if len(campos) != 3:
-        raise MalformedOutput('df expected 3 fields, got %d: %r'
-                              % (len(campos), text))
+    fields = _split_record(text, _POSITIONAL_FIELDS, 'df')
     try:
-        return DiskUsage(*(_number(campo) for campo in campos))
+        return DiskUsage(*(_number(field) for field in fields))
     except ValueError as error:
         raise MalformedOutput('df field is not a number: %r' % text) from error
 
 
-def parse_game_line(line):
+def parse_game_line(line: str) -> GameRecord:
     '''Parse one ``<wrapper> -p <device> ls`` record.'''
-    campos = split_fields(line)
-    if len(campos) != 3:
-        raise MalformedOutput('ls expected 3 fields, got %d: %r'
-                              % (len(campos), line))
+    fields = _split_record(line, _POSITIONAL_FIELDS, 'ls')
     try:
-        tamano = _number(campos[2])
+        size_gb = _number(fields[2])
     except ValueError as error:
         raise MalformedOutput('ls size is not a number: %r' % line) from error
-    return GameRecord(idgame=campos[0], title=campos[1], size_gb=tamano)
+    return GameRecord(idgame=fields[0], title=fields[1], size_gb=size_gb)
 
 
-def parse_ls(lines):
+def parse_ls(lines: Iterable[str]) -> List[GameRecord]:
     '''Parse a full ``ls`` listing, skipping records with a broken format.
 
     A listing that succeeds but contains garbage must not abort the refresh;
     the caller keeps whatever could be parsed.  Callers that need to know a
     listing failed should look at the command exit code, not at this list.
     '''
-    juegos = []
-    for linea in lines:
-        if not linea.strip():
+    games = []
+    for line in lines:
+        if not line.strip():
             continue
         try:
-            juegos.append(parse_game_line(linea))
+            games.append(parse_game_line(line))
         except MalformedOutput:
             continue
-    return juegos
+    return games
 
 
-def _parse_tool_record(texto):
+def _parse_tool_record(text: str) -> Optional[Progress]:
     '''Parse the progress record the bundled copy helpers print.
 
     ``wiithon_wrapper`` (libwbfs) and ``wiithon_wbfs_file`` write
@@ -109,22 +125,22 @@ def _parse_tool_record(texto):
     and ``df`` records are not 4 fields or do not start with a number, so
     they never match here.
     '''
-    campos = split_fields(texto)
-    if len(campos) != 4:
+    fields = split_fields(text)
+    if len(fields) != _PROGRESS_FIELDS:
         return None
-    primero = campos[0]
-    if primero.upper() == 'FIN':
-        return Progress(percent=100.0, message=texto)
+    first = fields[0]
+    if first.upper() == 'FIN':
+        return Progress(percent=100.0, message=text)
     try:
-        valor = float(primero.replace(',', '.'))
+        value = float(first.replace(',', '.'))
     except ValueError:
         return None
-    if not 0.0 <= valor <= 100.0:
+    if not 0.0 <= value <= 100.0:
         return None
-    return Progress(percent=valor, message=texto)
+    return Progress(percent=value, message=text)
 
 
-def parse_progress(line):
+def parse_progress(line: str) -> Optional[Progress]:
     '''Best-effort extraction of a percentage from one output line.
 
     Returns ``None`` when the line carries no percentage.  Both a ``NN%``
@@ -132,17 +148,17 @@ def parse_progress(line):
     Values are clamped to 0..100 because a few tools print transient values
     above 100 while finishing a copy.
     '''
-    texto = line.strip()
-    if not texto:
+    text = line.strip()
+    if not text:
         return None
-    registro = _parse_tool_record(texto)
-    if registro is not None:
-        return registro
-    encontrado = _PERCENT.search(texto)
-    if encontrado is None:
+    record = _parse_tool_record(text)
+    if record is not None:
+        return record
+    match = _PERCENT.search(text)
+    if match is None:
         return None
     try:
-        valor = float(encontrado.group(1).replace(',', '.'))
+        value = float(match.group(1).replace(',', '.'))
     except ValueError:
         return None
-    return Progress(percent=max(0.0, min(100.0, valor)), message=texto)
+    return Progress(percent=max(0.0, min(100.0, value)), message=text)
