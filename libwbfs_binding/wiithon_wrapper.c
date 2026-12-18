@@ -437,10 +437,10 @@ int main(int argc, char *argv[])
     }
     else
     {
-        printf("Wrapper hecho para wiithon por Ricardo Marmolejo García <makiolo@gmail.com>\n");
+        printf("Wrapper hecho para wiithon-ng por Ricardo Marmolejo García <makiolo@gmail.com>\n");
         printf("No se ha facilitado ninguna partición WBFS.\n");
         printf("Para más ayuda:\n\t%s -h\n" , argv[0]);
-        printf("No obstante, este wrapper esta pensado para ser usado por wiithon, y por tanto no se realizan unas serie de comprobaciones, debido a que se asume que los datos han sido verificados previamente por wiithon.\n");
+        printf("No obstante, este wrapper esta pensado para ser usado por wiithon-ng, y por tanto no se realizan unas serie de comprobaciones, debido a que se asume que los datos han sido verificados previamente por wiithon-ng.\n");
     }
     exit(retorno);
 }

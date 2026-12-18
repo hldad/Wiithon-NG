@@ -14,7 +14,7 @@ from typing import Optional
 
 from PySide6.QtCore import QObject, Signal
 
-from qt_app.tasks import Task, TaskEvent, TaskEventType, TaskManager, Toolchain
+from wiithon_ng.tasks import Task, TaskEvent, TaskEventType, TaskManager, Toolchain
 
 
 class TaskBridge(QObject):

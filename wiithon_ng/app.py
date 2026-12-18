@@ -7,17 +7,17 @@ import sys
 
 from PySide6.QtWidgets import QApplication
 
-from qt_app import i18n
-from qt_app.main_window import MainWindow
-from qt_app.theme import apply_theme
+from wiithon_ng import i18n
+from wiithon_ng.main_window import MainWindow
+from wiithon_ng.theme import apply_theme
 
 
 def main(argv=None):
     arguments = list(sys.argv if argv is None else argv)
     app = QApplication(arguments)
-    app.setApplicationName('Wiithon')
-    app.setApplicationDisplayName('Wiithon')
-    app.setOrganizationName('Wiithon')
+    app.setApplicationName('Wiithon-NG')
+    app.setApplicationDisplayName('Wiithon-NG')
+    app.setOrganizationName('Wiithon-NG')
     apply_theme(app)
     # Install the saved language before any widget is built, so every
     # translated label gets the right text on first paint.

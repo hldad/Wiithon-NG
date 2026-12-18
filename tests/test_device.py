@@ -7,7 +7,7 @@ import threading
 
 import pytest
 
-from qt_app.device import PartitionBusy, PartitionLocks
+from wiithon_ng.device import PartitionBusy, PartitionLocks
 
 
 def test_lock_roundtrip():

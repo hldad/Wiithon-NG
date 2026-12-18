@@ -106,7 +106,7 @@ elif 'add_wbfs' in args or 'add' in args or 'ADD' in args:
 
 
 def install(fake_tool, monkeypatch, config, state_path, games=None,
-            name='wiithon_wbfs_stub.py'):
+            name='wiithon_ng_wbfs_stub.py'):
     '''Install the helper for the three bundled commands and seed its state.
 
     Returns the helper path.  ``games`` maps device -> list of

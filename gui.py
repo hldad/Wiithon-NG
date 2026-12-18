@@ -378,7 +378,7 @@ class WiithonGUI(GtkBuilderWrapper):
             self.seleccionarFilaConValor(self.wb_tv_games, 0 , backup_preferencia_idgame)
 
         if config.NEW_BDD_VERSION:
-            self.alert('info', _('Una actualizacion de Wiithon ha cambiado la estructura de la BDD. Se han establecido las preferencias por defecto.'))
+            self.alert('info', _('Una actualizacion de Wiithon-NG ha cambiado la estructura de la BDD. Se han establecido las preferencias por defecto.'))
 
         # pongo el foco en el buscador
         if( len(self.lJuegos)>0 ):
@@ -501,7 +501,7 @@ class WiithonGUI(GtkBuilderWrapper):
                 if util.check_gids():
                     self.alert("warning" , _("No hay particiones WBFS, se muestran los juegos de la ultima sesion."))
                 else:
-                    self.alert("warning" , _("No puede acceder a las particiones porque el usuario que se puso en marcha wiithon no pertenecen al grupo \"disk\", se muestran los juegos de la ultima sesion."))
+                    self.alert("warning" , _("No puede acceder a las particiones porque el usuario que se puso en marcha wiithon-ng no pertenecen al grupo \"disk\", se muestran los juegos de la ultima sesion."))
 
             elif (self.core.prefs.ADVERTENCIA_ACTUALIZAR_WIITDB and (len(self.lJuegos) > 0) and self.info.abajo_num_juegos_wiitdb == 0):
 
@@ -553,9 +553,9 @@ class WiithonGUI(GtkBuilderWrapper):
         self.cerrar_loading()
         
         if config.REV != '':
-            version = 'Wiithon %s (rev %s)' % (config.VER, config.REV)
+            version = 'Wiithon-NG %s (rev %s)' % (config.VER, config.REV)
         else:
-            version = 'Wiithon %s' % (config.VER)
+            version = 'Wiithon-NG %s' % (config.VER)
 
         tbtext = ''.join(traceback.format_exception(exctype, excvalue, exctb))
         mensaje_xml = """
@@ -1506,10 +1506,10 @@ class WiithonGUI(GtkBuilderWrapper):
             #self.wb_labelEspacio.hide()
 
             if config.REV != '':
-                self.wb_principal.set_title('Wiithon %s (rev %s)' % (config.VER, config.REV))
+                self.wb_principal.set_title('Wiithon-NG %s (rev %s)' % (config.VER, config.REV))
                 self.wb_aboutdialog.set_version("%s (rev %s)" % (config.VER, config.REV))
             else:
-                self.wb_principal.set_title('Wiithon %s' % (config.VER))
+                self.wb_principal.set_title('Wiithon-NG %s' % (config.VER))
                 self.wb_aboutdialog.set_version("%s" % (config.VER))            
         else:
             
@@ -1522,10 +1522,10 @@ class WiithonGUI(GtkBuilderWrapper):
             #self.wb_labelEspacio.show()
             
             if config.REV != '':
-                self.wb_principal.set_title('Wiithon %s (rev %s) %s' % (config.VER, config.REV, self.sel_parti.obj.fabricante))
+                self.wb_principal.set_title('Wiithon-NG %s (rev %s) %s' % (config.VER, config.REV, self.sel_parti.obj.fabricante))
                 self.wb_aboutdialog.set_version("%s (rev %s)" % (config.VER, config.REV))
             else:
-                self.wb_principal.set_title('Wiithon %s %s' % (config.VER, self.sel_parti.obj.fabricante))
+                self.wb_principal.set_title('Wiithon-NG %s %s' % (config.VER, self.sel_parti.obj.fabricante))
                 self.wb_aboutdialog.set_version("%s" % (config.VER))
 
     def on_tv_partitions2_cursor_changed(self , treeview):
@@ -2370,7 +2370,7 @@ class WiithonGUI(GtkBuilderWrapper):
             # leer IDGAME del juego añadido
             IDGAME = util.getMagicISO(fichero, self.core.getAutodetectarFormato(fichero))
             
-            # consultamos al wiithon wrapper info sobre el juego con nueva IDGAME
+            # consultamos al wiithon-ng wrapper info sobre el juego con nueva IDGAME
             # lo añadimos a la lista
             juegoNuevo = self.core.new_game_from_HDD(DEVICE, IDGAME)
             
@@ -2407,7 +2407,7 @@ class WiithonGUI(GtkBuilderWrapper):
         error = False
         try:
         
-            # consultamos al wiithon wrapper info sobre el juego con nueva IDGAME
+            # consultamos al wiithon-ng wrapper info sobre el juego con nueva IDGAME
             # lo añadimos a la lista
             juegoNuevo = self.core.new_game_from_HDD(particion.device, juego.idgame)
             

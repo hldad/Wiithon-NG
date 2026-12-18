@@ -1,9 +1,9 @@
 #! /bin/bash
 
-LS_APP=/usr/share/wiithon/wiithon_wrapper
-ISO_APP=/usr/bin/wiithon
-WBFS_APP=/usr/share/wiithon/wiithon_wbfs_file
-WWT_APP=/usr/share/wiithon/wiithon_wwt
+LS_APP=/usr/share/wiithon-ng/wiithon_wrapper
+ISO_APP=/usr/bin/wiithon-ng
+WBFS_APP=/usr/share/wiithon-ng/wiithon_wbfs_file
+WWT_APP=/usr/share/wiithon-ng/wiithon_wwt
 TMPFILE=/tmp/wiithon_filelist.tmp.$$
 
 function error

@@ -53,8 +53,8 @@
     </message>
     <message>
         <location filename="../main_window.py" line="376"/>
-        <source>Configure Wiithon</source>
-        <translation>配置 Wiithon</translation>
+        <source>Configure Wiithon-NG</source>
+        <translation>配置 Wiithon-NG</translation>
     </message>
     <message>
         <location filename="../main_window.py" line="379"/>
@@ -112,8 +112,8 @@
     <message>
         <location filename="../main_window.py" line="535"/>
         <location filename="../main_window.py" line="1296"/>
-        <source>Connect a WBFS or FAT32 drive, then rescan. Wiithon stores its library in your home folder.</source>
-        <translation>请连接 WBFS 或 FAT32 驱动器，然后重新扫描。Wiithon 会把游戏库保存在你的主目录中。</translation>
+        <source>Connect a WBFS or FAT32 drive, then rescan. Wiithon-NG stores its library in your home folder.</source>
+        <translation>请连接 WBFS 或 FAT32 驱动器，然后重新扫描。Wiithon-NG 会把游戏库保存在你的主目录中。</translation>
     </message>
     <message>
         <location filename="../main_window.py" line="542"/>
@@ -1191,8 +1191,8 @@ The game is removed from the partition and from the library.</source>
         <location filename="../main_window.py" line="2651"/>
         <location filename="../main_window.py" line="2826"/>
         <location filename="../main_window.py" line="3033"/>
-        <source>Wiithon</source>
-        <translation>Wiithon</translation>
+        <source>Wiithon-NG</source>
+        <translation>Wiithon-NG</translation>
     </message>
     <message>
         <location filename="../main_window.py" line="3049"/>
@@ -1362,8 +1362,8 @@ This erases the whole partition and every file on it, including games that are n
     </message>
     <message>
         <location filename="../main_window.py" line="3343"/>
-        <source>Language changes take effect after Wiithon is restarted.</source>
-        <translation>语言更改将在 Wiithon 重启后生效。</translation>
+        <source>Language changes take effect after Wiithon-NG is restarted.</source>
+        <translation>语言更改将在 Wiithon-NG 重启后生效。</translation>
     </message>
     <message>
         <location filename="../main_window.py" line="3350"/>
@@ -1372,13 +1372,13 @@ This erases the whole partition and every file on it, including games that are n
     </message>
     <message>
         <location filename="../main_window.py" line="3355"/>
-        <source>About Wiithon</source>
-        <translation>关于 Wiithon</translation>
+        <source>About Wiithon-NG</source>
+        <translation>关于 Wiithon-NG</translation>
     </message>
     <message>
         <location filename="../main_window.py" line="3356"/>
-        <source>&lt;b&gt;Wiithon&lt;/b&gt; %s %s&lt;br&gt;&lt;br&gt;Wii backup manager rebuilt with PySide6.&lt;br&gt;Database: %s&lt;br&gt;Library folder: %s</source>
-        <translation>&lt;b&gt;Wiithon&lt;/b&gt; %s %s&lt;br&gt;&lt;br&gt;使用 PySide6 重写的 Wii 备份管理器。&lt;br&gt;数据库：%s&lt;br&gt;游戏库目录：%s</translation>
+        <source>&lt;b&gt;Wiithon-NG&lt;/b&gt; %s %s&lt;br&gt;&lt;br&gt;Wii backup manager rebuilt with PySide6.&lt;br&gt;Database: %s&lt;br&gt;Library folder: %s</source>
+        <translation>&lt;b&gt;Wiithon-NG&lt;/b&gt; %s %s&lt;br&gt;&lt;br&gt;使用 PySide6 重写的 Wii 备份管理器。&lt;br&gt;数据库：%s&lt;br&gt;游戏库目录：%s</translation>
     </message>
 </context>
 <context>
@@ -1515,8 +1515,8 @@ This erases the whole partition and every file on it, including games that are n
     </message>
     <message>
         <location filename="../settings_dialog.py" line="219"/>
-        <source>Language changes take effect after Wiithon restarts. This interface ships English and Simplified Chinese translations.</source>
-        <translation>语言更改将在 Wiithon 重启后生效。此界面提供英文和简体中文翻译。</translation>
+        <source>Language changes take effect after Wiithon-NG restarts. This interface ships English and Simplified Chinese translations.</source>
+        <translation>语言更改将在 Wiithon-NG 重启后生效。此界面提供英文和简体中文翻译。</translation>
     </message>
     <message>
         <location filename="../settings_dialog.py" line="230"/>

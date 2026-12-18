@@ -12,11 +12,11 @@ module keeps the same idea but is UI-free and GTK-free:
 * the archive is unpacked into a throw-away directory that is always removed,
   including after a cancellation or a broken archive;
 * the images are collected recursively, so archives with nested folders work;
-* progress is parsed from the tool output with `qt_app.progress.parse_progress`
-  and cancellation goes through `qt_app.tasks.run_command`, which terminates
+* progress is parsed from the tool output with `wiithon_ng.progress.parse_progress`
+  and cancellation goes through `wiithon_ng.tasks.run_command`, which terminates
   and reaps the child process.
 
-Nothing here touches the library database: `qt_app.repository.add_archive()`
+Nothing here touches the library database: `wiithon_ng.repository.add_archive()`
 wraps this module and hands every image to the existing `add_game()` pre-checks
 and write path.
 '''
@@ -30,8 +30,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any, Callable, FrozenSet, Iterator, List, Optional, Sequence, Tuple
 
-from qt_app.progress import Progress, parse_progress
-from qt_app.tasks import CommandError, run_command, tool_available
+from wiithon_ng.progress import Progress, parse_progress
+from wiithon_ng.tasks import CommandError, run_command, tool_available
 
 # Extensions the add flow understands; matching is case-insensitive.
 IMAGE_EXTENSIONS: Tuple[str, ...] = ('.iso', '.wbfs', '.wdf')
@@ -57,7 +57,7 @@ _CORRUPT_MARKERS: Tuple[str, ...] = (
 class ArchiveError(RuntimeError):
     '''An archive could not be listed or unpacked.
 
-    The message is meant for the user: `qt_app.repository.add_archive()`
+    The message is meant for the user: `wiithon_ng.repository.add_archive()`
     forwards it unchanged into its result errors.
     '''
 
@@ -335,7 +335,7 @@ def unpacked(archive: str, tool: Any = None,
     resolved = resolve_tool(tool)
     if temp_parent:
         os.makedirs(temp_parent, exist_ok=True)
-    temporary = tempfile.mkdtemp(prefix='wiithon-unpack-', dir=temp_parent)
+    temporary = tempfile.mkdtemp(prefix='wiithon-ng-unpack-', dir=temp_parent)
     try:
         yield extract_archive(
             archive, temporary, tool=resolved, cancel_event=cancel_event,

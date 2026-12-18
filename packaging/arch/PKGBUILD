@@ -1,10 +1,10 @@
-# Maintainer: Wiithon packaging
-pkgname=wiithon
-pkgver=1.31.r514
+# Maintainer: Wiithon-NG packaging
+pkgname=wiithon-ng
+pkgver=0.2
 pkgrel=1
-pkgdesc="Gestor de particiones WBFS y copias de seguridad de Wii (GTK3 y PySide6)"
+pkgdesc="Gestor de particiones WBFS y copias de seguridad de Wii (Wiithon-NG, PySide6)"
 arch=('x86_64')
-url="https://github.com/hldad/wiithon"
+url="https://github.com/hldad/Wiithon-NG"
 license=('GPL3')
 depends=('python' 'pyside6' 'python-gobject' 'gtk3' 'python-cairo'
          'python-sqlalchemy' 'libxml2' 'imagemagick' 'wget' 'unzip' 'file'
@@ -68,38 +68,31 @@ package() {
 	# disponible hasta alcanzar la paridad funcional
 	cat > "${pkgdir}/usr/bin/${pkgname}" <<'EOF'
 #!/bin/sh
-exec python3 /usr/share/wiithon/wiithon_qt.py "$@"
+exec python3 /usr/share/wiithon-ng/wiithon_ng.py "$@"
 EOF
 	chmod 755 "${pkgdir}/usr/bin/${pkgname}"
 
-	# lanzador de la interfaz PySide6
-	cat > "${pkgdir}/usr/bin/${pkgname}-qt" <<'EOF'
-#!/bin/sh
-exec python3 /usr/share/wiithon/wiithon_qt.py "$@"
-EOF
-	chmod 755 "${pkgdir}/usr/bin/${pkgname}-qt"
-
-	# compatibilidad: entrada GTK de la version anterior
+	# entrada GTK
 	cat > "${pkgdir}/usr/bin/${pkgname}-gtk" <<'EOF'
 #!/bin/sh
-exec python3 /usr/share/wiithon/wiithon.py "$@"
+exec python3 /usr/share/wiithon-ng/wiithon_ng_gtk.py "$@"
 EOF
 	chmod 755 "${pkgdir}/usr/bin/${pkgname}-gtk"
 
 	# codigo python
 	install -m644 ./*.py "${pkgdir}/usr/share/${pkgname}/"
-	chmod 755 "${pkgdir}/usr/share/${pkgname}/wiithon.py"
-	chmod 755 "${pkgdir}/usr/share/${pkgname}/wiithon_qt.py"
+	chmod 755 "${pkgdir}/usr/share/${pkgname}/wiithon_ng_gtk.py"
+	chmod 755 "${pkgdir}/usr/share/${pkgname}/wiithon_ng.py"
 	chmod 755 "${pkgdir}/usr/share/${pkgname}/loading.py"
 
-	# interfaz PySide6 (wiithon_qt.py importa este paquete)
-	install -dm755 "${pkgdir}/usr/share/${pkgname}/qt_app"
-	install -m644 qt_app/*.py "${pkgdir}/usr/share/${pkgname}/qt_app/"
+	# interfaz PySide6 (wiithon_ng.py importa este paquete)
+	install -dm755 "${pkgdir}/usr/share/${pkgname}/wiithon_ng"
+	install -m644 wiithon_ng/*.py "${pkgdir}/usr/share/${pkgname}/wiithon_ng/"
 
-	# catalogos de traduccion (.qm) que carga qt_app/app.py
-	install -dm755 "${pkgdir}/usr/share/${pkgname}/qt_app/translations"
-	install -m644 qt_app/translations/*.qm \
-		"${pkgdir}/usr/share/${pkgname}/qt_app/translations/"
+	# catalogos de traduccion (.qm) que carga wiithon_ng/app.py
+	install -dm755 "${pkgdir}/usr/share/${pkgname}/wiithon_ng/translations"
+	install -m644 wiithon_ng/translations/*.qm \
+		"${pkgdir}/usr/share/${pkgname}/wiithon_ng/translations/"
 
 	# herramientas C que usa la aplicacion
 	install -m755 libwbfs_binding/wiithon_wrapper "${pkgdir}/usr/share/${pkgname}/wiithon_wrapper"
@@ -121,16 +114,16 @@ EOF
 
 	# documentacion y datos de version (los usa la propia aplicacion)
 	cp -a doc "${pkgdir}/usr/share/${pkgname}/"
-	install -m644 doc/LICENCIA "${pkgdir}/usr/share/licenses/${pkgname}/LICENCIA"
+	install -m644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
 	install -m644 doc/VERSION doc/REVISION "${pkgdir}/usr/share/doc/${pkgname}/"
 	chmod 755 "${pkgdir}/usr/share/${pkgname}/doc/VERSION"
 	install -m644 doc/TRANSLATORS "${pkgdir}/usr/share/doc/${pkgname}/"
 
 	# iconos y acceso directo
-	install -m644 recursos/icons/wiithon.png "${pkgdir}/usr/share/pixmaps/wiithon.png"
-	install -m644 recursos/icons/wiithon.svg "${pkgdir}/usr/share/pixmaps/wiithon.svg"
-	install -m644 recursos/icons/wiithon.xpm "${pkgdir}/usr/share/pixmaps/wiithon.xpm"
-	install -m644 wiithon_usuario.desktop "${pkgdir}/usr/share/applications/wiithon.desktop"
+	install -m644 recursos/icons/wiithon-ng.png "${pkgdir}/usr/share/pixmaps/wiithon-ng.png"
+	install -m644 recursos/icons/wiithon-ng.svg "${pkgdir}/usr/share/pixmaps/wiithon-ng.svg"
+	install -m644 recursos/icons/wiithon-ng.xpm "${pkgdir}/usr/share/pixmaps/wiithon-ng.xpm"
+	install -m644 wiithon-ng.desktop "${pkgdir}/usr/share/applications/wiithon-ng.desktop"
 
 	# traducciones
 	local po lang
@@ -138,13 +131,13 @@ EOF
 		[ -e "${po}" ] || continue
 		lang="$(basename "${po}" .po)"
 		install -dm755 "${pkgdir}/usr/share/locale/${lang}/LC_MESSAGES"
-		msgfmt -o "${pkgdir}/usr/share/locale/${lang}/LC_MESSAGES/wiithon.mo" "${po}"
+		msgfmt -o "${pkgdir}/usr/share/locale/${lang}/LC_MESSAGES/wiithon-ng.mo" "${po}"
 	done
 
 	# paginas man
-	install -m644 po/man/man1/wiithon.1.gz "${pkgdir}/usr/share/man/man1/wiithon.1.gz"
-	if [ -e po/man/es/man1/wiithon.1.gz ]; then
-		install -Dm644 po/man/es/man1/wiithon.1.gz \
-			"${pkgdir}/usr/share/man/es/man1/wiithon.1.gz"
+	install -m644 po/man/man1/wiithon-ng.1.gz "${pkgdir}/usr/share/man/man1/wiithon-ng.1.gz"
+	if [ -e po/man/es/man1/wiithon-ng.1.gz ]; then
+		install -Dm644 po/man/es/man1/wiithon-ng.1.gz \
+			"${pkgdir}/usr/share/man/es/man1/wiithon-ng.1.gz"
 	fi
 }

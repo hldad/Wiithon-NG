@@ -20,9 +20,9 @@ import time
 import pytest
 
 import config
-from qt_app import repository
-from qt_app.repository import PartitionInfo
-from qt_app.tasks import run_command
+from wiithon_ng import repository
+from wiithon_ng.repository import PartitionInfo
+from wiithon_ng.tasks import run_command
 from wiitdb_schema import Juego, Particion
 
 DEVICE = '/dev/fake1'

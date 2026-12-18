@@ -3,7 +3,7 @@
 
 '''UI-facing cover settings and asynchronous loading.
 
-`qt_app.covers` knows how to build URLs, validate images and fill a cache; this
+`wiithon_ng.covers` knows how to build URLs, validate images and fill a cache; this
 module maps the shared ``preferencias`` rows to a `CoverRequest` and hides the
 worker-thread plumbing from the window.  It imports Qt only for signals and the
 thread pool, so the HTTP/disk work itself stays in `covers` and can be tested
@@ -15,8 +15,8 @@ import os
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 
 import config
-from qt_app import covers
-from qt_app.covers import (
+from wiithon_ng import covers
+from wiithon_ng.covers import (
     STATUS_ERROR, STATUS_NOT_FOUND, CoverCache, CoverRequest, CoverResult,
 )
 
@@ -152,7 +152,7 @@ def custom_provider(cover_lines, disc_lines):
 def load_cover_settings(repository=None):
     '''Read every cover preference into a `CoverSettings` instance.'''
     if repository is None:
-        from qt_app import repository as repository_module
+        from wiithon_ng import repository as repository_module
         repository = repository_module
 
     cover_lines = _preference(repository, PROVIDER_COVERS_PREF,
@@ -229,7 +229,7 @@ class _FetchTask(QRunnable):
 
 def _autofetch_default():
     '''Automatic artwork loading can be disabled for offline test/CI runs.'''
-    value = os.environ.get('WIITHON_COVER_AUTOFETCH', '1')
+    value = os.environ.get('WIITHON_NG_COVER_AUTOFETCH', '1')
     return value.strip().lower() not in ('0', 'false', 'no', 'off', '')
 
 

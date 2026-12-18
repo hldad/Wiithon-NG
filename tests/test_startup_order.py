@@ -17,8 +17,8 @@ pytest.importorskip('PySide6', reason='PySide6 is not installed')
 
 from PySide6.QtCore import Qt  # noqa: E402
 
-from qt_app import repository  # noqa: E402
-from qt_app.main_window import IDGAME_PREF, MainWindow  # noqa: E402
+from wiithon_ng import repository  # noqa: E402
+from wiithon_ng.main_window import IDGAME_PREF, MainWindow  # noqa: E402
 from wiitdb_schema import Juego, JuegoWIITDB, Particion  # noqa: E402
 
 pytestmark = pytest.mark.smoke

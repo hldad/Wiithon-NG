@@ -23,10 +23,10 @@ from PySide6.QtWidgets import (  # noqa: E402
     QFileDialog, QInputDialog, QMessageBox, QToolBar,
 )
 
-from qt_app import repository  # noqa: E402
-from qt_app.main_window import MainWindow  # noqa: E402
-from qt_app.progress import Progress  # noqa: E402
-from qt_app.theme import apply_theme  # noqa: E402
+from wiithon_ng import repository  # noqa: E402
+from wiithon_ng.main_window import MainWindow  # noqa: E402
+from wiithon_ng.progress import Progress  # noqa: E402
+from wiithon_ng.theme import apply_theme  # noqa: E402
 from wiitdb_schema import Juego, Particion  # noqa: E402
 
 pytestmark = pytest.mark.smoke
@@ -139,7 +139,7 @@ def _theme(qapp):
 @pytest.fixture(autouse=True)
 def bundled_tools(tmp_path, monkeypatch):
     '''Pretend the bundled helpers were built, so both actions are enabled.'''
-    ruta = tmp_path / 'wiithon_tool'
+    ruta = tmp_path / 'wiithon_ng_tool'
     ruta.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
     ruta.chmod(0o755)
     for nombre in ('WBFS_APP', 'WBFS_FILE', 'ISO_TO_WDF', 'WDF_TO_ISO'):
@@ -621,7 +621,7 @@ def test_convert_precheck_failure_is_reported(make_window, qapp, refresh_mock,
                 return_value=convert_target(
                     '', predictable=False,
                     errors=('wiithon_iso2wdf is not available at '
-                            '/usr/share/wiithon/wiithon_iso2wdf; build the '
+                            '/usr/share/wiithon-ng/wiithon_iso2wdf; build the '
                             'bundled tools with make compile',))), \
             mock.patch.object(repository, 'convert_image') as convertir, \
             mock.patch.object(QMessageBox, 'critical') as error:

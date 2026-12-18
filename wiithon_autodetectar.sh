@@ -11,18 +11,18 @@ function comprobarTienesUDEV()
 	return $?
 }
 
-# El wrapper de libwbfs puede estar en la ruta que nos pasa wiithon
-# (WIITHON_WRAPPER = config.WBFS_APP), en el propio directorio del script
+# El wrapper de libwbfs puede estar en la ruta que nos pasa wiithon-ng
+# (WIITHON_NG_WRAPPER = config.WBFS_APP), en el propio directorio del script
 # (ejecucion desde el repositorio) o en la instalacion del sistema.
 function localizarWrapper()
 {
 	local candidato
-	if [ -n "$WIITHON_WRAPPER" ] && [ -x "$WIITHON_WRAPPER" ]; then
-		echo "$WIITHON_WRAPPER"
+	if [ -n "$WIITHON_NG_WRAPPER" ] && [ -x "$WIITHON_NG_WRAPPER" ]; then
+		echo "$WIITHON_NG_WRAPPER"
 		return 0
 	fi
 	for candidato in "$(dirname "$0")/wiithon_wrapper" \
-			/usr/share/wiithon/wiithon_wrapper \
+			/usr/share/wiithon-ng/wiithon_wrapper \
 			/usr/games/wiithon_wrapper; do
 		if [ -x "$candidato" ]; then
 			echo "$candidato"

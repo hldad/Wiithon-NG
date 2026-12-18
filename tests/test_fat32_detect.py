@@ -28,7 +28,7 @@ from pathlib import Path
 import pytest
 
 import config
-from qt_app import repository
+from wiithon_ng import repository
 
 DEVICE = '/dev/sdc1'
 ROOT = Path(__file__).resolve().parents[1]
@@ -285,8 +285,8 @@ def _script_env(tmp_path, particiones, monturas, herramientas):
     montajes.write_text(monturas)
     env = dict(os.environ)
     env['PATH'] = str(bin_dir) + os.pathsep + env.get('PATH', '')
-    env['WIITHON_PROC_PARTITIONS'] = str(tabla)
-    env['WIITHON_PROC_MOUNTS'] = str(montajes)
+    env['WIITHON_NG_PROC_PARTITIONS'] = str(tabla)
+    env['WIITHON_NG_PROC_MOUNTS'] = str(montajes)
     return env
 
 

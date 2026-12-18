@@ -1,6 +1,6 @@
 # 测试与冒烟运行说明
 
-面向 Wiithon 开发与打包：如何在本地跑 pytest、无头启动 Qt 界面，以及各场景
+面向 Wiithon-NG 开发与打包：如何在本地跑 pytest、无头启动 Qt 界面，以及各场景
 对应的用例。相关约定见 [TODO-pyside6.md](TODO-pyside6.md) §6。
 
 ## 1. 环境准备
@@ -13,8 +13,8 @@ pip install PySide6 SQLAlchemy pytest
 ```
 
 - Python 3.10+；本轮集成验证环境为 Python 3.13 + PySide6 6.11.3 + SQLAlchemy 2.0。
-- **GTK3 不是运行前提**：`util.py` 已改为懒加载 GTK，`wiithon_qt.py`、
-  `qt_app.repository` 与整个 pytest 套件都能在未安装 PyGObject/GTK3 的主机上
+- **GTK3 不是运行前提**：`util.py` 已改为懒加载 GTK，`wiithon_ng.py`、
+  `wiithon_ng.repository` 与整个 pytest 套件都能在未安装 PyGObject/GTK3 的主机上
   运行。`python -c "import util"` 后 `gi` 不会出现在 `sys.modules` 中。
 - **系统图形库**：PySide6 需要 `libEGL.so.1` / `libGL.so.1`（无头模式同样会加载）。
   Debian/Ubuntu：`sudo apt install libegl1 libgl1`；Arch：`mesa`。
@@ -42,16 +42,16 @@ make test        # 全量
 make qt-check    # compileall + 无头冒烟
 ```
 
-当前 1.36 的预期结果：
+当前 0.2 的预期结果：
 
 ```text
 488 passed, 1 skipped
 ```
 
-- `tests/conftest.py` 会把 `HOME` 重定向到临时目录，避免污染 `~/.wiithon`
+- `tests/conftest.py` 会把 `HOME` 重定向到临时目录，避免污染 `~/.wiithon-ng`
   以及 `config` 导入时的删库/建目录副作用。
 - `tests/test_no_gtk_in_qt.py` 在屏蔽 `gi`/`gi_compat` 的子进程里导入
-  `qt_app.repository`，并静态扫描 Qt 源码的 import；`util` 懒加载 GTK 落地后
+  `wiithon_ng.repository`，并静态扫描 Qt 源码的 import；`util` 懒加载 GTK 落地后
   该用例正常通过（不再有 xfail）。
 - 不依赖 GTK3，因此没有 skip；缺少 PySide6 时只有 UI 用例会带原因跳过。
   唯一的跳过项是 `tests/test_srcinfo.py` 在无 `makepkg` 环境下跳过真实
@@ -81,7 +81,7 @@ workflow `build-packages.yml` 保持独立，不在 CI 中构建包。
   格式化）与假 wrapper 的端到端行为。
 - `tests/test_models.py`、`tests/test_game_model.py`：搜索/分区过滤（大小写
   不敏感、标题与 IDGAME）与列排序。
-- `tests/test_no_gtk_in_qt.py`：静态扫描 `qt_app/*.py` 与 `wiithon_qt.py`，
+- `tests/test_no_gtk_in_qt.py`：静态扫描 `wiithon_ng/*.py` 与 `wiithon_ng.py`，
   禁止 `gi` / `gtk` / `gi_compat` 等导入，并在子进程验证无 GTK 导入。
 - `tests/test_settings_dialog.py`、`tests/test_window_state.py`、
   `tests/test_details_panel.py`：设置对话框、列宽/分区记忆、详情空态。
@@ -107,7 +107,7 @@ workflow `build-packages.yml` 保持独立，不在 CI 中构建包。
   确认后调用 `repository.format_partition`、显示进度框、Cancel 停止工具，
   成功后刷新并把侧栏切到新的 WBFS 分区；zh_CN 关键文案有翻译。
 - `tests/test_detect_paths.py`：检测链路回归——`wbfs/` 目录布局、含空格/引号
-  的挂载点与检测脚本路径、缺空间数据的分区记录、`WIITHON_WRAPPER` 传递。
+  的挂载点与检测脚本路径、缺空间数据的分区记录、`WIITHON_NG_WRAPPER` 传递。
 - `tests/test_tasks_*.py`、`tests/test_progress.py`、`tests/test_device.py`：
   任务队列、进度解析、取消与分区锁。
 
@@ -119,8 +119,8 @@ workflow `build-packages.yml` 保持独立，不在 CI 中构建包。
 QT_QPA_PLATFORM=offscreen python3 - <<'PY'
 import time
 from PySide6.QtWidgets import QApplication
-from qt_app.main_window import MainWindow
-from qt_app.theme import apply_theme
+from wiithon_ng.main_window import MainWindow
+from wiithon_ng.theme import apply_theme
 app = QApplication([])
 apply_theme(app)
 w = MainWindow(); w.show()
@@ -148,16 +148,17 @@ smoke ok
 ## 5. 打包相关
 
 ```bash
-make run-qt      # 启动 PySide6 界面：python3 wiithon_qt.py
-make qt-compile  # python3 -m compileall -q qt_app wiithon_qt.py
+make run-qt      # 启动 PySide6 界面：python3 wiithon_ng.py
+make qt-compile  # python3 -m compileall -q wiithon_ng wiithon_ng.py
 ```
 
-- Arch：`packaging/arch/PKGBUILD` 依赖已加 `pyside6`，会安装 `qt_app/`、
-  `wiithon_qt.py` 与 `qt_app/translations/*.qm`，并提供 `/usr/bin/wiithon-qt`
-  启动器。`tests/test_packaging_layout.py` 解析安装规则并模拟 `install` 布局，
+- Arch：`packaging/arch/PKGBUILD` 依赖已加 `pyside6`，会安装 `wiithon_ng/`、
+  `wiithon_ng.py` 与 `wiithon_ng/translations/*.qm`，并提供 `/usr/bin/wiithon-ng`
+  启动器（旧 GTK 入口为 `/usr/bin/wiithon-ng-gtk`）。
+  `tests/test_packaging_layout.py` 解析安装规则并模拟 `install` 布局，
   防止“源码有 `.qm`、装好的包却没有”的回归。
 - Debian：`debian/control` 仅保留旧的 GTK3 入口，已标注不再积极维护；
-  Qt 成果请走 Arch 打包或直接 `python3 wiithon_qt.py`。
+  Qt 成果请走 Arch 打包或直接 `python3 wiithon_ng.py`。
 
 ## 6. 发布前真机验收
 

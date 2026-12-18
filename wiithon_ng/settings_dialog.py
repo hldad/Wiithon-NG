@@ -5,7 +5,7 @@
 
 It mirrors the most used entries of the legacy `preferencias.py` and stores
 everything in the shared SQLite `preferencias` table (through
-`qt_app.repository`), so both front-ends read the same values.  No GTK
+`wiithon_ng.repository`), so both front-ends read the same values.  No GTK
 modules are imported here.
 '''
 
@@ -17,9 +17,9 @@ from PySide6.QtWidgets import (
     QTabWidget, QVBoxLayout, QWidget,
 )
 
-from qt_app import repository
-from qt_app.cover_ui import DEFAULT_COVER_CACHE
-from qt_app.i18n import SYSTEM_LANGUAGE
+from wiithon_ng import repository
+from wiithon_ng.cover_ui import DEFAULT_COVER_CACHE
+from wiithon_ng.i18n import SYSTEM_LANGUAGE
 
 # "Follow the desktop locale" plus every language code the legacy front-end
 # already stores.  Only English and Simplified Chinese ship a Qt catalogue;
@@ -56,7 +56,7 @@ WIITDB_LANGUAGES = (
     ('KO', 'Korean'),
 )
 
-# Cover providers understood by `qt_app.covers`; "custom" reuses the URL lists
+# Cover providers understood by `wiithon_ng.covers`; "custom" reuses the URL lists
 # below so older configurations keep working unchanged.
 COVER_PROVIDERS = (
     ('gametdb', 'GameTDB'),
@@ -217,7 +217,7 @@ class SettingsDialog(QDialog):
             'proponer_nombre', True)
 
         notice = QLabel(
-            self.tr('Language changes take effect after Wiithon restarts. '
+            self.tr('Language changes take effect after Wiithon-NG restarts. '
                     'This interface ships English and Simplified Chinese '
                     'translations.'))
         notice.setWordWrap(True)

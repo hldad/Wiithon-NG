@@ -18,8 +18,8 @@ scenario matrix runs without hardware:
 import pytest
 
 import config
-from qt_app import repository
-from qt_app.repository import PartitionInfo
+from wiithon_ng import repository
+from wiithon_ng.repository import PartitionInfo
 from wiitdb_schema import Juego, Particion
 
 DEVICE = '/dev/sdb1'

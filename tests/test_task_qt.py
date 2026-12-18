@@ -11,8 +11,8 @@ pytest.importorskip('PySide6')
 
 from PySide6.QtCore import QCoreApplication  # noqa: E402
 
-from qt_app.task_qt import TaskBridge  # noqa: E402
-from qt_app.tasks import (  # noqa: E402
+from wiithon_ng.task_qt import TaskBridge  # noqa: E402
+from wiithon_ng.tasks import (  # noqa: E402
     JobKind, Task, TaskManager, TaskStatus, Toolchain,
 )
 

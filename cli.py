@@ -279,9 +279,9 @@ class WiithonCLI:
             
         elif accion == MOSTRAR_VERSION:
             if config.REV != '':
-                print("Wiithon version %s (rev %s)" % (config.VER, config.REV))
+                print("Wiithon-NG version %s (rev %s)" % (config.VER, config.REV))
             else:
-                print("Wiithon version %s" % config.VER)
+                print("Wiithon-NG version %s" % config.VER)
 
         if PAUSA:
             input(_("Pulse cualquier tecla para continuar ...\n"))
@@ -434,7 +434,7 @@ class WiithonCLI:
                     print(_("OK, el juego se ha pasado a la particion %s") % particion)
                 else:
                     print(_("Error al pasar la ISO a la particion %s") % particion)
-                print(_("wiithon no borra la ISO temporal: %s, puedes borrarla si no la necesitas") % SALIDA)
+                print(_("wiithon-ng no borra la ISO temporal: %s, puedes borrarla si no la necesitas") % SALIDA)
             else:
                 print(_("Error al dumpear la ISO"))
 

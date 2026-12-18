@@ -7,8 +7,8 @@ import unittest
 
 from PySide6.QtCore import Qt
 
-from qt_app.models import GameTableModel
-from qt_app.repository import GameInfo
+from wiithon_ng.models import GameTableModel
+from wiithon_ng.repository import GameInfo
 
 GAMES = (
     GameInfo('SMNE01', 'New Super Mario Bros. Wii', 4.5, '/dev/sdb1'),

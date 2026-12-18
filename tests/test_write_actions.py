@@ -24,11 +24,11 @@ from PySide6.QtWidgets import (  # noqa: E402
     QFileDialog, QInputDialog, QMessageBox,
 )
 
-from qt_app import repository  # noqa: E402
-from qt_app.main_window import MainWindow, RenameDialog  # noqa: E402
-from qt_app.progress import Progress  # noqa: E402
-from qt_app.tasks import JobKind, Task  # noqa: E402
-from qt_app.theme import apply_theme  # noqa: E402
+from wiithon_ng import repository  # noqa: E402
+from wiithon_ng.main_window import MainWindow, RenameDialog  # noqa: E402
+from wiithon_ng.progress import Progress  # noqa: E402
+from wiithon_ng.tasks import JobKind, Task  # noqa: E402
+from wiithon_ng.theme import apply_theme  # noqa: E402
 from wiitdb_schema import Juego, Particion  # noqa: E402
 
 pytestmark = pytest.mark.smoke
@@ -284,7 +284,7 @@ def test_rename_applies_title_and_idgame(make_window, qapp, refresh_mock):
     window = make_window()
     juego = window._selected_game()
 
-    with mock.patch('qt_app.main_window.RenameDialog', FakeRenameDialog), \
+    with mock.patch('wiithon_ng.main_window.RenameDialog', FakeRenameDialog), \
             mock.patch.object(
                 repository, 'rename_title',
                 return_value=repository.GameInfo(
@@ -309,7 +309,7 @@ def test_rename_applies_title_and_idgame(make_window, qapp, refresh_mock):
 def test_rename_failure_is_reported(make_window, qapp, refresh_mock):
     window = make_window()
 
-    with mock.patch('qt_app.main_window.RenameDialog', FakeRenameDialog), \
+    with mock.patch('wiithon_ng.main_window.RenameDialog', FakeRenameDialog), \
             mock.patch.object(
                 repository, 'rename_title',
                 side_effect=repository.RepositoryError('invalid title')), \
@@ -359,7 +359,7 @@ def test_rename_cancel_button_sets_the_event_and_refreshes(
         vistos.append(cancel_event.is_set())
         raise repository.RepositoryCancelled('renaming was cancelled')
 
-    with mock.patch('qt_app.main_window.RenameDialog', FakeRenameDialog), \
+    with mock.patch('wiithon_ng.main_window.RenameDialog', FakeRenameDialog), \
             mock.patch.object(repository, 'rename_title',
                               side_effect=_renombrar), \
             mock.patch.object(QMessageBox, 'critical') as error:

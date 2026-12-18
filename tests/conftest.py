@@ -1,9 +1,9 @@
 #!/usr/bin/python3
 # -*- coding: utf-8 -*-
 
-'''Shared fixtures for the whole Wiithon test suite (Qt shell + data layer).
+'''Shared fixtures for the whole Wiithon-NG test suite (Qt shell + data layer).
 
-`config` has import-time side effects (it creates ~/.wiithon, deletes older
+`config` has import-time side effects (it creates ~/.wiithon-ng, deletes older
 database versions and copies bundled covers), so HOME is redirected to a
 throw-away directory before any project module is imported.  ``util`` loads GTK
 lazily, therefore no PyGObject/GTK3 stand-in is needed here: the Qt front-end
@@ -27,15 +27,15 @@ TESTS = Path(__file__).resolve().parent
 if str(TESTS) not in sys.path:
     sys.path.insert(0, str(TESTS))
 
-_HOME = tempfile.mkdtemp(prefix='wiithon-test-home-')
-_RUNTIME = tempfile.mkdtemp(prefix='wiithon-test-runtime-')
+_HOME = tempfile.mkdtemp(prefix='wiithon-ng-test-home-')
+_RUNTIME = tempfile.mkdtemp(prefix='wiithon-ng-test-runtime-')
 os.environ['HOME'] = _HOME
-os.environ['WIITHON_TEST_HOME'] = _HOME
+os.environ['WIITHON_NG_TEST_HOME'] = _HOME
 os.environ.setdefault('XDG_RUNTIME_DIR', _RUNTIME)
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 # Tests must never touch the real cover providers.  Cover UI tests inject an
 # explicit service with ``autofetch=True`` and a fake fetcher instead.
-os.environ.setdefault('WIITHON_COVER_AUTOFETCH', '0')
+os.environ.setdefault('WIITHON_NG_COVER_AUTOFETCH', '0')
 
 
 @pytest.fixture(scope='session', autouse=True)
@@ -55,7 +55,7 @@ def qapp():
 @pytest.fixture()
 def empty_library():
     '''Reset the SQLite library and return the repository module.'''
-    from qt_app import repository
+    from wiithon_ng import repository
     from wiitdb_schema import Base
     Base.metadata.drop_all(repository._engine)
     Base.metadata.create_all(repository._engine)

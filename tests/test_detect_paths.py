@@ -4,7 +4,7 @@
 '''Regression tests for the detection chain with awkward paths.
 
 Reported by a user: a FAT32 drive mounted at ``/run/media/kurt/WII`` keeps its
-games in ``wbfs/<game>/<file>.wbfs``, but Wiithon detected neither the
+games in ``wbfs/<game>/<file>.wbfs``, but Wiithon-NG detected neither the
 partition nor its games.  The folder name contains two consecutive spaces,
 Chinese text, an apostrophe, parentheses and a bracketed IDGAME; none of that
 may break detection, listing or the database rows.
@@ -19,7 +19,7 @@ import os
 import pytest
 
 import config
-from qt_app import repository
+from wiithon_ng import repository
 
 DEVICE = '/dev/sdb1'
 TITULO = "汤姆克兰西  幽灵行动Tom Clancy's Ghost Recon(欧)FPS(第一人称射击)"
@@ -149,7 +149,7 @@ def test_detector_receives_the_wrapper_of_this_checkout(tmp_path, monkeypatch):
     detector = tmp_path / 'detector.sh'
     detector.write_text(
         '#!/bin/sh\n'
-        'printf "%s\\n" "/dev/sdb1;@;wbfs;@;1G;@;2G;@;3G;@;$WIITHON_WRAPPER;@;"\n')
+        'printf "%s\\n" "/dev/sdb1;@;wbfs;@;1G;@;2G;@;3G;@;$WIITHON_NG_WRAPPER;@;"\n')
     detector.chmod(0o755)
     monkeypatch.setattr(config, 'DETECTOR_WBFS', str(detector))
     monkeypatch.setattr(config, 'WBFS_APP', str(tmp_path / 'wiithon_wrapper'))

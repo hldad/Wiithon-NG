@@ -13,8 +13,8 @@ pytest.importorskip('PySide6', reason='PySide6 is not installed')
 
 from PySide6.QtWidgets import QLineEdit  # noqa: E402
 
-from qt_app import repository  # noqa: E402
-from qt_app.settings_dialog import (  # noqa: E402
+from wiithon_ng import repository  # noqa: E402
+from wiithon_ng.settings_dialog import (  # noqa: E402
     DEFAULT_COVER_PROVIDERS, DEFAULT_DISC_PROVIDERS, SEARCH_ENGINES,
     SettingsDialog,
 )

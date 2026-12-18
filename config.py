@@ -14,7 +14,7 @@ import sys
 import util
 
 try:
-    if (os.environ['WIITHON_DEBUG'] == 'True'):
+    if (os.environ['WIITHON_NG_DEBUG'] == 'True'):
         DEBUG = True
         SUPERDEBUG = True
     else:
@@ -32,12 +32,12 @@ WIITHON_FILES_RECURSOS_IMAGENES_ACCESORIO = os.path.join(WIITHON_FILES_RECURSOS_
 WIITHON_DONATE_HTML = os.path.join(WIITHON_FILES_RECURSOS, "donate.html")
 
 LOCALE = "/usr/share/locale/"
-ICONO = os.path.join(WIITHON_FILES_RECURSOS, "icons", "wiithon.png")
+ICONO = os.path.join(WIITHON_FILES_RECURSOS, "icons", "wiithon-ng.png")
 WBFS_APP = os.path.join(WIITHON_FILES, "wiithon_wrapper")
 UNRAR_APP = os.path.join(WIITHON_FILES, "wiithon_unrar")
 LOADING_APP = os.path.join(WIITHON_FILES, "loading.py")
 
-APP = "wiithon"
+APP = "wiithon-ng"
 try:
     VER, REV = util.getVersionRevision()
 except:
@@ -68,9 +68,9 @@ URI_ENGINE = 'sqlite:///%s' % HOME_WIITHON_BDD_BDD
 #   - crear el perfil del usuario
 #   - copiar las caratulas/discos incluidos en el paquete
 # La GUI GTK depende de ellos, asi que siguen activos por defecto.  El
-# front-end PySide6 pone WIITHON_CONFIG_AUTOINIT=0 y llama solo a
+# front-end PySide6 pone WIITHON_NG_CONFIG_AUTOINIT=0 y llama solo a
 # crear_directorios() para no borrar datos ni copiar ficheros al importar.
-AUTOINIT = os.environ.get('WIITHON_CONFIG_AUTOINIT', '1').strip().lower() \
+AUTOINIT = os.environ.get('WIITHON_NG_CONFIG_AUTOINIT', '1').strip().lower() \
     not in ('0', 'false', 'no', 'off', '')
 
 

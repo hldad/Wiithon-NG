@@ -3,7 +3,7 @@
   <requires lib="gtk+" version="2.16"/>
   <!-- interface-naming-policy project-wide -->
   <object class="GtkWindow" id="principal">
-    <property name="title">Wiithon</property>
+    <property name="title">Wiithon-NG</property>
     <property name="window_position">center</property>
     <child>
       <object class="GtkVBox" id="vbox_principal1">
@@ -144,7 +144,7 @@
             <child>
               <object class="GtkToolButton" id="tb_conversor">
                 <property name="visible">True</property>
-                <property name="tooltip_text" translatable="yes">Realiza conversiones de los archivos soportados por Wiithon.</property>
+                <property name="tooltip_text" translatable="yes">Realiza conversiones de los archivos soportados por Wiithon-NG.</property>
                 <property name="is_important">True</property>
                 <property name="label" translatable="yes">Conversor</property>
                 <property name="icon_name">emblem-shared</property>
@@ -156,7 +156,7 @@
             </child>
             <child>
               <object class="GtkToolButton" id="tb_copiar_SD">
-                <property name="tooltip_text" translatable="yes">Copia en 2 carpetas de destino, todo el conjunto de caratulas y de disc-art que esta siendo amacenado en los directorios de trabajo de wiithon.</property>
+                <property name="tooltip_text" translatable="yes">Copia en 2 carpetas de destino, todo el conjunto de caratulas y de disc-art que esta siendo amacenado en los directorios de trabajo de wiithon-ng.</property>
                 <property name="label" translatable="yes">caratulas a SD</property>
                 <property name="icon_name">media-floppy</property>
               </object>
@@ -224,7 +224,7 @@
             <child>
               <object class="GtkToolButton" id="tb_acerca_de">
                 <property name="visible">True</property>
-                <property name="tooltip_text" translatable="yes">Informacion sobre Wiithon</property>
+                <property name="tooltip_text" translatable="yes">Informacion sobre Wiithon-NG</property>
                 <property name="label" translatable="yes">Acerca de ...</property>
                 <property name="icon_name">face-smirk</property>
               </object>
@@ -735,7 +735,7 @@ Por defecto: 160x224</property>
                     <property name="width_request">32</property>
                     <property name="visible">True</property>
                     <property name="has_tooltip">True</property>
-                    <property name="tooltip_text" translatable="yes">No cierre wiithon mientras esta animacion indique actividad</property>
+                    <property name="tooltip_text" translatable="yes">No cierre wiithon-ng mientras esta animacion indique actividad</property>
                     <property name="xalign">1</property>
                   </object>
                   <packing>
@@ -763,7 +763,7 @@ Por defecto: 160x224</property>
     <property name="modal">True</property>
     <property name="window_position">center</property>
     <property name="type_hint">normal</property>
-    <property name="program_name">Wiithon</property>
+    <property name="program_name">Wiithon-NG</property>
     <property name="version">1.2</property>
     <property name="copyright">GNU GENERAL PUBLIC LICENSE Version 3</property>
     <property name="comments" translatable="yes">Un gestor de particiones WBFS facil de usar</property>
@@ -1330,7 +1330,7 @@ Danish: Michael Munk Østergaard &lt;mmos@stibo.com&gt; [da_DK.po]
                         <property name="visible">True</property>
                         <property name="xalign">0</property>
                         <property name="xpad">5</property>
-                        <property name="label" translatable="yes">Formatear la BDD de Wiithon. Cuidado, poque se borraran todas las preferencias y toda la informacion de los juegos.</property>
+                        <property name="label" translatable="yes">Formatear la BDD de Wiithon-NG. Cuidado, poque se borraran todas las preferencias y toda la informacion de los juegos.</property>
                         <property name="wrap">True</property>
                       </object>
                       <packing>

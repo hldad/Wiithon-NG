@@ -16,9 +16,9 @@ pytest.importorskip('PySide6', reason='PySide6 is not installed')
 
 from PySide6.QtGui import QAction, QGuiApplication  # noqa: E402
 
-from qt_app import repository  # noqa: E402
-from qt_app.main_window import MainWindow  # noqa: E402
-from qt_app.settings_dialog import SEARCH_ENGINES  # noqa: E402
+from wiithon_ng import repository  # noqa: E402
+from wiithon_ng.main_window import MainWindow  # noqa: E402
+from wiithon_ng.settings_dialog import SEARCH_ENGINES  # noqa: E402
 from wiitdb_schema import Juego, Particion  # noqa: E402
 
 pytestmark = pytest.mark.smoke
@@ -124,7 +124,7 @@ def test_open_partition_uses_the_configured_command(window):
 
     abrir = action(menu, 'contextOpenPartition')
     assert abrir.isEnabled()
-    with mock.patch('qt_app.main_window.subprocess.Popen') as lanzar:
+    with mock.patch('wiithon_ng.main_window.subprocess.Popen') as lanzar:
         abrir.trigger()
 
     assert lanzar.call_args[0][0] == ['/usr/bin/open-folder', '/mnt/sd']
@@ -154,7 +154,7 @@ def test_wiitdb_action_depends_on_local_metadata(window):
         menu = window._build_context_menu(juego)
         wiitdb = action(menu, 'contextViewWiitdb')
         assert wiitdb.isEnabled()
-        with mock.patch('qt_app.main_window.subprocess.Popen') as lanzar:
+        with mock.patch('wiithon_ng.main_window.subprocess.Popen') as lanzar:
             wiitdb.trigger()
 
     assert lanzar.call_args[0][0] == ['xdg-open', 'http://wiitdb.com/Game/MKWEE9']
@@ -168,7 +168,7 @@ def test_search_uses_the_url_template_from_the_settings(window):
                            return_value=repository.GameDetails(game=juego)):
         menu = window._build_context_menu(juego)
 
-    with mock.patch('qt_app.main_window.subprocess.Popen') as lanzar:
+    with mock.patch('wiithon_ng.main_window.subprocess.Popen') as lanzar:
         action(menu, 'contextSearchGoogle').trigger()
 
     assert lanzar.call_args[0][0] == [
@@ -183,7 +183,7 @@ def test_search_template_without_placeholder_is_opened_as_is(window):
                            return_value=repository.GameDetails(game=juego)):
         menu = window._build_context_menu(juego)
 
-    with mock.patch('qt_app.main_window.subprocess.Popen') as lanzar:
+    with mock.patch('wiithon_ng.main_window.subprocess.Popen') as lanzar:
         action(menu, 'contextSearchWikipedia').trigger()
 
     assert lanzar.call_args[0][0] == ['xdg-open', 'https://wiki.test/fixed']

@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 # -*- coding: utf-8 -*-
 
-'''Background task queue for external Wiithon helpers.
+'''Background task queue for external Wiithon-NG helpers.
 
 This module wraps the command semantics that used to live in ``core.py``
 (``renombrarNOMBRE``/``borrarJuego``/``anadirISO``/``extraerJuego``/
@@ -33,8 +33,8 @@ from dataclasses import dataclass, field
 from enum import Enum, IntEnum
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-from qt_app.device import PartitionLocks
-from qt_app.progress import Progress, parse_progress
+from wiithon_ng.device import PartitionLocks
+from wiithon_ng.progress import Progress, parse_progress
 
 _LOG = logging.getLogger(__name__)
 
@@ -643,7 +643,7 @@ class CommandRunner:
             finally:
                 lines.put(None)
 
-        thread = threading.Thread(target=_read, name='wiithon-reader',
+        thread = threading.Thread(target=_read, name='wiithon-ng-reader',
                                   daemon=True)
         thread.start()
         return thread
@@ -840,12 +840,12 @@ class TaskManager:
             return
         self._stopping = False
         self._scheduler = threading.Thread(target=self._schedule,
-                                           name='wiithon-scheduler',
+                                           name='wiithon-ng-scheduler',
                                            daemon=True)
         self._scheduler.start()
         for index in range(self.max_workers):
             thread = threading.Thread(target=self._work,
-                                      name='wiithon-worker-%d' % index,
+                                      name='wiithon-ng-worker-%d' % index,
                                       daemon=True)
             thread.start()
             self._workers.append(thread)

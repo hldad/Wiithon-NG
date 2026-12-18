@@ -19,8 +19,8 @@ import pytest
 
 import config
 import wbfs_stub
-from qt_app import repository
-from qt_app.tasks import JobKind, TaskManager, TaskStatus, Toolchain
+from wiithon_ng import repository
+from wiithon_ng.tasks import JobKind, TaskManager, TaskStatus, Toolchain
 
 SOURCE = '/dev/source1'
 TARGET = '/dev/target1'

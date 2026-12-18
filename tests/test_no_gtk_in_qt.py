@@ -3,7 +3,7 @@
 
 '''Guards the hard rule that the Qt side never imports GTK.
 
-`util.py` loads GTK lazily, so importing `qt_app.repository` (and therefore the
+`util.py` loads GTK lazily, so importing `wiithon_ng.repository` (and therefore the
 whole Qt shell) must work on hosts without PyGObject/GTK3 installed.
 '''
 
@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-QT_SOURCES = sorted((ROOT / 'qt_app').glob('*.py')) + [ROOT / 'wiithon_qt.py']
+QT_SOURCES = sorted((ROOT / 'wiithon_ng').glob('*.py')) + [ROOT / 'wiithon_ng.py']
 GTK_MODULES = {'gi', 'gtk', 'gobject', 'pango', 'gi_compat'}
 
 
@@ -47,7 +47,7 @@ def test_repository_imports_without_gtk(tmp_path):
         'or name == "gi_compat":\n'
         '            raise ImportError("GTK disabled for this test")\n'
         'sys.meta_path.insert(0, Block())\n'
-        'import qt_app.repository\n'
+        'import wiithon_ng.repository\n'
     )
     env = dict(os.environ, HOME=str(tmp_path), PYTHONPATH=str(ROOT))
     resultado = subprocess.run(

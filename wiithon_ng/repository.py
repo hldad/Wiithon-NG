@@ -23,9 +23,9 @@ from sqlalchemy.orm import sessionmaker
 
 import config
 import util
-from qt_app import archive
-from qt_app.progress import Progress, parse_progress
-from qt_app.tasks import (
+from wiithon_ng import archive
+from wiithon_ng.progress import Progress, parse_progress
+from wiithon_ng.tasks import (
     CommandError, Priority, ToolUnavailable, clone_all_task as _clone_all_task,
     rar_add_task as _rar_add_task, require_tool, run_command,
 )
@@ -53,7 +53,7 @@ _WBFS_DIR_FILESYSTEMS = frozenset(
 # `vfat`; `msdos`/`fat` cover older mounts).
 _FAT32_FILESYSTEMS = frozenset(('vfat', 'msdos', 'fat', 'fat32'))
 # Mount points that belong to the running system: they are never offered as a
-# Wiithon drive.  `/boot/efi` matters because the EFI partition is FAT32 and
+# Wiithon-NG drive.  `/boot/efi` matters because the EFI partition is FAT32 and
 # would otherwise look like an empty FAT32 drive.
 _SYSTEM_MOUNTS = frozenset(
     ('/', '/boot', '/boot/efi', '/boot/firmware', '/efi'))
@@ -420,7 +420,7 @@ def _run_checked(command, timeout=600, cwd=None, cancel=None,
     transaction is rolled back by `_session`, but the partition may already
     hold a partial change (the bundled tools are not transactional), so the
     caller must refresh the library afterwards.  *on_progress* receives a
-    `qt_app.progress.Progress` for every output line that carries one.
+    `wiithon_ng.progress.Progress` for every output line that carries one.
     '''
     if cancel is not None and cancel.is_set():
         raise RepositoryCancelled(
@@ -827,7 +827,7 @@ _ISO_REQUIRED_BYTES = 4693504 * 1024
 _WBFS_LIBRARY_DIR = 'wbfs'
 _FAT32_NAME_INVALID = frozenset('/\\:*?"<>|')
 _FAT32_TITLE_MAX = 160
-_FAT32_TEMP_PREFIX = '.wiithon-add-'
+_FAT32_TEMP_PREFIX = '.wiithon-ng-add-'
 
 
 def _wrapper_iso_title(title):
@@ -1347,8 +1347,8 @@ def detect_partitions():
     '''Ask the bundled detectors and the mount table which partitions exist.'''
     entorno = dict(os.environ)
     # The detector must use the wrapper of this checkout/installation, not a
-    # hard-coded /usr/share/wiithon path.
-    entorno['WIITHON_WRAPPER'] = config.WBFS_APP
+    # hard-coded /usr/share/wiithon-ng path.
+    entorno['WIITHON_NG_WRAPPER'] = config.WBFS_APP
     _, lineas = _run([config.DETECTOR_WBFS], timeout=12, env=entorno)
 
     tabla = _mount_table()
@@ -2395,7 +2395,7 @@ def _fat32_extract_game(game, objetivo, formato, cancel_event=None):
 # RAR/7z add = unpack the archive into a throw-away folder, hand every
 # ISO/WBFS/WDF found there (recursively) to the same pre-checks and write path
 # a manual add uses, then delete the folder.  The extractor is discovered at
-# run time (`qt_app.archive`), so the caller only has to report a missing
+# run time (`wiithon_ng.archive`), so the caller only has to report a missing
 # unrar/7z as a normal error.  A cancelled or failed unpack never leaves the
 # temporary folder behind; a cancelled batch keeps whatever was already added,
 # which is why the result names the target partition for a library refresh.

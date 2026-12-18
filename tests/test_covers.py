@@ -10,8 +10,8 @@ import urllib.request
 
 import pytest
 
-from qt_app import covers
-from qt_app.covers import (
+from wiithon_ng import covers
+from wiithon_ng.covers import (
     CoverCache, CoverRequest, FetchError, HttpResponse, STATUS_CACHED,
     STATUS_DOWNLOADED, STATUS_ERROR, STATUS_NOT_FOUND, UrllibFetcher,
     build_url,

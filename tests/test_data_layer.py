@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 # -*- coding: utf-8 -*-
 
-'''Smoke tests for the GTK-free data layer (qt_app.repository).
+'''Smoke tests for the GTK-free data layer (wiithon_ng.repository).
 
 Run from the repository root:
 
@@ -24,17 +24,17 @@ if REPO_ROOT not in sys.path:
     sys.path.insert(0, REPO_ROOT)
 
 # The data layer must not migrate/delete databases or copy covers on import.
-os.environ['WIITHON_CONFIG_AUTOINIT'] = '0'
+os.environ['WIITHON_NG_CONFIG_AUTOINIT'] = '0'
 # tests/conftest.py already redirects HOME for the whole pytest session and
 # owns its cleanup; only the standalone `python -m unittest` run needs its own
 # throw-away profile (deleting it would break the shared SQLite file otherwise).
-_OWN_HOME = 'WIITHON_TEST_HOME' not in os.environ
+_OWN_HOME = 'WIITHON_NG_TEST_HOME' not in os.environ
 if _OWN_HOME:
-    _TEST_HOME = tempfile.mkdtemp(prefix='wiithon-data-layer-')
+    _TEST_HOME = tempfile.mkdtemp(prefix='wiithon-ng-data-layer-')
     os.environ['HOME'] = _TEST_HOME
 
 import config  # noqa: E402
-import qt_app.repository as repository  # noqa: E402
+import wiithon_ng.repository as repository  # noqa: E402
 from wiitdb_schema import Juego, Particion  # noqa: E402
 
 FAKE_TOOL = '''#!/usr/bin/env python3
@@ -95,7 +95,7 @@ def tearDownModule():
 class RepositoryWriteTest(unittest.TestCase):
 
     def setUp(self):
-        self.tmp = tempfile.mkdtemp(prefix='wiithon-smoke-')
+        self.tmp = tempfile.mkdtemp(prefix='wiithon-ng-smoke-')
         self.state = os.path.join(self.tmp, 'state.json')
         os.environ['FAKE_WBFS_STATE'] = self.state
 

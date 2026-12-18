@@ -5,7 +5,7 @@
 
 import pytest
 
-from qt_app.progress import (
+from wiithon_ng.progress import (
     DiskUsage, GameRecord, MalformedOutput, Progress, parse_df,
     parse_game_line, parse_ls, parse_progress, split_fields,
 )

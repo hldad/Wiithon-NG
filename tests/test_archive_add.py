@@ -19,8 +19,8 @@ import pytest
 
 import config
 import wbfs_stub
-from qt_app import archive, repository
-from qt_app.tasks import (
+from wiithon_ng import archive, repository
+from wiithon_ng.tasks import (
     JobKind, TaskManager, TaskStatus, Toolchain,
 )
 

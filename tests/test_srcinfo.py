@@ -26,7 +26,7 @@ GENERATOR = ARCH_DIR / 'make-srcinfo.py'
 
 
 def _generator():
-    spec = importlib.util.spec_from_file_location('wiithon_make_srcinfo',
+    spec = importlib.util.spec_from_file_location('wiithon_ng_make_srcinfo',
                                                   GENERATOR)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -48,7 +48,7 @@ def test_srcinfo_declares_qt_runtime_dependencies():
     assert '\tdepends = pyside6\n' in text
     assert '\tdepends = systemd\n' in text
     assert '\tdepends = udev\n' not in text
-    assert '\tinstall = wiithon.install\n' in text
+    assert '\tinstall = wiithon-ng.install\n' in text
     assert 'PySide6' in text
 
 
@@ -68,7 +68,7 @@ def test_srcinfo_matches_makepkg(tmp_path):
     if os.geteuid() == 0:
         pytest.skip('makepkg refuses to run as root')
     shutil.copy(PKGBUILD, tmp_path / 'PKGBUILD')
-    shutil.copy(ARCH_DIR / 'wiithon.install', tmp_path / 'wiithon.install')
+    shutil.copy(ARCH_DIR / 'wiithon-ng.install', tmp_path / 'wiithon-ng.install')
     result = subprocess.run(['makepkg', '--printsrcinfo'], cwd=tmp_path,
                             capture_output=True, text=True, check=True)
 

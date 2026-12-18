@@ -3,7 +3,7 @@
 
 '''Simplified Chinese catalogue: loading, preference mapping and UI text.
 
-The Qt front-end ships its own .ts/.qm pair under ``qt_app/translations`` and
+The Qt front-end ships its own .ts/.qm pair under ``wiithon_ng/translations`` and
 uses only ``QTranslator``; these tests pin the loading path and the key labels
 so a broken catalogue is caught before release.
 '''
@@ -18,12 +18,12 @@ import qt_support as support
 from PySide6.QtCore import QCoreApplication, QTranslator, Qt
 from PySide6.QtWidgets import QDialogButtonBox
 
-from qt_app import i18n, repository
-from qt_app.main_window import MainWindow
-from qt_app.settings_dialog import SettingsDialog
+from wiithon_ng import i18n, repository
+from wiithon_ng.main_window import MainWindow
+from wiithon_ng.settings_dialog import SettingsDialog
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TS_PATH = os.path.join(ROOT, 'qt_app', 'translations', 'wiithon_zh_CN.ts')
+TS_PATH = os.path.join(ROOT, 'wiithon_ng', 'translations', 'wiithon_ng_zh_CN.ts')
 
 
 class CatalogueTest(unittest.TestCase):
@@ -160,7 +160,7 @@ class TranslatorInstallTest(unittest.TestCase):
             QCoreApplication.translate('MainWindow', 'All games'), 'All games')
 
     def test_startup_installs_the_saved_translators(self):
-        from qt_app import app as app_module
+        from wiithon_ng import app as app_module
 
         with mock.patch.object(app_module, 'QApplication') as aplicacion, \
                 mock.patch.object(app_module, 'MainWindow'), \
@@ -168,7 +168,7 @@ class TranslatorInstallTest(unittest.TestCase):
                 mock.patch.object(app_module.i18n,
                                   'install_translators') as instalar:
             aplicacion.return_value.exec.return_value = 0
-            app_module.main(['wiithon_qt.py'])
+            app_module.main(['wiithon_ng.py'])
 
         instalar.assert_called_once()
 
@@ -177,7 +177,7 @@ class TranslatedUiTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        from qt_app.theme import apply_theme
+        from wiithon_ng.theme import apply_theme
         cls.app = support.ensure_app()
         apply_theme(cls.app)
 
@@ -243,8 +243,8 @@ class TranslatedUiTest(unittest.TestCase):
                 return 1
 
         ventana = self.make_window()
-        with mock.patch('qt_app.main_window.SettingsDialog', DialogoFalso), \
-                mock.patch('qt_app.main_window.QMessageBox.information') \
+        with mock.patch('wiithon_ng.main_window.SettingsDialog', DialogoFalso), \
+                mock.patch('wiithon_ng.main_window.QMessageBox.information') \
                 as aviso:
             ventana._show_settings()
 
@@ -262,8 +262,8 @@ class TranslatedUiTest(unittest.TestCase):
                 return 1
 
         ventana = self.make_window()
-        with mock.patch('qt_app.main_window.SettingsDialog', DialogoFalso), \
-                mock.patch('qt_app.main_window.QMessageBox.information') \
+        with mock.patch('wiithon_ng.main_window.SettingsDialog', DialogoFalso), \
+                mock.patch('wiithon_ng.main_window.QMessageBox.information') \
                 as aviso:
             ventana._show_settings()
 

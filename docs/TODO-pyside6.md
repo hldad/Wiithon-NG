@@ -1,13 +1,13 @@
-# Wiithon — PySide6 重写交接 TODO
+# Wiithon-NG — PySide6 重写交接 TODO
 
 > 决策：放弃 Rust/GTK4 方案，改用 Python 3 + PySide6 重写**界面层**；
 > 业务层（`config` / `core` / `trabajo` / `util` / `wiitdb_schema`）尽量复用。
 > 旧 GTK3 界面（`gui.py`）保留作行为参考，不再新增功能。
-> 自 1.36 起 `wiithon_qt.py` 是默认入口，主流程不依赖 GTK。
+> `wiithon_ng.py` 是默认入口，主流程不依赖 GTK。
 
-## 0. 当前状态（1.36）
+## 0. 当前状态（0.2）
 
-- 基线：`main` `59c021b`，tag `v1.36`，版本 `1.36`（`doc/REVISION` 518）。
+- 基线：`main` `59c021b`，版本 `0.2`（`doc/REVISION` 1）；全量更名为 Wiithon-NG。
 - 测试：`QT_QPA_PLATFORM=offscreen python3 -m pytest -q`
   → **488 passed, 1 skipped**（跳过项为环境无 `makepkg`）。
 - P0 已全部完成；P1 只剩 FAT32 `wbfs/` 库的界面接线；P2 剩 GTK 翻译、
@@ -30,28 +30,28 @@
 - 空状态必须给出原因与下一步动作（扫描 / 清除搜索）。
 - 文案英文 msgid，Qt 侧用 `.ts`/`.qm` 翻译（简体中文已完成；GTK 侧 gettext 独立）。
 
-## 3. 模块拆分（1.36）
+## 3. 模块拆分（0.2）
 
 | 文件 | 职责 |
 | --- | --- |
-| `wiithon_qt.py` | 入口，调用 `qt_app.app.main()` |
-| `qt_app/app.py` | `QApplication` 启动、主题、主窗口 |
-| `qt_app/main_window.py` | 主窗口：工具栏/菜单、分区栏、列表、详情、状态栏、刷新线程、写操作接线 |
-| `qt_app/models.py` | `GameTableModel`：内存过滤（分区 + 搜索）、封面图标缓存 |
-| `qt_app/covers.py` | 封面/光盘图缓存：URL 构建、PNG/JPEG 校验、原子写入、过期与批量下载 |
-| `qt_app/cover_ui.py` | 封面设置映射（provider/语言/尺寸/类型/缓存目录）与后台加载服务 |
-| `qt_app/repository.py` | 数据访问：分区/游戏/WIITDB 元数据、检测与同步、事务化写操作（含 FAT32 `wbfs/`）、克隆/转换/压缩包任务，返回 dataclass |
-| `qt_app/tasks.py` | 后台任务队列：命令构建、优先级、分区锁、进度解析与取消、结果保留 |
-| `qt_app/task_qt.py` | 任务队列 → Qt 信号桥（`TaskBridge`） |
-| `qt_app/progress.py` | 工具输出解析（`ls`/`df`/百分比） |
-| `qt_app/device.py` | 每分区写锁 `PartitionLocks` |
-| `qt_app/archive.py` | RAR/7z 解包（工具发现、临时目录清理、递归收集镜像） |
-| `qt_app/wiitdb_import.py` | GTK-free 的 WIITDB 下载、校验与导入（写 `wiitdb_schema`） |
-| `qt_app/wiitdb_ui.py` | WIITDB 下载/导入的 Qt 桥：后台 worker、阶段进度、语言/区域筛选 |
-| `qt_app/settings_dialog.py` | 设置对话框，读写共享 `preferencias` 表 |
-| `qt_app/theme.py` | QSS 主题与字体 |
-| `qt_app/i18n.py` | 语言偏好解析与 `QTranslator` 装载（跟随系统 / English / 简体中文） |
-| `qt_app/translations/` | Qt 翻译源 `wiithon_zh_CN.ts` 与运行时 `wiithon_zh_CN.qm` |
+| `wiithon_ng.py` | 入口，调用 `wiithon_ng.app.main()` |
+| `wiithon_ng/app.py` | `QApplication` 启动、主题、主窗口 |
+| `wiithon_ng/main_window.py` | 主窗口：工具栏/菜单、分区栏、列表、详情、状态栏、刷新线程、写操作接线 |
+| `wiithon_ng/models.py` | `GameTableModel`：内存过滤（分区 + 搜索）、封面图标缓存 |
+| `wiithon_ng/covers.py` | 封面/光盘图缓存：URL 构建、PNG/JPEG 校验、原子写入、过期与批量下载 |
+| `wiithon_ng/cover_ui.py` | 封面设置映射（provider/语言/尺寸/类型/缓存目录）与后台加载服务 |
+| `wiithon_ng/repository.py` | 数据访问：分区/游戏/WIITDB 元数据、检测与同步、事务化写操作（含 FAT32 `wbfs/`）、克隆/转换/压缩包任务，返回 dataclass |
+| `wiithon_ng/tasks.py` | 后台任务队列：命令构建、优先级、分区锁、进度解析与取消、结果保留 |
+| `wiithon_ng/task_qt.py` | 任务队列 → Qt 信号桥（`TaskBridge`） |
+| `wiithon_ng/progress.py` | 工具输出解析（`ls`/`df`/百分比） |
+| `wiithon_ng/device.py` | 每分区写锁 `PartitionLocks` |
+| `wiithon_ng/archive.py` | RAR/7z 解包（工具发现、临时目录清理、递归收集镜像） |
+| `wiithon_ng/wiitdb_import.py` | GTK-free 的 WIITDB 下载、校验与导入（写 `wiitdb_schema`） |
+| `wiithon_ng/wiitdb_ui.py` | WIITDB 下载/导入的 Qt 桥：后台 worker、阶段进度、语言/区域筛选 |
+| `wiithon_ng/settings_dialog.py` | 设置对话框，读写共享 `preferencias` 表 |
+| `wiithon_ng/theme.py` | QSS 主题与字体 |
+| `wiithon_ng/i18n.py` | 语言偏好解析与 `QTranslator` 装载（跟随系统 / English / 简体中文） |
+| `wiithon_ng/translations/` | Qt 翻译源 `wiithon_ng_zh_CN.ts` 与运行时 `wiithon_ng_zh_CN.qm` |
 | `tests/` | 统一 pytest 套件：数据层、任务层、模型、设置与无头 UI |
 | `docs/TODO-pyside6.md` | 本文件 |
 
@@ -87,12 +87,12 @@
 - [x] 提取 ISO/WBFS/WDF，结束后刷新列表
 - [x] 添加前预检（重复游戏/重复文件、坏镜像/非 Wii、文件缺失）与提取目标
       预检（已存在、空间不足、不可写、FAT 4 GiB）——`tests/test_ui_precheck.py`
-- [x] 打包依赖补 PySide6，安装 `qt_app/`、`wiithon_qt.py` 与
-      `qt_app/translations/*.qm`（Arch PKGBUILD；实体安装验证见 §8）
+- [x] 打包依赖补 PySide6，安装 `wiithon_ng/`、`wiithon_ng.py` 与
+      `wiithon_ng/translations/*.qm`（Arch PKGBUILD；实体安装验证见 §8）
 - [x] GitHub Actions CI 在 push/PR 到 `main` 时跑无头 pytest
       （`.github/workflows/ci.yml`，与发布 workflow 分离）
 - [x] 打包安装布局回归：`tests/test_packaging_layout.py` 校验 PKGBUILD 的
-      `qt_app/translations/*.qm` 安装规则并模拟安装布局
+      `wiithon_ng/translations/*.qm` 安装规则并模拟安装布局
 - [x] 发布前真机验收清单：`docs/ACCEPTANCE-hardware.md`
 - [x] 空 FAT32 分区识别（数据层）：`repository.detect_fat32_partitions()`，
       `tests/test_fat32_detect.py`
@@ -125,7 +125,7 @@
 ### P2 — 增强（可延后）
 
 - [x] 批量封面/磁盘图下载与自定义封面管理
-- [x] WIITDB XML 导入界面与进度（`qt_app/wiitdb_ui.py`）
+- [x] WIITDB XML 导入界面与进度（`wiithon_ng/wiitdb_ui.py`）
 - [x] Qt 界面简体中文翻译（`.ts`/`.qm`，跟随系统 / English / 简体中文）
 - [ ] 旧 GTK 界面 gettext 中文/西语翻译（与 Qt 翻译各自独立，互不复用 `.po`）
 - [ ] CLI 参数与旧 `cli.py` 行为对齐（Qt 侧尚无命令行入口）
@@ -138,20 +138,20 @@
 
 ```bash
 # 语法检查
-python3 -m compileall -q qt_app wiithon_qt.py
+python3 -m compileall -q wiithon_ng wiithon_ng.py
 
 # 重新生成并编译 Qt 翻译（PySide6 自带工具，无需额外依赖）
-pyside6-lupdate qt_app/main_window.py qt_app/settings_dialog.py \
-    qt_app/models.py qt_app/wiitdb_ui.py -ts qt_app/translations/wiithon_zh_CN.ts
-pyside6-lrelease qt_app/translations/wiithon_zh_CN.ts \
-    -qm qt_app/translations/wiithon_zh_CN.qm
+pyside6-lupdate wiithon_ng/main_window.py wiithon_ng/settings_dialog.py \
+    wiithon_ng/models.py wiithon_ng/wiitdb_ui.py -ts wiithon_ng/translations/wiithon_ng_zh_CN.ts
+pyside6-lrelease wiithon_ng/translations/wiithon_ng_zh_CN.ts \
+    -qm wiithon_ng/translations/wiithon_ng_zh_CN.qm
 
 # 无头启动冒烟（窗口构建 + 刷新线程收敛 + 空状态）
 QT_QPA_PLATFORM=offscreen python3 - <<'PY'
 import time
 from PySide6.QtWidgets import QApplication
-from qt_app.main_window import MainWindow
-from qt_app.theme import apply_theme
+from wiithon_ng.main_window import MainWindow
+from wiithon_ng.theme import apply_theme
 app = QApplication([])
 apply_theme(app)
 w = MainWindow(); w.show()
@@ -184,9 +184,10 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
 - 场景矩阵：无硬件 / 仅 WBFS / FAT32+WBFS / FAT32 `wbfs/` 目录 / `ls` 失败 /
   空分区 / 只读介质，详见 [`docs/TESTING.md`](TESTING.md)。
 - 打包：`Makefile` 提供 `run-qt` / `qt-compile` / `qt-check` / `test`；
-  Arch `PKGBUILD` 依赖 `pyside6`，安装 `qt_app/`、`wiithon_qt.py`、
-  `qt_app/translations/*.qm` 与 `/usr/bin/wiithon-qt`；`debian/control` 仅保留
-  旧 GTK3 入口并标注不再积极维护。
+  Arch `PKGBUILD` 依赖 `pyside6`，安装 `wiithon_ng/`、`wiithon_ng.py`、
+  `wiithon_ng/translations/*.qm` 与 `/usr/bin/wiithon-ng`（旧 GTK 入口为
+  `/usr/bin/wiithon-ng-gtk`）；`debian/control` 仅保留旧 GTK3 入口并标注不再
+  积极维护。
 - 不在系统上 `sudo` 安装 Python 依赖；开发期使用 `python3 -m venv .venv`。
   PySide6 需要 `libEGL.so.1`/`libGL.so.1`，与 GTK3 无关。
 
@@ -210,7 +211,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
 4. **深色主题、键盘导航、拖放导入**（P2）。
 5. **PKGBUILD 实体安装验证**：安装布局测试只模拟 `install` 规则，发布前需在
    Arch 环境实际安装并确认 `QTranslator` 能加载
-   `/usr/share/wiithon/qt_app/translations/*.qm`。
+   `/usr/share/wiithon-ng/wiithon_ng/translations/*.qm`。
 6. **真机验收**：按 `docs/ACCEPTANCE-hardware.md` 在真实 WBFS/FAT32 介质上跑
    添加、删除、重命名、提取、格式化与取消/失败/空间不足场景。
 7. **偶发测试**：`test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
@@ -218,13 +219,13 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
 
 ## 9. 已知风险
 
-- `config` 导入副作用由 `WIITHON_CONFIG_AUTOINIT` 收敛：Qt 入口设为 0，只创建
+- `config` 导入副作用由 `WIITHON_NG_CONFIG_AUTOINIT` 收敛：Qt 入口设为 0，只创建
   目录、不删除旧库、不复制封面；旧 GTK 入口保持原行为。Qt 与旧 GTK 进程同时
   运行时，仍可能互相删除旧版本 DB。
 - `repository.sync_library()` 只在检测到分区时裁剪数据库；分区存在而
   `wiithon_wrapper ls` 失败时不会清空游戏，只更新空间数据——已由
   `tests/test_repository_sync.py` 的 `ls` 失败用例覆盖。
-- 检测脚本 `wiithon_autodetectar*.sh` 优先用 `WIITHON_WRAPPER`（Qt 侧传
+- 检测脚本 `wiithon_autodetectar*.sh` 优先用 `WIITHON_NG_WRAPPER`（Qt 侧传
   `config.WBFS_APP`），其次脚本同目录，最后才是系统安装路径；`df` 失败时空间
   字段输出 `0.0;@;0.0;@;0.0`，Qt 侧接受缺字段记录。
 - FAT32 `wbfs/` 布局（`<挂载点>/wbfs/<游戏>/*.wbfs`）由

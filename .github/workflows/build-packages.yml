@@ -72,7 +72,7 @@ jobs:
             build-essential ca-certificates dpkg-dev gettext git gzip python3 xz-utils
       - uses: actions/checkout@v5
       - name: Check the Python sources
-        run: python3 -m compileall -q qt_app wiithon_qt.py
+        run: python3 -m compileall -q wiithon_ng wiithon_ng.py
       - name: Build native helpers
         # Serial build: the wiimms-wbfs-tool targets share object files.
         run: make ${NATIVE_TARGETS}

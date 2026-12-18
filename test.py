@@ -177,7 +177,7 @@ editar_juego
 print "YA ha terminado!"
 '''
 '''
-p = subprocess.Popen("sudo /usr/local/share/wiithon/wbfs -p /dev/sdb1 add /home/makiolo/descargas/Resident\ Evil\ 4\ Wii\ Edition.iso" , shell=True , stdout=subprocess.PIPE)
+p = subprocess.Popen("sudo /usr/local/share/wiithon-ng/wbfs -p /dev/sdb1 add /home/makiolo/descargas/Resident\ Evil\ 4\ Wii\ Edition.iso" , shell=True , stdout=subprocess.PIPE)
 out = p.stdout.readlines()
 for linea in out:
     print "---------------"

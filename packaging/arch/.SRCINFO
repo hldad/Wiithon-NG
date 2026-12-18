@@ -1,9 +1,9 @@
-pkgbase = wiithon
-	pkgdesc = Gestor de particiones WBFS y copias de seguridad de Wii (GTK3 y PySide6)
-	pkgver = 1.31.r514
+pkgbase = wiithon-ng
+	pkgdesc = Gestor de particiones WBFS y copias de seguridad de Wii (Wiithon-NG, PySide6)
+	pkgver = 0.2
 	pkgrel = 1
-	url = https://github.com/hldad/wiithon
-	install = wiithon.install
+	url = https://github.com/hldad/Wiithon-NG
+	install = wiithon-ng.install
 	arch = x86_64
 	license = GPL3
 	makedepends = gcc
@@ -25,4 +25,4 @@ pkgbase = wiithon
 	depends = systemd
 	options = !debug
 
-pkgname = wiithon
+pkgname = wiithon-ng

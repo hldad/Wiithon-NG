@@ -8,8 +8,8 @@ from unittest import mock
 
 import qt_support as support
 
-from qt_app import repository
-from qt_app.main_window import MainWindow
+from wiithon_ng import repository
+from wiithon_ng.main_window import MainWindow
 
 GAME = repository.GameInfo('SMNE01', 'New Super Mario Bros. Wii', 4.5,
                            '/dev/sdb1')
@@ -19,7 +19,7 @@ class DetailsPanelTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        from qt_app.theme import apply_theme
+        from wiithon_ng.theme import apply_theme
         cls.app = support.ensure_app()
         apply_theme(cls.app)
 

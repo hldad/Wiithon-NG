@@ -299,7 +299,7 @@ msgstr "Errorea ISO irudia %s partiziora pasatzean"
 
 #: cli.py:436
 #, python-format
-msgid "wiithon no borra la ISO temporal: %s, puedes borrarla si no la necesitas"
+msgid "wiithon-ng no borra la ISO temporal: %s, puedes borrarla si no la necesitas"
 msgstr "wiithon-ek ez du aldiroko ISOa ezabatuko: %s, zuk ezabatu dezakezu behar ez baduzu"
 
 #: cli.py:438
@@ -368,16 +368,16 @@ msgstr "Guztira"
 msgid "AYUDA_CLI"
 msgstr ""
 "[ERABILERA]\n"
-"wiithon [-p /dev/sXx] [-g IDGAME] [-w /lan/bidea] [--pause] [-h|-l|-f|-a|-e|-r|-d|-i|-m|--covers|--discs]\n"
+"wiithon-ng [-p /dev/sXx] [-g IDGAME] [-w /lan/bidea] [--pause] [-h|-l|-f|-a|-e|-r|-d|-i|-m|--covers|--discs]\n"
 "\n"
 "Adibideak:\n"
-"wiithon --ls\n"
-"wiithon -m\n"
-"wiithon -r\n"
-"wiithon -a mario.iso\n"
-"wiithon -a *.iso\n"
-"wiithon -p /dev/sdb1 -l\n"
-"wiithon --partition /dev/sdb2 --game RXG957 --rename\n"
+"wiithon-ng --ls\n"
+"wiithon-ng -m\n"
+"wiithon-ng -r\n"
+"wiithon-ng -a mario.iso\n"
+"wiithon-ng -a *.iso\n"
+"wiithon-ng -p /dev/sdb1 -l\n"
+"wiithon-ng --partition /dev/sdb2 --game RXG957 --rename\n"
 "\n"
 "[KONFIGURAZIOA]\n"
 "\t-p,--partition:\tLan partizioa ezartzen du. Ezartzen ez bada atzeman edo galdetu egiten da.\n"
@@ -424,11 +424,11 @@ msgstr ""
 msgid "Espacio libre insuficiente para extraer la ISO"
 msgstr "Ez dago ISO irudiz ateratzeko behar haina leku librerik"
 
-#: gui.py:96 gui.py:1205 recursos/glade/wiithon.ui.h:86
+#: gui.py:96 gui.py:1205 recursos/glade/wiithon-ng.ui.h:86
 msgid "Renombrar"
 msgstr "Berrizendatu"
 
-#: gui.py:99 recursos/glade/wiithon.ui.h:52
+#: gui.py:99 recursos/glade/wiithon-ng.ui.h:52
 msgid "Extraer"
 msgstr "Atera"
 
@@ -449,8 +449,8 @@ msgid "Buscar en"
 msgstr "Bilatu "
 
 #: gui.py:382
-msgid "Una actualizacion de Wiithon ha cambiado la estructura de la BDD. Se han establecido las preferencias por defecto."
-msgstr "Wiithon bertsio-berritze bat datu-base egitura aldatu du. Lehenetsitako hobespenak ezarri dira."
+msgid "Una actualizacion de Wiithon-NG ha cambiado la estructura de la BDD. Se han establecido las preferencias por defecto."
+msgstr "Wiithon-NG bertsio-berritze bat datu-base egitura aldatu du. Lehenetsitako hobespenak ezarri dira."
 
 #: gui.py:422 gui.py:1183 gui.py:1892 gui.py:1935 gui.py:1943 gui.py:1949
 #: gui.py:2051 gui.py:2586
@@ -462,8 +462,8 @@ msgid "No hay particiones WBFS, se muestran los juegos de la ultima sesion."
 msgstr "Ez dago WBFS partiziorik, azken saioko jokoak erakutsiko dira."
 
 #: gui.py:505
-msgid "No puede acceder a las particiones porque el usuario que se puso en marcha wiithon no pertenecen al grupo \"disk\", se muestran los juegos de la ultima sesion."
-msgstr "Ezin dira partizioak ebatzi wiithon abiarazi duen erabiltzailea ez da \"disk\" taldeko partaide eta, azken saioko jokoak erakutsiko dira."
+msgid "No puede acceder a las particiones porque el usuario que se puso en marcha wiithon-ng no pertenecen al grupo \"disk\", se muestran los juegos de la ultima sesion."
+msgstr "Ezin dira partizioak ebatzi wiithon-ng abiarazi duen erabiltzailea ez da \"disk\" taldeko partaide eta, azken saioko jokoak erakutsiko dira."
 
 #: gui.py:520
 msgid "Se ha detectado que ninguno de tus juegos disponen de informacion extra, descargada de Internet."
@@ -576,7 +576,7 @@ msgstr "Izen berria luzeegia da, %d karaktere baino gutxiagoko testu batez saiat
 msgid "PREGUNTA:"
 msgstr "GALDERA:"
 
-#: gui.py:1076 wiithon.py:59
+#: gui.py:1076 wiithon_ng_gtk.py:59
 msgid "WARNING:"
 msgstr "KONTUZ:"
 
@@ -774,7 +774,7 @@ msgstr "Gomendagarria da aplikazioa berrabiaraztea"
 msgid "La BDD ha sido formateada."
 msgstr "Datu-basea formateatua izan da."
 
-#: gui.py:2154 recursos/glade/wiithon.ui.h:55
+#: gui.py:2154 recursos/glade/wiithon-ng.ui.h:55
 msgid "Formatear a WBFS"
 msgstr "WBFS gisa formateatu"
 
@@ -844,7 +844,7 @@ msgstr "Amaiera: %s"
 msgid "Anadir juego"
 msgstr "Gehitu jokoa"
 
-#: gui.py:2630 recursos/glade/wiithon.ui.h:38
+#: gui.py:2630 recursos/glade/wiithon-ng.ui.h:38
 msgid "Copia directa entre particiones WBFS"
 msgstr "WBFS partizio arteko kopia zuzena"
 
@@ -853,7 +853,7 @@ msgstr "WBFS partizio arteko kopia zuzena"
 msgid "Empieza %s"
 msgstr "Hasiera: %s"
 
-#: gui.py:2659 recursos/glade/wiithon.ui.h:53
+#: gui.py:2659 recursos/glade/wiithon-ng.ui.h:53
 msgid "Extraer juegos"
 msgstr "Atera jokoak"
 
@@ -994,8 +994,8 @@ msgid "Danish"
 msgstr "Daniera"
 
 #: preferencias.py:78
-msgid "Idioma de wiithon"
-msgstr "Wiithon hizkuntza"
+msgid "Idioma de wiithon-ng"
+msgstr "Wiithon-NG hizkuntza"
 
 #: preferencias.py:79
 msgid "Ruta para extraer ficheros .rar. Para descomprimir junto al .rar escriba ."
@@ -1267,121 +1267,121 @@ msgstr "VGChartz bilaketa URLa. (%s jokoaren izena da)"
 msgid "Por defecto"
 msgstr "Lehenetsia"
 
-#: recursos/glade/wiithon.ui.h:1
+#: recursos/glade/wiithon-ng.ui.h:1
 msgid "3D"
 msgstr "3D"
 
-#: recursos/glade/wiithon.ui.h:2
+#: recursos/glade/wiithon-ng.ui.h:2
 msgid "<b>Paso 2: Elegir directorio de salida</b>"
 msgstr "<b>2 urratsa: Hautatu irteera direktorioa</b>"
 
-#: recursos/glade/wiithon.ui.h:3
+#: recursos/glade/wiithon-ng.ui.h:3
 msgid "<b>Paso 3: Elegir formato de salida</b>"
 msgstr "<b>2 urratsa: Hautatu irteera formatua</b>"
 
-#: recursos/glade/wiithon.ui.h:4
+#: recursos/glade/wiithon-ng.ui.h:4
 msgid "<b>Paso1: Elegir archivo de origen</b>"
 msgstr "<b>1 urratsa: Jatorri artxiboa hautatu</b>"
 
-#: recursos/glade/wiithon.ui.h:5
+#: recursos/glade/wiithon-ng.ui.h:5
 msgid "<b>Paso1: Elige cuantos juegos quieres extraer</b>"
 msgstr "<b>1 urratsa: Hautatu zenbat joko atera nahi dituzun</b>"
 
-#: recursos/glade/wiithon.ui.h:6
+#: recursos/glade/wiithon-ng.ui.h:6
 msgid "<small><i>* = algunas opciones requieren reiniciar.</i></small>"
 msgstr "<small><i>* = zenbait aukerak berrabiaraztea eskatzen dute.</i></small>"
 
-#: recursos/glade/wiithon.ui.h:7
+#: recursos/glade/wiithon-ng.ui.h:7
 #, fuzzy
 msgid "Abre la carpeta donde se almacenan las caratulas 3D descargadas"
 msgstr "Karatulak biltzen diren direktorioa ireki"
 
-#: recursos/glade/wiithon.ui.h:8
+#: recursos/glade/wiithon-ng.ui.h:8
 #, fuzzy
 msgid "Abre la carpeta donde se almacenan las caratulas completas a doble cara"
 msgstr "Karatulak biltzen diren direktorioa ireki"
 
-#: recursos/glade/wiithon.ui.h:9
+#: recursos/glade/wiithon-ng.ui.h:9
 msgid "Abre la carpeta donde se almacenan las caratulas descargadas"
 msgstr "Karatulak biltzen diren direktorioa ireki"
 
-#: recursos/glade/wiithon.ui.h:10
+#: recursos/glade/wiithon-ng.ui.h:10
 #, fuzzy
 msgid "Abre la carpeta donde se almacenan las disc-art customizados"
 msgstr "Deskargatutako disko-arteak biltzen diren direktorioa ireki"
 
-#: recursos/glade/wiithon.ui.h:11
+#: recursos/glade/wiithon-ng.ui.h:11
 msgid "Abre la carpeta donde se almacenan las disc-art descargadas"
 msgstr "Deskargatutako disko-arteak biltzen diren direktorioa ireki"
 
-#: recursos/glade/wiithon.ui.h:12
+#: recursos/glade/wiithon-ng.ui.h:12
 msgid "Abrir carpeta de caratulas"
 msgstr "Ireki karatula karpeta"
 
-#: recursos/glade/wiithon.ui.h:13
+#: recursos/glade/wiithon-ng.ui.h:13
 #, fuzzy
 msgid "Abrir carpeta de caratulas 3D"
 msgstr "Ireki karatula karpeta"
 
-#: recursos/glade/wiithon.ui.h:14
+#: recursos/glade/wiithon-ng.ui.h:14
 msgid "Abrir carpeta de disc-art"
 msgstr "Ireki disko-arte karpeta"
 
-#: recursos/glade/wiithon.ui.h:15
+#: recursos/glade/wiithon-ng.ui.h:15
 #, fuzzy
 msgid "Abrir carpeta de disc-art custom"
 msgstr "Ireki disko-arte karpeta"
 
-#: recursos/glade/wiithon.ui.h:16
+#: recursos/glade/wiithon-ng.ui.h:16
 #, fuzzy
 msgid "Abrir carpetas de caratulas completas"
 msgstr "Ireki karatula karpeta"
 
-#: recursos/glade/wiithon.ui.h:17
+#: recursos/glade/wiithon-ng.ui.h:17
 msgid "Acerca de ..."
 msgstr "Honi buruz ..."
 
-#: recursos/glade/wiithon.ui.h:18
+#: recursos/glade/wiithon-ng.ui.h:18
 msgid "Actualiza la informacion de los juegos con BDD de Internet."
 msgstr "Eguneratu jokoen argibideak Interneteko datu-basearekin."
 
-#: recursos/glade/wiithon.ui.h:19
+#: recursos/glade/wiithon-ng.ui.h:19
 msgid "Aniade un nuevo juego de Wii, a partir de una imagen ISO, que opcionalmente puede estar comprimida en RAR."
 msgstr "Gehitu Wii joko berri bat, aukeran RAR bezala konprimiturik egon daitekeen, ISO irudi batetik"
 
-#: recursos/glade/wiithon.ui.h:20
+#: recursos/glade/wiithon-ng.ui.h:20
 msgid "Aniadir directorio"
 msgstr "Gehitu direktorioa"
 
-#: recursos/glade/wiithon.ui.h:21
+#: recursos/glade/wiithon-ng.ui.h:21
 msgid "Apoya el proyecto con donaciones!"
 msgstr "Dohaintza bidez proiektua lagundu!"
 
-#: recursos/glade/wiithon.ui.h:22
+#: recursos/glade/wiithon-ng.ui.h:22
 msgid "Asistente para particiones WBFS. Le aparecera una lista de particiones, (solamente FAT32) de la cual, debera elegir una."
 msgstr "WBFS partizio morroia. PArtizio zerrenda bat bistaraziko zaizu (FAT32 bakarrik), eta horietatik bat hautatu beharko duzu."
 
-#: recursos/glade/wiithon.ui.h:23
+#: recursos/glade/wiithon-ng.ui.h:23
 msgid "Borra el juego seleccionado."
 msgstr "Ezabatu hautatutako jokoa."
 
-#: recursos/glade/wiithon.ui.h:24
+#: recursos/glade/wiithon-ng.ui.h:24
 msgid "Borrar"
 msgstr "Ezabatu"
 
-#: recursos/glade/wiithon.ui.h:25
+#: recursos/glade/wiithon-ng.ui.h:25
 msgid "Busca en todos los discos duros, particiones de tipo WBFS"
 msgstr "Bilatu disko gogor guztietan WBFS motako partizioak"
 
-#: recursos/glade/wiithon.ui.h:26
+#: recursos/glade/wiithon-ng.ui.h:26
 msgid "Buscadores"
 msgstr "Bilatzaileak"
 
-#: recursos/glade/wiithon.ui.h:27
+#: recursos/glade/wiithon-ng.ui.h:27
 msgid "Cambia el nombre del juego seleccionado. Este es el nombre con el que apareceran en los loaders."
 msgstr "Aldatu hautatutako jokoaren izena. Hau da abiarazleetan agertuko den izena."
 
-#: recursos/glade/wiithon.ui.h:28
+#: recursos/glade/wiithon-ng.ui.h:28
 msgid ""
 "Caratula del disco.\n"
 "Por defecto: 160x160"
@@ -1389,7 +1389,7 @@ msgstr ""
 "Diskoaren karatula.\n"
 "Lehenespena: 160x160"
 
-#: recursos/glade/wiithon.ui.h:30
+#: recursos/glade/wiithon-ng.ui.h:30
 msgid ""
 "Caratula del juego.\n"
 "Por defecto: 160x224"
@@ -1397,245 +1397,245 @@ msgstr ""
 "Jokoaren karatula.\n"
 "Lehenespena: 160x224"
 
-#: recursos/glade/wiithon.ui.h:32
+#: recursos/glade/wiithon-ng.ui.h:32
 msgid "Caratulas"
 msgstr "Karatulak"
 
-#: recursos/glade/wiithon.ui.h:33
+#: recursos/glade/wiithon-ng.ui.h:33
 msgid "Clasificar"
 msgstr "Sailkatu"
 
-#: recursos/glade/wiithon.ui.h:34
+#: recursos/glade/wiithon-ng.ui.h:34
 msgid "Configura las preferencias."
 msgstr "Konfiguratu hobespenak."
 
-#: recursos/glade/wiithon.ui.h:35
+#: recursos/glade/wiithon-ng.ui.h:35
 msgid "Conversor"
 msgstr "Bihurtzailea"
 
-#: recursos/glade/wiithon.ui.h:36
+#: recursos/glade/wiithon-ng.ui.h:36
 msgid "Conversor de imagenes"
 msgstr "Irudi bihurtzailea"
 
-#: recursos/glade/wiithon.ui.h:37
+#: recursos/glade/wiithon-ng.ui.h:37
 msgid "Copia directa de particion a particion"
 msgstr "Partiziotik partiziora kopia zuzena"
 
-#: recursos/glade/wiithon.ui.h:39
+#: recursos/glade/wiithon-ng.ui.h:39
 msgid "Copia disco a disco"
 msgstr "Diskotik diskora kopia"
 
-#: recursos/glade/wiithon.ui.h:40
-msgid "Copia en 2 carpetas de destino, todo el conjunto de caratulas y de disc-art que esta siendo amacenado en los directorios de trabajo de wiithon."
-msgstr "Kopiatu 2 helburu karpetatan wiithon lan direktorioan biltegiratzen ari diren karatula eta disko-arte bilduma osoa."
+#: recursos/glade/wiithon-ng.ui.h:40
+msgid "Copia en 2 carpetas de destino, todo el conjunto de caratulas y de disc-art que esta siendo amacenado en los directorios de trabajo de wiithon-ng."
+msgstr "Kopiatu 2 helburu karpetatan wiithon-ng lan direktorioan biltegiratzen ari diren karatula eta disko-arte bilduma osoa."
 
-#: recursos/glade/wiithon.ui.h:41
+#: recursos/glade/wiithon-ng.ui.h:41
 msgid "Copiar el juego seleccionado*"
 msgstr "Kopiatu hautatutako jokoa*"
 
-#: recursos/glade/wiithon.ui.h:42
+#: recursos/glade/wiithon-ng.ui.h:42
 msgid "Copiar todos los juegos*"
 msgstr "Kopiatu joko guztiak*"
 
-#: recursos/glade/wiithon.ui.h:43
+#: recursos/glade/wiithon-ng.ui.h:43
 #, fuzzy
 msgid "Covers to Folder"
 msgstr "Bihurtzailea"
 
-#: recursos/glade/wiithon.ui.h:44
+#: recursos/glade/wiithon-ng.ui.h:44
 msgid "Custom"
 msgstr "Pertsonalizatua"
 
-#: recursos/glade/wiithon.ui.h:45
+#: recursos/glade/wiithon-ng.ui.h:45
 #, fuzzy
 msgid "Disc-art to Folder"
 msgstr "Disko-artea"
 
-#: recursos/glade/wiithon.ui.h:46
+#: recursos/glade/wiithon-ng.ui.h:46
 msgid "Donate"
 msgstr "Dohaintza egin"
 
-#: recursos/glade/wiithon.ui.h:47
+#: recursos/glade/wiithon-ng.ui.h:47
 msgid "El juego seleccionado"
 msgstr "Hautatutako jokoa."
 
-#: recursos/glade/wiithon.ui.h:48
+#: recursos/glade/wiithon-ng.ui.h:48
 msgid "Elegir archivo de origen"
 msgstr "Hautatu jatorri artxiboa"
 
-#: recursos/glade/wiithon.ui.h:49
+#: recursos/glade/wiithon-ng.ui.h:49
 msgid "Elegir directorio de salida"
 msgstr "Hautatu irteera direktorio bat"
 
-#: recursos/glade/wiithon.ui.h:50
+#: recursos/glade/wiithon-ng.ui.h:50
 msgid "Empezar"
 msgstr "Hasi"
 
-#: recursos/glade/wiithon.ui.h:51
+#: recursos/glade/wiithon-ng.ui.h:51
 msgid "Extrae de la particion WBFS el juego seleccionado a una imagen ISO."
 msgstr "Atera WBFS partiziotik hautatutako jokoa ISO irudi batera."
 
-#: recursos/glade/wiithon.ui.h:54
+#: recursos/glade/wiithon-ng.ui.h:54
 msgid "Formatear BDD"
 msgstr "Datu-basea formateatu"
 
-#: recursos/glade/wiithon.ui.h:56
-msgid "Formatear la BDD de Wiithon. Cuidado, poque se borraran todas las preferencias y toda la informacion de los juegos."
-msgstr "Wiithon datu-basea formateatu. Kontuz, hobespen guztiak eta jokoetako informazio guztia ezabatuko da."
+#: recursos/glade/wiithon-ng.ui.h:56
+msgid "Formatear la BDD de Wiithon-NG. Cuidado, poque se borraran todas las preferencias y toda la informacion de los juegos."
+msgstr "Wiithon-NG datu-basea formateatu. Kontuz, hobespen guztiak eta jokoetako informazio guztia ezabatuko da."
 
-#: recursos/glade/wiithon.ui.h:57
+#: recursos/glade/wiithon-ng.ui.h:57
 msgid "Full"
 msgstr "Osoa"
 
-#: recursos/glade/wiithon.ui.h:58
+#: recursos/glade/wiithon-ng.ui.h:58
 msgid "General"
 msgstr "Orokorra"
 
-#: recursos/glade/wiithon.ui.h:59
+#: recursos/glade/wiithon-ng.ui.h:59
 msgid "Hace copias directas de juegos entre particiones WBFS."
 msgstr "WBFS partizioen artean kopia zuzenak egiten ditu."
 
-#: recursos/glade/wiithon.ui.h:60
+#: recursos/glade/wiithon-ng.ui.h:60
 msgid "Herramientas y utilidades"
 msgstr "Lanabes eta tresnak"
 
-#: recursos/glade/wiithon.ui.h:61
+#: recursos/glade/wiithon-ng.ui.h:61
 msgid "ISO - Formato para grabacion. Ocupa mucho innecesariamente."
 msgstr "ISO - Grabaketa formatua. Behar gabe asko okupatzen du."
 
-#: recursos/glade/wiithon.ui.h:62
+#: recursos/glade/wiithon-ng.ui.h:62
 msgid "Informacion WiiTDB"
 msgstr "WiiTDB argibideak"
 
-#: recursos/glade/wiithon.ui.h:63
-msgid "Informacion sobre Wiithon"
-msgstr "Wiithon buruz argibideak"
+#: recursos/glade/wiithon-ng.ui.h:63
+msgid "Informacion sobre Wiithon-NG"
+msgstr "Wiithon-NG buruz argibideak"
 
-#: recursos/glade/wiithon.ui.h:64
+#: recursos/glade/wiithon-ng.ui.h:64
 msgid "Lista de juegos de la particion seleccionada."
 msgstr "Hautatutako partizioko jokoen zerrenda."
 
-#: recursos/glade/wiithon.ui.h:65
+#: recursos/glade/wiithon-ng.ui.h:65
 msgid "Mostrar caratula a doble cara."
 msgstr "Bistarazi karatula orri bikoitzean"
 
-#: recursos/glade/wiithon.ui.h:66
+#: recursos/glade/wiithon-ng.ui.h:66
 msgid "Mostrar caratula en 3D"
 msgstr "Bistarazi karatula 3D-n"
 
-#: recursos/glade/wiithon.ui.h:67
+#: recursos/glade/wiithon-ng.ui.h:67
 msgid "Mostrar caratula plana"
 msgstr "Bistarazi karatula laua"
 
-#: recursos/glade/wiithon.ui.h:68
+#: recursos/glade/wiithon-ng.ui.h:68
 msgid "Mostrar disco customizado"
 msgstr "Bistarazi pertsonalizatutako diskoa"
 
-#: recursos/glade/wiithon.ui.h:69
+#: recursos/glade/wiithon-ng.ui.h:69
 msgid "Mostrar disco original"
 msgstr "Bistarazi jatorrizko diskoa"
 
-#: recursos/glade/wiithon.ui.h:70
-msgid "No cierre wiithon mientras esta animacion indique actividad"
-msgstr "Ez wiithon itxi animazio hau mugitzen den bitartean"
+#: recursos/glade/wiithon-ng.ui.h:70
+msgid "No cierre wiithon-ng mientras esta animacion indique actividad"
+msgstr "Ez wiithon-ng itxi animazio hau mugitzen den bitartean"
 
-#: recursos/glade/wiithon.ui.h:71
+#: recursos/glade/wiithon-ng.ui.h:71
 msgid "Normal"
 msgstr "Normala"
 
-#: recursos/glade/wiithon.ui.h:72
+#: recursos/glade/wiithon-ng.ui.h:72
 msgid "Nota, la copia no sobreescribire nada, solo copia juegos que no tenga el destino"
 msgstr "Oharra, kopiak ez du ezer gainidazten, helburuan ez dauden jokoak bakarrik kopiatzen ditu"
 
-#: recursos/glade/wiithon.ui.h:73
+#: recursos/glade/wiithon-ng.ui.h:73
 msgid "Nuevo"
 msgstr "Berria"
 
-#: recursos/glade/wiithon.ui.h:74
+#: recursos/glade/wiithon-ng.ui.h:74
 msgid "Numero de juegos con alguna informacion obtenida de internet"
 msgstr "Internetetik jasotako argibideak dituzten joko kopurua."
 
-#: recursos/glade/wiithon.ui.h:75
+#: recursos/glade/wiithon-ng.ui.h:75
 msgid "Numero de juegos que no tienen caratula."
 msgstr "Karatularik ez duen joko kopurua."
 
-#: recursos/glade/wiithon.ui.h:76
+#: recursos/glade/wiithon-ng.ui.h:76
 msgid "Numero de juegos sin caratula del disco."
 msgstr "Disko karatularik ez duen joko kopurua."
 
-#: recursos/glade/wiithon.ui.h:77
+#: recursos/glade/wiithon-ng.ui.h:77
 msgid "Numero de particiones WBFS detectado"
 msgstr "Atzemandako WBFS partizio kopurua"
 
-#: recursos/glade/wiithon.ui.h:78
+#: recursos/glade/wiithon-ng.ui.h:78
 msgid "Original"
 msgstr "Jatorrizkoa"
 
-#: recursos/glade/wiithon.ui.h:79
+#: recursos/glade/wiithon-ng.ui.h:79
 msgid "Particiones autodetectadas como de tipo WBFS"
 msgstr "WBFS motakoak bezala atzemandako partizioak"
 
-#: recursos/glade/wiithon.ui.h:80
+#: recursos/glade/wiithon-ng.ui.h:80
 msgid "Permite seleccionar un directorio del cual se aniadiran todos los juegos de Wii que se encuentren recursivamente."
 msgstr "Aurkitzen diren Wii joko guztiak errekurtsiboki ipiniko diren direktorioa hautatzeko aukera ematen du."
 
-#: recursos/glade/wiithon.ui.h:81
+#: recursos/glade/wiithon-ng.ui.h:81
 msgid "Preferencias"
 msgstr "Hobespenak"
 
-#: recursos/glade/wiithon.ui.h:82
-msgid "Realiza conversiones de los archivos soportados por Wiithon."
+#: recursos/glade/wiithon-ng.ui.h:82
+msgid "Realiza conversiones de los archivos soportados por Wiithon-NG."
 msgstr "Wiithon-ek onartzen dituen artxibo bihurketak egiten ditu."
 
-#: recursos/glade/wiithon.ui.h:83
+#: recursos/glade/wiithon-ng.ui.h:83
 msgid "Refrescar WBFS"
 msgstr "WBFS freskatu"
 
-#: recursos/glade/wiithon.ui.h:84
+#: recursos/glade/wiithon-ng.ui.h:84
 msgid "Renombra todos los juegos de la particion seleccionada en funcion del idioma principal y auxiliar seleccionado en preferencias. Los nombres son obtenidos de la informacion WiiTDB."
 msgstr "Hautatutako direktorioko joko guztiak hobespenetako lehenengo hizkuntza eta gehigarrian oinarritua. Izenak WiiTDB argibideetatik eskuratzen dira."
 
-#: recursos/glade/wiithon.ui.h:85
+#: recursos/glade/wiithon-ng.ui.h:85
 msgid "Renombrado masivo"
 msgstr "Berrizendatze masiboa"
 
-#: recursos/glade/wiithon.ui.h:87
+#: recursos/glade/wiithon-ng.ui.h:87
 msgid "Selecciona la particion de destino:"
 msgstr "Hautatu helburu partizioa:"
 
-#: recursos/glade/wiithon.ui.h:88
+#: recursos/glade/wiithon-ng.ui.h:88
 msgid "TEXTO_LICENCIA"
 msgstr ""
-"Wiithon software librea da; zabaldu eta eraldatu dezakezu Free Software \n"
+"Wiithon-NG software librea da; zabaldu eta eraldatu dezakezu Free Software \n"
 "Foundation-ek argitaratzen duen lizentzia publiko orokorrak ezartzen dituen \n"
 "baldintzetan; Bai lizentziaren 2. bertsioan, edo (Zure aukeran) edozein bertsio \n"
-"berriagoetan. Wiithon erabilgarri egingo zaizun  esperantzan zabaltzen da, \n"
+"berriagoetan. Wiithon-NG erabilgarri egingo zaizun  esperantzan zabaltzen da, \n"
 "baina INOLAKO BERMERIK GABE;  ez du ere xede bereizi baterako egokitasuna \n"
 "ez eta merkataritza berme inpliziturik. Xehetasun gehiagorako ikusi GNU \n"
 "lizentzia publiko orokorra. Wiithon-ekin batera GNU lizentzia publiko orokorraren \n"
 " kopia bat jaso izen beharko zenuke; hala ez balitz idatz ezazu honen berri emanez:Free Software Foundation, Inc.,51 Franklin St, Fifth Floor, Boston, MA 02110-1301  USA "
 
-#: recursos/glade/wiithon.ui.h:89
+#: recursos/glade/wiithon-ng.ui.h:89
 msgid "Todos los juegos"
 msgstr "Joko guztiak"
 
-#: recursos/glade/wiithon.ui.h:90
+#: recursos/glade/wiithon-ng.ui.h:90
 msgid "Un gestor de particiones WBFS facil de usar"
 msgstr "Erabiltzeko erraza den WBFS partizio kudeatzaile bat"
 
-#: recursos/glade/wiithon.ui.h:91
+#: recursos/glade/wiithon-ng.ui.h:91
 msgid "WBFS - Loaders que usan FAT. (basado en wbfs_file). No mantiene la integridad"
 msgstr "WBFS - FAT erabiltzen duten abiarazleak. (wbfs_file-n oinarritua). Ez du integritatea mantentzen"
 
-#: recursos/glade/wiithon.ui.h:93
+#: recursos/glade/wiithon-ng.ui.h:93
 msgid "WDF - Buena compresion (por Dirk Clemens). 100% Fiable"
 msgstr "WDF - Konpresio hona (Dirk Clemens-ek eginda). 100% Fidagarria"
 
-#: recursos/glade/wiithon.ui.h:94
+#: recursos/glade/wiithon-ng.ui.h:94
 msgid "WiiTDB"
 msgstr "WiiTDB"
 
-#: recursos/glade/wiithon.ui.h:95
+#: recursos/glade/wiithon-ng.ui.h:95
 msgid "caratulas a SD"
 msgstr "karatulak SD-ra"
 
@@ -1912,23 +1912,23 @@ msgstr "XML baliogabea"
 msgid "No existe el XML"
 msgstr "Ez dago XML"
 
-#: wiithon.py:39
+#: wiithon_ng_gtk.py:39
 msgid "Necesitas tener instalado pyGTK o GTKv2"
 msgstr "pyGTK edo GTKv2 instalaturik izan behar duzu"
 
-#: wiithon.py:64
-msgid "Ya tienes Wiithon abierto"
-msgstr "Dagoeneko Wiithon irekia dago"
+#: wiithon_ng_gtk.py:64
+msgid "Ya tienes Wiithon-NG abierto"
+msgstr "Dagoeneko Wiithon-NG irekia dago"
 
-#: wiithon.py:75
-msgid "Instala wiithon, no lo ejecute desde ./wiithon.py"
-msgstr "Wiithon instalatu, ez ./wiithon.py abiarazi"
+#: wiithon_ng_gtk.py:75
+msgid "Instala wiithon-ng, no lo ejecute desde ./wiithon_ng_gtk.py"
+msgstr "Wiithon-NG instalatu, ez ./wiithon_ng_gtk.py abiarazi"
 
-#: wiithon.py:129
+#: wiithon_ng_gtk.py:129
 msgid "Programa ejecutado con las opciones incorrectas."
 msgstr "Programa okerreko aukerekin exekutatu da."
 
-#: wiithon.py:133
+#: wiithon_ng_gtk.py:133
 msgid "Interrumpido por el usuario"
 msgstr "Erabiltzaileak etenda."
 

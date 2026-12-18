@@ -4,7 +4,7 @@
 '''Translation loading for the PySide6 front-end.
 
 The Qt interface ships its own ``.ts`` sources and compiled ``.qm`` catalogues
-under ``qt_app/translations/``.  This module only uses Qt's built-in
+under ``wiithon_ng/translations/``.  This module only uses Qt's built-in
 ``QTranslator`` machinery: no gettext and no extra dependency is involved, so
 the legacy GTK translations in ``po/`` stay untouched.
 
@@ -23,7 +23,7 @@ TRANSLATIONS_DIR = os.path.join(
 LANGUAGE_PREF = 'APPLICATION_LANGUAGE'
 SYSTEM_LANGUAGE = 'system'
 DEFAULT_LANGUAGE = 'en'
-CATALOGUE_PREFIX = 'wiithon'
+CATALOGUE_PREFIX = 'wiithon_ng'
 
 # Translators must outlive this call, otherwise Qt uninstalls them as soon as
 # the Python wrappers are collected.
@@ -114,5 +114,5 @@ def remove_translators(app):
 
 def _saved_preference():
     # Imported lazily: this module must stay importable without a database.
-    from qt_app import repository
+    from wiithon_ng import repository
     return repository.get_preference(LANGUAGE_PREF, DEFAULT_LANGUAGE)

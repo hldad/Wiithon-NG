@@ -34,7 +34,7 @@ def App():
         util.configurarLenguaje(prefs.APPLICATION_LANGUAGE)
         
         try:
-            # cuenta otras instancias de wiithon (excluyendo este proceso)
+            # cuenta otras instancias de wiithon-ng (excluyendo este proceso)
             comando = "ps -eo pid=,args="
             num_wiithonActivo = 0
             for linea in util.getSTDOUT_iterador(comando):
@@ -47,11 +47,11 @@ def App():
                 if not tokens:
                     continue
                 programa = os.path.basename(tokens[0])
-                if programa == 'wiithon':
+                if programa == 'wiithon-ng':
                     num_wiithonActivo += 1
                 elif programa.startswith('python'):
                     argumentos = [os.path.basename(t) for t in tokens[1:3]]
-                    if 'wiithon.py' in argumentos or 'wiithon' in argumentos:
+                    if 'wiithon_ng_gtk.py' in argumentos or 'wiithon-ng' in argumentos:
                         num_wiithonActivo += 1
         except: # Possible side effects -> let multiple instances
             num_wiithonActivo = 0
@@ -63,7 +63,7 @@ def App():
             window.connect("destroy", lambda x: gtk.main_quit())
             window.set_border_width(10)
             etiqueta = gtk.Label()
-            etiqueta.set_text("<b>%s.</b>" % _("Ya tienes Wiithon abierto"))
+            etiqueta.set_text("<b>%s.</b>" % _("Ya tienes Wiithon-NG abierto"))
             etiqueta.set_use_markup(True)
             etiqueta.set_alignment(0.5 , 0.5)
             etiqueta.set_margin_start(40)
@@ -75,7 +75,7 @@ def App():
             sys.exit(1)
 
         if os.path.exists(os.path.join(config.WIITHON_FILES , ".bzr")):
-            print(_("Instala wiithon, no lo ejecute desde ./wiithon.py"))
+            print(_("Instala wiithon-ng, no lo ejecute desde ./wiithon_ng_gtk.py"))
             sys.exit(1)
 
         options, arguments = getopt.getopt(sys.argv[1:],

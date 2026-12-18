@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 # vim: set fileencoding=utf-8 :
 
-'''SQLAlchemy schema of the legacy Wiithon library (games and WIITDB data).
+'''SQLAlchemy schema of the legacy Wiithon-NG library (games and WIITDB data).
 
 Documentación: http://www.sqlalchemy.org/docs/05/ormtutorial.html
 #define-and-create-a-table

@@ -7,8 +7,8 @@ import unittest
 
 import qt_support as support
 
-from qt_app import repository
-from qt_app.settings_dialog import SettingsDialog
+from wiithon_ng import repository
+from wiithon_ng.settings_dialog import SettingsDialog
 
 
 class SettingsDialogTest(unittest.TestCase):

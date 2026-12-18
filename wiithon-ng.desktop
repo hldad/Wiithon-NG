@@ -1,8 +1,8 @@
 [Desktop Entry]
-Name=Wiithon
+Name=Wiithon-NG
 Terminal=false
-Exec=/usr/bin/wiithon
-Icon=/usr/share/pixmaps/wiithon.svg
+Exec=/usr/bin/wiithon-ng
+Icon=/usr/share/pixmaps/wiithon-ng.svg
 Type=Application
 Categories=GNOME;Application;Game;
 StartupNotify=true

@@ -5,7 +5,7 @@
 
 import pytest
 
-from qt_app.tasks import (
+from wiithon_ng.tasks import (
     Invocation, JobKind, Priority, Task, Toolchain, UnsupportedOperation,
     build_invocation,
 )

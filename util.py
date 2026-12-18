@@ -265,7 +265,7 @@ def descargarImagen(url, destino, type = "image/png"):
         conn = http.client.HTTPConnection(dominio)
 
         VER, REV = getVersionRevision()
-        useragent = "wiithon %s r%s" % (VER, REV)
+        useragent = "wiithon-ng %s r%s" % (VER, REV)
 
         params = None
         headers =   {
@@ -623,7 +623,7 @@ def check_gids():
 
 def getVersionRevision():
     '''``(VERSION, REVISION)`` from the installed docs or ``('?', '')``.'''
-    for directorio in ('/usr/share/doc/wiithon', os.path.join(config.WIITHON_FILES, 'doc')):
+    for directorio in ('/usr/share/doc/wiithon-ng', os.path.join(config.WIITHON_FILES, 'doc')):
         fichero_revision = os.path.join(directorio, 'REVISION')
         fichero_version = os.path.join(directorio, 'VERSION')
         if os.path.exists(fichero_revision) and os.path.exists(fichero_version):

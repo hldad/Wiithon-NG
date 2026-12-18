@@ -1,13 +1,13 @@
 post_install() {
 	cat <<'EOF'
-Wiithon se ha instalado.
+Wiithon-NG se ha instalado.
 
 Para poder gestionar discos WBFS el usuario debe pertenecer al grupo "disk":
   sudo gpasswd -a <usuario> disk
 (y volver a iniciar la sesion)
 
 Si la descarga de datos de WiiTDB falla, se puede configurar un proxy
-(http_proxy/https_proxy) antes de arrancar wiithon.
+(http_proxy/https_proxy) antes de arrancar wiithon-ng.
 EOF
 }
 

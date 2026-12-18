@@ -5,8 +5,8 @@ SIN_DATOS="0.0${SEPARADOR}0.0${SEPARADOR}0.0"
 
 # Rutas sobreescribibles: permiten probar el script con tablas falsas, sin
 # hardware, y por defecto son las del sistema.
-PARTICIONES="${WIITHON_PROC_PARTITIONS:-/proc/partitions}"
-MONTURAS="${WIITHON_PROC_MOUNTS:-/proc/mounts}"
+PARTICIONES="${WIITHON_NG_PROC_PARTITIONS:-/proc/partitions}"
+MONTURAS="${WIITHON_NG_PROC_MOUNTS:-/proc/mounts}"
 
 # = 1 --> SI tienes udevadm
 # = 0 --> NO tienes udevadm

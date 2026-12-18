@@ -13,8 +13,8 @@ import zipfile
 import pytest
 from sqlalchemy.orm import Session, sessionmaker
 
-from qt_app import repository, wiitdb_import
-from qt_app.wiitdb_import import (
+from wiithon_ng import repository, wiitdb_import
+from wiithon_ng.wiitdb_import import (
     WiiTdbCancelled, WiiTdbDownloadError, WiiTdbImportError,
     WiiTdbValidationError,
 )

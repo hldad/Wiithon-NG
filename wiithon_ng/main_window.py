@@ -8,9 +8,9 @@ a details panel on the right. Refresh work runs in a worker thread so the UI
 stays responsive while drives are probed.
 
 Write operations use two paths: add/extract go through the shared task queue
-(``qt_app.tasks``) so they can report progress and be cancelled, while rename,
+(``wiithon_ng.tasks``) so they can report progress and be cancelled, while rename,
 delete, format, 1:1 clone and image conversion call the transactional helpers
-of ``qt_app.repository`` in a worker thread, also behind a progress dialog
+of ``wiithon_ng.repository`` in a worker thread, also behind a progress dialog
 whose Cancel button stops the bundled tool. Clone and conversion report the
 percentages printed by the helper; the other helpers keep an indeterminate
 dialog. The window allows only one write operation at a time and keeps
@@ -48,16 +48,16 @@ from PySide6.QtWidgets import (
 )
 
 import config
-from qt_app import cover_ui, repository, wiitdb_import, wiitdb_ui
-from qt_app.models import GameTableModel
-from qt_app.settings_dialog import SEARCH_ENGINES, SettingsDialog
-from qt_app.task_qt import TaskBridge
-from qt_app.tasks import (
+from wiithon_ng import cover_ui, repository, wiitdb_import, wiitdb_ui
+from wiithon_ng.models import GameTableModel
+from wiithon_ng.settings_dialog import SEARCH_ENGINES, SettingsDialog
+from wiithon_ng.task_qt import TaskBridge
+from wiithon_ng.tasks import (
     JobKind, Priority, Task, TaskManager, TaskStatus, Toolchain,
     ToolUnavailable, require_tool, tool_available,
 )
 
-APP_TITLE = 'Wiithon'
+APP_TITLE = 'Wiithon-NG'
 
 DEVICE_PREF = 'device_seleccionado'
 IDGAME_PREF = 'idgame_seleccionado'
@@ -373,7 +373,7 @@ class MainWindow(QMainWindow):
         self.wiitdb_import_action.triggered.connect(self.import_wiitdb_file)
 
         self.settings_action = QAction(self.tr('Settings…'), self)
-        self.settings_action.setToolTip(self.tr('Configure Wiithon'))
+        self.settings_action.setToolTip(self.tr('Configure Wiithon-NG'))
         self.settings_action.triggered.connect(self._show_settings)
 
         about = QAction(self.tr('About'), self)
@@ -537,7 +537,7 @@ class MainWindow(QMainWindow):
 
         self.empty_subtitle = QLabel(
             self.tr('Connect a WBFS or FAT32 drive, then rescan. '
-                    'Wiithon stores its library in your home folder.'))
+                    'Wiithon-NG stores its library in your home folder.'))
         self.empty_subtitle.setObjectName('emptySubtitle')
         self.empty_subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.empty_subtitle.setWordWrap(True)
@@ -1300,7 +1300,7 @@ class MainWindow(QMainWindow):
             self.empty_title.setText(self.tr('No WBFS partition found'))
             self.empty_subtitle.setText(
                 self.tr('Connect a WBFS or FAT32 drive, then rescan. '
-                        'Wiithon stores its library in your home folder.'))
+                        'Wiithon-NG stores its library in your home folder.'))
             self.empty_button.setText(self.tr('Scan again'))
         elif text:
             self.empty_title.setText(self.tr('No matching games'))
@@ -2799,7 +2799,7 @@ class MainWindow(QMainWindow):
         dialog = QProgressDialog(self)
         dialog.setLabelText(title)
         dialog.setRange(0, 0)
-        dialog.setWindowTitle(self.tr('Wiithon'))
+        dialog.setWindowTitle(self.tr('Wiithon-NG'))
         dialog.setWindowModality(Qt.WindowModality.WindowModal)
         dialog.setMinimumDuration(0)
         dialog.setAutoClose(False)
@@ -3321,7 +3321,7 @@ class MainWindow(QMainWindow):
         if dialog.language_changed:
             QMessageBox.information(
                 self, self.tr('Restart required'),
-                self.tr('Language changes take effect after Wiithon is '
+                self.tr('Language changes take effect after Wiithon-NG is '
                         'restarted.'))
         # Provider, language, sizes, default kinds, the thumbnail switch and
         # the cache folder all live in the same preferences table; reload them
@@ -3333,8 +3333,8 @@ class MainWindow(QMainWindow):
     def _show_about(self):
         QMessageBox.about(
             self,
-            self.tr('About Wiithon'),
-            self.tr('<b>Wiithon</b> %s %s<br><br>Wii backup manager rebuilt with PySide6.<br>Database: %s<br>Library folder: %s')
+            self.tr('About Wiithon-NG'),
+            self.tr('<b>Wiithon-NG</b> %s %s<br><br>Wii backup manager rebuilt with PySide6.<br>Database: %s<br>Library folder: %s')
             % (config.VER, config.REV, config.URI_ENGINE.replace('sqlite:///', ''),
                config.HOME_WIITHON))
 

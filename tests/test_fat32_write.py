@@ -30,7 +30,7 @@ import time
 import pytest
 
 import config
-from qt_app import repository
+from wiithon_ng import repository
 from wiitdb_schema import Juego, Particion
 
 DEVICE = '/dev/sdf1'

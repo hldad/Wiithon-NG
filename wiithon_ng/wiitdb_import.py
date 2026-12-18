@@ -10,7 +10,7 @@ Qt front-end (or a CLI) can drive it without importing GTK.
 
 Typical use::
 
-    from qt_app import wiitdb_import
+    from wiithon_ng import wiitdb_import
 
     stats = wiitdb_import.update_wiitdb(
         url='https://www.gametdb.com/wiitdb.zip',
@@ -67,7 +67,7 @@ DEFAULT_RETRY_DELAY = 1.0
 MIN_VERSION = 1
 _CHUNK = 128 * 1024
 _MAX_ERRORS = 100
-_USER_AGENT = 'wiithon/wiitdb-import'
+_USER_AGENT = 'wiithon-ng/wiitdb-import'
 
 
 class WiiTdbError(Exception):
@@ -461,7 +461,7 @@ def _open_source(source, *, cancel=None, on_progress=None):
     if not is_zip:
         return source, lambda: None
 
-    folder = tempfile.mkdtemp(prefix='wiithon-wiitdb-')
+    folder = tempfile.mkdtemp(prefix='wiithon-ng-wiitdb-')
     try:
         xml_path = extract_wiitdb_xml(
             source, folder, cancel=cancel, on_progress=on_progress)
@@ -1094,7 +1094,7 @@ def update_wiitdb(url=DEFAULT_URL, *, destination=None, fetcher=None,
             session_factory=session_factory, cancel=cancel,
             on_progress=on_progress)
 
-    with tempfile.TemporaryDirectory(prefix='wiithon-wiitdb-') as folder:
+    with tempfile.TemporaryDirectory(prefix='wiithon-ng-wiitdb-') as folder:
         path = download_wiitdb(
             url, os.path.join(folder, 'wiitdb.zip'), fetcher=fetcher,
             proxy=proxy, timeout=timeout, retries=retries,

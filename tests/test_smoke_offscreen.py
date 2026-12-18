@@ -15,8 +15,8 @@ import pytest
 pytest.importorskip('PySide6', reason='PySide6 is not installed')
 
 import config  # noqa: E402
-from qt_app.main_window import MainWindow  # noqa: E402
-from qt_app.theme import apply_theme  # noqa: E402
+from wiithon_ng.main_window import MainWindow  # noqa: E402
+from wiithon_ng.theme import apply_theme  # noqa: E402
 
 pytestmark = pytest.mark.smoke
 

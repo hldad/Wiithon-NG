@@ -16,7 +16,7 @@ the two extra choices offered by the legacy cover settings.
 Downloads are validated by signature (PNG or JPEG) and stored atomically in a
 per-game cache directory::
 
-    ~/.wiithon/cache/covers/<IDGAME>/<kind>-<language>-<size>-<provider>.<ext>
+    ~/.wiithon-ng/cache/covers/<IDGAME>/<kind>-<language>-<size>-<provider>.<ext>
 
 Public API:
     CoverRequest    -- one image to fetch (idgame, kind, language, size, provider)
@@ -262,7 +262,7 @@ class UrllibFetcher:
         self.timeout = float(timeout)
         self.retries = int(retries)
         self.retry_delay = float(retry_delay)
-        self.user_agent = user_agent or ('wiithon/%s (PySide6)'
+        self.user_agent = user_agent or ('wiithon-ng/%s (PySide6)'
                                          % getattr(config, 'VER', '?'))
         handlers = []
         if proxy:
