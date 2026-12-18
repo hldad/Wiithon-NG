@@ -40,6 +40,7 @@
 | `qt_app/i18n.py` | 语言偏好解析与 `QTranslator` 装载（跟随系统 / English / 简体中文） |
 | `qt_app/translations/` | Qt 翻译源 `wiithon_zh_CN.ts` 与运行时 `wiithon_zh_CN.qm` |
 | `qt_app/settings_dialog.py` | 设置对话框，读写共享 `preferencias` 表 |
+| `qt_app/wiitdb_ui.py` | WIITDB 下载/导入的 Qt 桥：后台 worker、阶段进度文案、语言/区域筛选对话框 |
 | `tests/` | 统一 pytest 套件：数据层、任务层、模型、设置与无头 UI |
 | `docs/TODO-pyside6.md` | 本文件 |
 
@@ -112,7 +113,8 @@
 ### P2 — 增强（可延后）
 
 - [x] 批量封面/磁盘图下载与自定义封面管理
-- [ ] WIITDB XML 导入界面与进度
+- [x] WIITDB XML 导入界面与进度（`qt_app/wiitdb_ui.py`：菜单下载/本地导入、
+      后台线程、阶段进度与取消、统计与失败提示、导入后刷新详情）
 - [x] Qt 界面简体中文翻译：`qt_app/translations/` 下 `.ts` 源与 `.qm` 运行时，
       `QTranslator` 装载（跟随系统 / English / 简体中文），改语言后提示重启生效
 - [ ] 旧 GTK 界面 gettext 中文/西语翻译（与 Qt 翻译各自独立，互不复用 `.po`）
@@ -130,7 +132,7 @@ python3 -m compileall -q qt_app wiithon_qt.py
 
 # 重新生成并编译 Qt 翻译（PySide6 自带工具，无需额外依赖）
 pyside6-lupdate qt_app/main_window.py qt_app/settings_dialog.py \
-    qt_app/models.py -ts qt_app/translations/wiithon_zh_CN.ts
+    qt_app/models.py qt_app/wiitdb_ui.py -ts qt_app/translations/wiithon_zh_CN.ts
 pyside6-lrelease qt_app/translations/wiithon_zh_CN.ts \
     -qm qt_app/translations/wiithon_zh_CN.qm
 
@@ -226,8 +228,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   WBFS 布局，成功后状态栏显示该路径。`repository.py` 公开 API 未改动；
   新增 `tests/test_ui_precheck.py` 覆盖预检拒绝/重复跳过/提取目标不可写/已存在/
   成功路径提示；当时 `python -m pytest -q` 202 项全部通过。
-- 已知样例限制：旧 GTK 的封面与磁盘图下载、WIITDB 导入、RAR 解包添加、
-  数据库格式化、拖放导入等尚未接入 Qt（见第 5 节 P2）。
+- 已知样例限制：RAR 解包添加、数据库格式化、拖放导入等尚未接入 Qt（见第 5 节 P2）。
 
 - 翻译增量（`rewrite/i18n-zh-cn`）：`qt_app/i18n.py` 按 `APPLICATION_LANGUAGE`
   装载 `QTranslator`（`system` 跟随桌面 locale，`en` 用源文案，`zh_CN` 用
@@ -356,6 +357,24 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   台加载、开关、失败状态、下载/替换/删除、批量部分失败、取消、设置生效、
   自定义 provider 与右键菜单）。zh_CN 同步新增 36 条文案；当前
   `QT_QPA_PLATFORM=offscreen python -m pytest -q` 403 项通过、1 项跳过
+  （无 `makepkg`）。
+
+- WIITDB 导入接线（`rewrite/wiitdb-ui`，基线 `main` `c46c0da`）：新增
+  `qt_app/wiitdb_ui.py`，把已有的 `qt_app/wiitdb_import.py` 接到界面。
+  “WiiTDB”菜单提供“从 GameTDB 更新 WIITDB”和“导入本地 WIITDB zip/XML…”；
+  下载读取设置里的 `URL_ZIP_WIITDB`、`LANG_PRINCIPAL`、`LANG_SECUNDARIO` 与
+  新增的 `PROXY_WIITDB`，本地导入使用主/辅语言；两者都可在筛选对话框里改为
+  保存全部语言，并可选 `NTSC-U`/`PAL`/`NTSC-J`/`NTSC-K` 区域。下载/导入在
+  `QThread` 中执行，按 `download`/`retry`/`extract`/`validate`/`import`/`commit`
+  阶段显示进度并支持取消；完成后弹出新增/更新/跳过/失败统计（含目录版本与
+  前几条错误），失败弹出错误文本，取消只显示状态栏提示。导入成功后重新读取
+  当前选中游戏的详情元数据。设置页新增“HTTP 代理（可选）”，并明确说明
+  下载/导入不需要账号，`USER_WIITDB`/`PASS_WIITDB` 仅供旧版 WiiTDB 编辑器。
+  新增 `tests/test_wiitdb_ui.py`（14 项：纯函数、worker 下载/取消/失败/本地导入、
+  统计弹窗、失败弹窗、下载取消、设置消费、文件选择、菜单动作、代理持久化），
+  另有 `test_no_gtk_in_qt.py` 对新增文件的自动扫描 1 项；
+  zh_CN 同步新增 42 条文案；当前
+  `QT_QPA_PLATFORM=offscreen python -m pytest -q` 418 项通过、1 项跳过
   （无 `makepkg`）。
 
 ## 9. 已知风险
