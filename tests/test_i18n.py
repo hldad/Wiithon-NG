@@ -58,6 +58,21 @@ class CatalogueTest(unittest.TestCase):
             traductor.translate('MainWindow', 'Copy title'), '复制标题')
         self.assertEqual(
             traductor.translate('SettingsDialog', 'Cover width'), '封面宽度')
+        self.assertEqual(
+            traductor.translate(
+                'MainWindow', 'Update WIITDB from GameTDB'),
+            '从 GameTDB 更新 WIITDB')
+        self.assertEqual(
+            traductor.translate('SettingsDialog', 'HTTP proxy (optional)'),
+            'HTTP 代理（可选）')
+        self.assertEqual(
+            traductor.translate('WiiTdb', 'Added: %d') % 3, '新增：3')
+        self.assertEqual(
+            traductor.translate('WiiTdb', 'Downloading WIITDB… %d%%') % 40,
+            '正在下载 WIITDB… 40%')
+        self.assertEqual(
+            traductor.translate('WiiTdbFilterDialog', 'All regions'),
+            '所有区域')
 
     def test_source_catalogue_has_no_unfinished_message(self):
         arbol = ET.parse(TS_PATH)
