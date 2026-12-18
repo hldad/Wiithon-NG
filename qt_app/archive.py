@@ -33,10 +33,11 @@ from qt_app.tasks import CommandError, run_command, tool_available
 
 # Extensions the add flow understands; matching is case-insensitive.
 IMAGE_EXTENSIONS = ('.iso', '.wbfs', '.wdf')
+ARCHIVE_EXTENSIONS = ('.rar', '.7z')
 
 # Directories that hold metadata, not images (macOS resource forks, hidden
 # folders); skipped while looking for images.
-_SKIP_DIRS = frozenset(('__MACOSX',))
+SKIP_DIRS = frozenset(('__MACOSX',))
 
 # Tool names tried on PATH, in order, when no bundled wrapper is available.
 _PATH_TOOLS = ('unrar', '7z', '7za', '7zz')
@@ -274,7 +275,7 @@ def find_images(root):
     for carpeta, subcarpetas, ficheros in os.walk(root):
         subcarpetas[:] = sorted(
             nombre for nombre in subcarpetas
-            if nombre not in _SKIP_DIRS and not nombre.startswith('.'))
+            if nombre not in SKIP_DIRS and not nombre.startswith('.'))
         for nombre in sorted(ficheros):
             if nombre.startswith('.'):
                 continue

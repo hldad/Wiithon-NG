@@ -195,6 +195,9 @@ class Task:
     # ``None``.  Used by JobKind.COVER so it shares the queue's cancellation,
     # progress and failure reporting with the command jobs.
     handler: object = field(default=None, repr=False, compare=False)
+    # Result returned by an in-process handler, kept so the UI can summarise
+    # how many images/games were added, skipped or failed.
+    result: object = field(default=None, repr=False, compare=False)
     _order: int = field(default=0, repr=False)
 
     def __post_init__(self):
@@ -875,6 +878,7 @@ class TaskManager:
             self._complete(tarea, TaskStatus.FAILED, error=str(error))
             return
 
+        tarea.result = resultado
         if tarea.cancel_event.is_set():
             self._complete(tarea, TaskStatus.CANCELLED)
             return

@@ -332,6 +332,23 @@ class ArchiveAddResult:
         return self.message
 
 
+@dataclass(frozen=True)
+class DirectoryScan:
+    '''Images and RAR/7z archives found below one folder, recursively.'''
+    root: str
+    images: tuple = ()
+    archives: tuple = ()
+    errors: tuple = ()
+
+    @property
+    def ok(self):
+        return not self.errors
+
+    @property
+    def message(self):
+        return '\n'.join(self.errors)
+
+
 @contextmanager
 def _session():
     session = _Session()
@@ -1575,6 +1592,44 @@ def archive_images(archive_path, tool=None, cancel_event=None):
     return tuple(
         nombre for nombre in nombres
         if os.path.splitext(nombre)[1].lower() in archive.IMAGE_EXTENSIONS)
+
+
+def scan_add_directory(directory):
+    '''Recursively list the addable images and RAR/7z archives of *directory*.
+
+    Hidden folders and ``__MACOSX`` are skipped, like the archive unpacker, so
+    a folder copied from another OS does not queue resource-fork junk.  The
+    result is sorted to keep a batch deterministic; unreadable subfolders are
+    reported in `errors` instead of aborting the scan.
+    '''
+    raiz = os.path.abspath(directory or '')
+    if not raiz or not os.path.isdir(raiz):
+        return DirectoryScan(raiz, errors=('Folder not found: %s' % directory,))
+
+    imagenes = []
+    archivos = []
+    errores = []
+
+    def _on_error(error):
+        errores.append('Could not read %s: %s'
+                       % (getattr(error, 'filename', '') or raiz, error))
+
+    for carpeta, subcarpetas, ficheros in os.walk(raiz, onerror=_on_error):
+        subcarpetas[:] = sorted(
+            nombre for nombre in subcarpetas
+            if nombre not in archive.SKIP_DIRS and not nombre.startswith('.'))
+        for nombre in sorted(ficheros):
+            if nombre.startswith('.'):
+                continue
+            extension = os.path.splitext(nombre)[1].lower()
+            ruta = os.path.join(carpeta, nombre)
+            if extension in archive.IMAGE_EXTENSIONS:
+                imagenes.append(ruta)
+            elif extension in archive.ARCHIVE_EXTENSIONS:
+                archivos.append(ruta)
+
+    return DirectoryScan(raiz, tuple(imagenes), tuple(archivos),
+                         tuple(errores))
 
 
 def add_archive(device, archive_path, cancel_event=None, on_progress=None,
