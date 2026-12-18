@@ -18,6 +18,13 @@ class GameTableModel(QAbstractTableModel):
 
     HEADERS = ('Title', 'ID', 'Size', 'Partition')
 
+    SORT_KEYS = (
+        lambda juego: (juego.title or '').lower(),
+        lambda juego: (juego.idgame or '').lower(),
+        lambda juego: juego.size_gb,
+        lambda juego: (juego.device or '').lower(),
+    )
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self._games = []
@@ -25,6 +32,8 @@ class GameTableModel(QAbstractTableModel):
         self._text = ''
         self._device = ''
         self._icons = {}
+        self._sort_column = 0
+        self._sort_order = Qt.SortOrder.AscendingOrder
 
     # ---------------------------------------------------------------- filters
 
@@ -52,13 +61,27 @@ class GameTableModel(QAbstractTableModel):
         return None
 
     def _rebuild(self):
-        self._rows = [
+        filas = [
             juego for juego in self._games
             if (not self._device or juego.device == self._device)
             and (not self._text
                  or self._text in juego.title.lower()
                  or self._text in juego.idgame.lower())
         ]
+        if 0 <= self._sort_column < len(self.SORT_KEYS):
+            filas.sort(
+                key=self.SORT_KEYS[self._sort_column],
+                reverse=self._sort_order == Qt.SortOrder.DescendingOrder)
+        self._rows = filas
+
+    def sort(self, column, order=Qt.SortOrder.AscendingOrder):
+        if not 0 <= column < len(self.HEADERS):
+            return
+        self.beginResetModel()
+        self._sort_column = column
+        self._sort_order = order
+        self._rebuild()
+        self.endResetModel()
 
     # ------------------------------------------------------- Qt model plumbing
 
