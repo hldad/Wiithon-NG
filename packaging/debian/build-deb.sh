@@ -136,11 +136,13 @@ if (( ${#missing[@]} )); then
 	die "missing native helpers: ${missing[*]} (build them with make first)"
 fi
 
-# Detection and debug shell scripts shipped by the legacy layout.
-install -m755 "$REPO_ROOT"/wiithon_autodetectar*.sh \
-	"$REPO_ROOT/wiithon_debug.sh" \
-	"$REPO_ROOT/wiithon_extract.sh" \
-	"$ROOT/usr/share/wiithon-ng/"
+# Detection and debug shell scripts: config resolves them through
+# WIITHON_NG_SCRIPTS_DIR / <root>/scripts, so they are installed below scripts/.
+install -d "$ROOT/usr/share/wiithon-ng/scripts"
+install -m755 "$REPO_ROOT"/scripts/wiithon_autodetectar*.sh \
+	"$REPO_ROOT/scripts/wiithon_debug.sh" \
+	"$ROOT/usr/share/wiithon-ng/scripts/"
+install -m755 "$REPO_ROOT/wiithon_extract.sh" "$ROOT/usr/share/wiithon-ng/"
 
 # Resources, documentation and version files read by config/util.
 cp -a "$REPO_ROOT/recursos" "$ROOT/usr/share/wiithon-ng/"

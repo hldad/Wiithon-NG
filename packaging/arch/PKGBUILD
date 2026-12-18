@@ -106,10 +106,12 @@ EOF
 	install -m755 wiimms-wbfs-tool/iso2wdf "${pkgdir}/usr/share/${pkgname}/wiithon_iso2wdf"
 	install -m755 wiimms-wbfs-tool/wwt "${pkgdir}/usr/share/${pkgname}/wiithon_wwt"
 
-	# scripts de autodeteccion y depuracion
-	install -m755 wiithon_autodetectar.sh wiithon_autodetectar_lector.sh \
-		wiithon_autodetectar_fat32.sh wiithon_debug.sh wiithon_extract.sh \
-		"${pkgdir}/usr/share/${pkgname}/"
+	# scripts de autodeteccion y depuracion (config los busca en scripts/)
+	install -dm755 "${pkgdir}/usr/share/${pkgname}/scripts"
+	install -m755 scripts/wiithon_autodetectar.sh scripts/wiithon_autodetectar_lector.sh \
+		scripts/wiithon_autodetectar_fat32.sh scripts/wiithon_debug.sh \
+		"${pkgdir}/usr/share/${pkgname}/scripts/"
+	install -m755 wiithon_extract.sh "${pkgdir}/usr/share/${pkgname}/"
 
 	# recursos (interfaz glade, imagenes, iconos)
 	cp -a recursos "${pkgdir}/usr/share/${pkgname}/"

@@ -32,7 +32,7 @@ from wiithon_ng import repository
 
 DEVICE = '/dev/sdc1'
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPT = ROOT / 'wiithon_autodetectar_fat32.sh'
+SCRIPT = ROOT / 'scripts' / 'wiithon_autodetectar_fat32.sh'
 BASH = shutil.which('bash')
 necesita_bash = pytest.mark.skipif(BASH is None, reason='bash is required')
 

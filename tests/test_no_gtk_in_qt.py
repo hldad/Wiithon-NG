@@ -18,6 +18,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 QT_SOURCES = sorted((ROOT / 'wiithon_ng').glob('*.py')) + [ROOT / 'wiithon_ng.py']
 GTK_MODULES = {'gi', 'gtk', 'gobject', 'pango', 'gi_compat'}
+LEGACY_PACKAGE = 'legacy'
 
 
 def _imported_modules(source):
@@ -36,6 +37,15 @@ def test_qt_sources_do_not_import_gtk(path):
     offenders = sorted({
         name for name in imports if name.split('.')[0] in GTK_MODULES})
     assert not offenders, '%s imports GTK modules: %s' % (path.name, offenders)
+
+
+@pytest.mark.parametrize('path', QT_SOURCES, ids=lambda path: path.name)
+def test_qt_sources_do_not_import_the_legacy_package(path):
+    imports = list(_imported_modules(path.read_text(encoding='utf-8')))
+    offenders = sorted({
+        name for name in imports if name.split('.')[0] == LEGACY_PACKAGE})
+    assert not offenders, (
+        '%s imports the legacy GTK package: %s' % (path.name, offenders))
 
 
 def test_repository_imports_without_gtk(tmp_path):

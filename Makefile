@@ -139,10 +139,7 @@ copy_archives: making_directories
 	cp -a wiithon_ng $(DESTDIR)$(PREFIX)/share/wiithon-ng/
 	cp -a legacy $(DESTDIR)$(PREFIX)/share/wiithon-ng/
 
-	cp wiithon_autodetectar.sh $(DESTDIR)$(PREFIX)/share/wiithon-ng
-	cp wiithon_autodetectar_lector.sh $(DESTDIR)$(PREFIX)/share/wiithon-ng
-	cp wiithon_autodetectar_fat32.sh $(DESTDIR)$(PREFIX)/share/wiithon-ng
-	cp wiithon_debug.sh $(DESTDIR)$(PREFIX)/share/wiithon-ng
+	cp -a scripts $(DESTDIR)$(PREFIX)/share/wiithon-ng/
 	cp wiithon_extract.sh $(DESTDIR)$(PREFIX)/share/wiithon-ng
 
 	cp recursos/icons/wiithon-ng.png $(DESTDIR)/usr/share/pixmaps
@@ -178,8 +175,8 @@ set_permisses:
 	chmod 755 $(DESTDIR)$(PREFIX)/share/wiithon-ng/wiithon_ng_gtk.py
 	chmod 755 $(DESTDIR)$(PREFIX)/share/wiithon-ng/wiithon_ng.py
 	chmod 755 $(DESTDIR)$(PREFIX)/share/wiithon-ng/legacy/loading.py
-	chmod 755 $(DESTDIR)$(PREFIX)/share/wiithon-ng/wiithon_autodetectar*.sh
-	chmod 755 $(DESTDIR)$(PREFIX)/share/wiithon-ng/wiithon_debug.sh
+	chmod 755 $(DESTDIR)$(PREFIX)/share/wiithon-ng/scripts/wiithon_autodetectar*.sh
+	chmod 755 $(DESTDIR)$(PREFIX)/share/wiithon-ng/scripts/wiithon_debug.sh
 	chmod 755 $(DESTDIR)$(PREFIX)/share/wiithon-ng/wiithon_extract.sh
 	chmod 755 $(DESTDIR)$(PREFIX)/games/wiithon_wrapper
 	chmod 755 $(DESTDIR)$(PREFIX)/games/wiithon_unrar
@@ -266,6 +263,7 @@ delete_archives_installation:
 	-$(RM) $(PREFIX)/share/wiithon-ng/*.sh
 	-$(RM) -R $(PREFIX)/share/wiithon-ng/wiithon_ng
 	-$(RM) -R $(PREFIX)/share/wiithon-ng/legacy
+	-$(RM) -R $(PREFIX)/share/wiithon-ng/scripts
 	-$(RM) $(PREFIX)/share/wiithon-ng/recursos/glade/*.ui
 	-$(RM) $(PREFIX)/share/wiithon-ng/recursos/imagenes/*.png
 	-$(RM) $(PREFIX)/share/wiithon-ng/recursos/imagenes/*.gif

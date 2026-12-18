@@ -171,9 +171,18 @@ if AUTOINIT:
     except (AttributeError, OSError):
         pass
 
-DETECTOR_WBFS = os.path.join(WIITHON_FILES, "wiithon_autodetectar.sh")
-DETECTOR_WBFS_LECTOR = os.path.join(WIITHON_FILES, "wiithon_autodetectar_lector.sh")
-DETECTOR_WBFS_FAT32 = os.path.join(WIITHON_FILES, "wiithon_autodetectar_fat32.sh")
+# Los scripts de deteccion/depuracion viven en scripts/ desde 0.4.  El orden de
+# resolucion es: WIITHON_NG_SCRIPTS_DIR (empaquetados alternativos) ->
+# <raiz>/scripts -> <raiz> (arbol sin reempaquetar).
+SCRIPTS_DIR = os.environ.get('WIITHON_NG_SCRIPTS_DIR', '').strip()
+if not SCRIPTS_DIR:
+    SCRIPTS_DIR = os.path.join(WIITHON_FILES, "scripts")
+    if not os.path.isdir(SCRIPTS_DIR):
+        SCRIPTS_DIR = WIITHON_FILES
+
+DETECTOR_WBFS = os.path.join(SCRIPTS_DIR, "wiithon_autodetectar.sh")
+DETECTOR_WBFS_LECTOR = os.path.join(SCRIPTS_DIR, "wiithon_autodetectar_lector.sh")
+DETECTOR_WBFS_FAT32 = os.path.join(SCRIPTS_DIR, "wiithon_autodetectar_fat32.sh")
 WBFS_FILE = os.path.join(WIITHON_FILES, "wiithon_wbfs_file")
 WDF_TO_ISO = os.path.join(WIITHON_FILES, "wiithon_wdf2iso")
 ISO_TO_WDF = os.path.join(WIITHON_FILES, "wiithon_iso2wdf")

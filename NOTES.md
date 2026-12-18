@@ -162,3 +162,28 @@
   tests/test_smoke_offscreen.py` → 34 passed。
 - **未解决：** 本沙箱无 PyGObject/`libxml2` 绑定，GTK 窗口与 CLI 的人工启动
   仍需在 GTK 主机上按 `docs/REFACTOR-PLAN.md` §8 阶段 2 执行。
+
+### `refactor(layout): move the detector scripts into scripts/` 审查
+
+- **范围：** 按方案 §6 阶段 3 把 4 个检测/调试脚本
+  （`wiithon_autodetectar.sh`、`wiithon_autodetectar_lector.sh`、
+  `wiithon_autodetectar_fat32.sh`、`wiithon_debug.sh`）移入 `scripts/`；
+  `wiithon_extract.sh` 在方案中标注“需维护者确认”，故留在根目录未动。
+  `config.py` 新增 `SCRIPTS_DIR` 解析（`WIITHON_NG_SCRIPTS_DIR` →
+  `<root>/scripts` → `<root>` 兜底）并让 `DETECTOR_*` 指向它；
+  `wiithon_debug.sh` 的安装路径改为 `.../scripts/`，`wiithon_autodetectar.sh`
+  的 wrapper 查找补上 `$(dirname "$0")/../wiithon_wrapper`（保持源码树内运行）；
+  三个打包入口、`tests/test_fat32_detect.py` 的脚本路径同步更新，并新增
+  布局/GTK 隔离断言。
+- **结果：** 未发现代码问题。核对项：`config` 兜底顺序在未安装脚本目录时仍指回
+  根目录，未重新打包的工作副本继续可用；`tests/test_packaging_layout.py` 新增
+  用例断言 PKGBUILD/Makefile/build-deb.sh 的 `legacy/`+`scripts/` 安装规则与
+  `config.DETECTOR_*`、`config.LOADING_APP` 一致；`tests/test_no_gtk_in_qt.py`
+  新增 Qt 源码不得导入 `legacy` 的静态断言；脚本仍为可执行位（`git mv` 保留）。
+- **验证：**
+  - `pytest -q tests/test_packaging_layout.py tests/test_no_gtk_in_qt.py
+    tests/test_fat32_detect.py` → 60 passed；
+  - `bash -n scripts/*.sh` 通过，`bash scripts/wiithon_autodetectar_fat32.sh`
+    退出码 0（本沙箱无 FAT 分区，故无 `;@;` 记录输出）；
+  - `compileall` 与 `make-srcinfo.py --check` 通过。
+- **未解决：** `wiithon_extract.sh` 的去留仍待维护者确认（未移动）。
