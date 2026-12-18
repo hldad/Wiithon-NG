@@ -7,11 +7,17 @@ Filtering is done in memory: the full library is loaded once per refresh and
 the model narrows it down by partition and search text.
 '''
 
+import os
+
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt
-from PySide6.QtGui import QIcon, QPixmap
+from PySide6.QtGui import QColor, QIcon, QPixmap
+
+import config
 
 ICON_WIDTH = 32
 ICON_HEIGHT = 44
+PLACEHOLDER_IMAGE = os.path.join(
+    config.WIITHON_FILES_RECURSOS_IMAGENES, 'caratula.png')
 
 
 class GameTableModel(QAbstractTableModel):
@@ -25,13 +31,15 @@ class GameTableModel(QAbstractTableModel):
         lambda juego: (juego.device or '').lower(),
     )
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, covers=None):
         super().__init__(parent)
         self._games = []
         self._rows = []
         self._text = ''
         self._device = ''
         self._icons = {}
+        self._covers = covers
+        self._placeholder = None
         self._sort_column = 0
         self._sort_order = Qt.SortOrder.AscendingOrder
         self._release_dates = {}
@@ -141,7 +149,7 @@ class GameTableModel(QAbstractTableModel):
             )[columna]
 
         if role == Qt.ItemDataRole.DecorationRole and columna == 0:
-            return self._icon(juego.cover_path)
+            return self._icon(juego)
 
         if role == Qt.ItemDataRole.TextAlignmentRole and columna == 2:
             return Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
@@ -174,16 +182,67 @@ class GameTableModel(QAbstractTableModel):
 
     # ------------------------------------------------------------- cover cache
 
-    def _icon(self, ruta):
-        if not ruta:
-            return None
-        if ruta not in self._icons:
-            pixmap = QPixmap(ruta)
+    def _icon(self, juego):
+        '''Cached cover first, then the legacy cover folder, else a placeholder.
+
+        A missing image never blocks the paint: the placeholder is returned and
+        `CoverService.request()` queues the download for the worker pool.
+        '''
+        idgame = (juego.idgame or '').strip()
+        path = ''
+        if self._covers is not None and idgame:
+            path = self._covers.cached_path(idgame, 'front')
+        if not path:
+            path = juego.cover_path
+        if path:
+            icon = self._load_icon(path)
+            if icon is not None:
+                return icon
+        if self._covers is not None and idgame:
+            self._covers.request(idgame, 'front')
+        return self._placeholder_icon()
+
+    def _load_icon(self, path):
+        if path not in self._icons:
+            pixmap = QPixmap(path)
             if pixmap.isNull():
-                self._icons[ruta] = None
+                self._icons[path] = None
             else:
-                self._icons[ruta] = QIcon(pixmap.scaled(
+                self._icons[path] = QIcon(pixmap.scaled(
                     ICON_WIDTH, ICON_HEIGHT,
                     Qt.AspectRatioMode.KeepAspectRatio,
                     Qt.TransformationMode.SmoothTransformation))
-        return self._icons[ruta]
+        return self._icons[path]
+
+    def _placeholder_icon(self):
+        if self._placeholder is None:
+            pixmap = QPixmap(PLACEHOLDER_IMAGE)
+            if pixmap.isNull():
+                pixmap = QPixmap(ICON_WIDTH, ICON_HEIGHT)
+                pixmap.fill(QColor('#eceef5'))
+            self._placeholder = QIcon(pixmap.scaled(
+                ICON_WIDTH, ICON_HEIGHT,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation))
+        return self._placeholder
+
+    def refresh_cover(self, idgame):
+        '''Repaint one row after its cached artwork changed.'''
+        self._icons.clear()
+        for fila, juego in enumerate(self._rows):
+            if juego.idgame != idgame:
+                continue
+            indice = self.index(fila, 0)
+            self.dataChanged.emit(
+                indice, indice,
+                [Qt.ItemDataRole.DecorationRole,
+                 Qt.ItemDataRole.ToolTipRole])
+
+    def refresh_all_covers(self):
+        '''Drop every cached icon (e.g. after the cover settings changed).'''
+        self._icons.clear()
+        if not self._rows:
+            return
+        self.dataChanged.emit(
+            self.index(0, 0), self.index(len(self._rows) - 1, 0),
+            [Qt.ItemDataRole.DecorationRole, Qt.ItemDataRole.ToolTipRole])

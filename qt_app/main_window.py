@@ -40,7 +40,7 @@ from PySide6.QtGui import (
     QAction, QGuiApplication, QKeySequence, QPixmap, QRegularExpressionValidator,
 )
 from PySide6.QtWidgets import (
-    QAbstractItemView, QDialog, QDialogButtonBox, QFileDialog,
+    QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
     QFormLayout, QFrame, QGridLayout, QHBoxLayout, QHeaderView, QInputDialog,
     QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
     QMessageBox, QProgressDialog, QPushButton, QScrollArea, QSizePolicy,
@@ -48,7 +48,7 @@ from PySide6.QtWidgets import (
 )
 
 import config
-from qt_app import repository
+from qt_app import cover_ui, repository
 from qt_app.models import GameTableModel
 from qt_app.settings_dialog import SEARCH_ENGINES, SettingsDialog
 from qt_app.task_qt import TaskBridge
@@ -209,7 +209,7 @@ class RefreshWorker(QObject):
 
 class MainWindow(QMainWindow):
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, cover_service=None):
         super().__init__(parent)
         self.setWindowTitle(APP_TITLE)
         self.setMinimumSize(980, 620)
@@ -245,7 +245,12 @@ class MainWindow(QMainWindow):
         self._progress = None
         self._tasks_shutdown = False
 
-        self.model = GameTableModel(self)
+        # Artwork lives in a local cache and is fetched on a worker pool, so a
+        # slow provider can never block painting the list or the details panel.
+        self.covers = cover_service or cover_ui.CoverService(parent=self)
+        self.covers.coverFetched.connect(self._on_cover_fetched)
+
+        self.model = GameTableModel(self, covers=self.covers)
 
         # One worker keeps hardware writes strictly sequential; progress and
         # cancel events are re-emitted as Qt signals by the bridge.
@@ -571,11 +576,71 @@ class MainWindow(QMainWindow):
         self.cover.setObjectName('cover')
         self.cover.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.cover.setFixedSize(200, 280)
+        self.cover_status = QLabel('')
+        self.cover_status.setObjectName('artStatus')
+        self.cover_status.setAlignment(Qt.AlignmentFlag.AlignCenter)
         portada = QHBoxLayout()
         portada.addStretch(1)
-        portada.addWidget(self.cover)
+        columna_portada = QVBoxLayout()
+        columna_portada.setSpacing(4)
+        columna_portada.addWidget(self.cover)
+        columna_portada.addWidget(self.cover_status)
+        portada.addLayout(columna_portada)
         portada.addStretch(1)
         layout.addLayout(portada)
+
+        self.disc = QLabel(self.tr('No disc art'))
+        self.disc.setObjectName('cover')
+        self.disc.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.disc.setFixedSize(120, 120)
+        self.disc_status = QLabel('')
+        self.disc_status.setObjectName('artStatus')
+        self.disc_status.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        disco = QHBoxLayout()
+        disco.addStretch(1)
+        columna_disco = QVBoxLayout()
+        columna_disco.setSpacing(4)
+        columna_disco.addWidget(self.disc)
+        columna_disco.addWidget(self.disc_status)
+        disco.addLayout(columna_disco)
+        disco.addStretch(1)
+        layout.addLayout(disco)
+
+        arte = QHBoxLayout()
+        arte.setSpacing(6)
+        self.art_target = QComboBox()
+        self.art_target.addItem(self.tr('Cover'), 'cover')
+        self.art_target.addItem(self.tr('Disc art'), 'disc')
+        arte.addWidget(self.art_target, 1)
+        self.art_download_button = QPushButton(self.tr('Download'))
+        self.art_download_button.setObjectName('artDownload')
+        self.art_download_button.clicked.connect(self.download_current_art)
+        arte.addWidget(self.art_download_button)
+        self.art_replace_button = QPushButton(self.tr('Replace…'))
+        self.art_replace_button.setObjectName('artReplace')
+        self.art_replace_button.clicked.connect(self.replace_current_art)
+        arte.addWidget(self.art_replace_button)
+        self.art_delete_button = QPushButton(self.tr('Delete'))
+        self.art_delete_button.setObjectName('artDelete')
+        self.art_delete_button.setToolTip(
+            self.tr('Delete the cached artwork from the local cover cache'))
+        self.art_delete_button.clicked.connect(self.delete_current_art)
+        arte.addWidget(self.art_delete_button)
+        layout.addLayout(arte)
+
+        lote = QHBoxLayout()
+        lote.setSpacing(6)
+        self.covers_selected_button = QPushButton(
+            self.tr('Download selected'))
+        self.covers_selected_button.setObjectName('coversSelected')
+        self.covers_selected_button.clicked.connect(
+            self.download_selected_covers)
+        lote.addWidget(self.covers_selected_button)
+        self.covers_all_button = QPushButton(self.tr('Download all'))
+        self.covers_all_button.setObjectName('coversAll')
+        self.covers_all_button.clicked.connect(self.download_all_covers)
+        lote.addWidget(self.covers_all_button)
+        layout.addLayout(lote)
 
         self.detail_title = QLabel(self.tr('No game selected'))
         self.detail_title.setObjectName('detailTitle')
@@ -971,6 +1036,12 @@ class MainWindow(QMainWindow):
         self.extract_button.setEnabled(puede_lote)
         self.delete_button.setEnabled(puede_lote)
         self.rename_button.setEnabled(puede_uno)
+        self.art_target.setEnabled(puede_uno)
+        self.art_download_button.setEnabled(puede_uno)
+        self.art_replace_button.setEnabled(puede_uno)
+        self.art_delete_button.setEnabled(puede_uno)
+        self.covers_selected_button.setEnabled(bool(juegos) and not ocupado)
+        self.covers_all_button.setEnabled(bool(self._games) and not ocupado)
 
     def _remember_selection(self):
         juegos = self._selected_games()
@@ -1236,6 +1307,11 @@ class MainWindow(QMainWindow):
         self.cover.clear()
         self.cover.setText(self.count_text(len(juegos), 'game'))
         self.cover.setToolTip(self.tr('Multiple games are selected.'))
+        self.cover_status.setText('')
+        self.disc.clear()
+        self.disc.setText(self.tr('No disc art'))
+        self.disc.setToolTip('')
+        self.disc_status.setText('')
         self.detail_title.setText(
             self.tr('%d games selected') % len(juegos))
         self.chip_id.setText(self.count_text(len(juegos), 'game'))
@@ -1251,9 +1327,7 @@ class MainWindow(QMainWindow):
 
     def _show_game(self, juego):
         if juego is None:
-            self.cover.clear()
-            self.cover.setText(self.tr('No cover'))
-            self.cover.setToolTip(self.tr('Select a game to see its cover.'))
+            self._clear_art()
             self.detail_notice.setVisible(False)
             self.detail_title.setText(self.tr('No game selected'))
             self.chip_id.setText('—')
@@ -1264,21 +1338,7 @@ class MainWindow(QMainWindow):
             return
 
         detalles = repository.load_details(juego)
-
-        pixmap = QPixmap(juego.cover_path) if juego.cover_path else QPixmap()
-        if pixmap.isNull():
-            self.cover.clear()
-            self.cover.setText(self.tr('No cover'))
-            self.cover.setToolTip(
-                self.tr('No cover image found for %s.')
-                % (juego.idgame or self.tr('this game')))
-        else:
-            self.cover.setText('')
-            self.cover.setToolTip('')
-            self.cover.setPixmap(pixmap.scaled(
-                196, 276,
-                Qt.AspectRatioMode.KeepAspectRatio,
-                Qt.TransformationMode.SmoothTransformation))
+        self._render_game_art(juego)
 
         self.detail_title.setText(detalles.game.title or detalles.game.idgame)
         self.chip_id.setText(detalles.game.idgame or '—')
@@ -1303,6 +1363,85 @@ class MainWindow(QMainWindow):
         self.synopsis.setText(
             detalles.synopsis
             or self.tr('No description available for this game yet.'))
+
+    # -------------------------------------------------------------------- art
+
+    def _clear_art(self):
+        self.cover.clear()
+        self.cover.setText(self.tr('No cover'))
+        self.cover.setToolTip(self.tr('Select a game to see its cover.'))
+        self.cover_status.setText('')
+        self.disc.clear()
+        self.disc.setText(self.tr('No disc art'))
+        self.disc.setToolTip('')
+        self.disc_status.setText('')
+
+    def _render_game_art(self, juego, request=True):
+        '''Show the configured cover kind plus the configured disc kind.'''
+        self._render_artwork(
+            juego, self.covers.settings.cover_kind, self.cover,
+            self.cover_status, self.tr('No cover'), request=request)
+        self._render_artwork(
+            juego, self.covers.settings.disc_kind, self.disc,
+            self.disc_status, self.tr('No disc art'), request=request)
+
+    def _render_artwork(self, juego, kind, label, status_label, placeholder,
+                        request=True):
+        idgame = juego.idgame or ''
+        cached = self.covers.cached_path(idgame, kind) if idgame else ''
+        path = cached
+        if not path and kind in ('front', '3d', 'back'):
+            # Keep showing artwork copied by the legacy GTK front-end while
+            # the new cache fills in.
+            path = juego.cover_path or ''
+        pixmap = QPixmap(path) if path else QPixmap()
+        if pixmap.isNull():
+            label.clear()
+            label.setText(placeholder)
+            label.setToolTip(
+                self.tr('No cover image found for %s.')
+                % (idgame or self.tr('this game')))
+        else:
+            label.setText('')
+            label.setToolTip(path)
+            label.setPixmap(pixmap.scaled(
+                max(1, label.width() - 4), max(1, label.height() - 4),
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation))
+
+        if request and idgame and not cached:
+            # Automatic loading follows the thumbnail switch and the offline
+            # autofetch gate; the Download buttons bypass both.
+            self.covers.request(idgame, kind)
+        estado = 'cached' if not pixmap.isNull() \
+            else self.covers.status(idgame, kind)
+        self._set_art_status(
+            status_label, estado, self.covers.error_text(idgame, kind))
+
+    def _set_art_status(self, label, estado, error=''):
+        textos = {
+            cover_ui.STATUS_CACHED: self.tr('Cached'),
+            cover_ui.STATUS_MISSING: self.tr('Missing'),
+            cover_ui.STATUS_FAILED: self.tr('Load failed'),
+            cover_ui.STATUS_LOADING: self.tr('Loading…'),
+        }
+        label.setText(textos.get(estado, self.tr('Missing')))
+        label.setToolTip(error or '')
+
+    def _on_cover_fetched(self, result):
+        '''Refresh the row and the details panel when artwork arrives.'''
+        if result is None:
+            return
+        self.model.refresh_cover(result.idgame)
+        juego = self._selected_game()
+        if juego is not None and juego.idgame == result.idgame:
+            self._render_game_art(juego)
+
+    def _current_art_kind(self):
+        objetivo = self.art_target.currentData()
+        if objetivo == 'disc':
+            return self.covers.settings.disc_kind
+        return self.covers.settings.cover_kind
 
     # ---------------------------------------------------------- context menu
 
@@ -1348,6 +1487,17 @@ class MainWindow(QMainWindow):
         copiar_id = menu.addAction(self.tr('Copy IDGAME'))
         copiar_id.setObjectName('contextCopyIdgame')
         copiar_id.triggered.connect(lambda: self._copy_text(juego.idgame))
+
+        menu.addSeparator()
+
+        descargar = menu.addAction(self.tr('Download cover/disc art'))
+        descargar.setObjectName('contextDownloadCovers')
+        descargar.triggered.connect(
+            lambda: self._download_covers_for_game(juego))
+        borrar_arte = menu.addAction(self.tr('Delete local cover'))
+        borrar_arte.setObjectName('contextDeleteCover')
+        borrar_arte.triggered.connect(
+            lambda: self._delete_local_cover(juego))
 
         menu.addSeparator()
 
@@ -1420,6 +1570,153 @@ class MainWindow(QMainWindow):
                 stderr=subprocess.DEVNULL, close_fds=True)
         except OSError as error:
             QMessageBox.warning(self, titulo, str(error))
+
+    # --------------------------------------------------------------- artwork
+
+    def _art_kind_label(self, kind):
+        if kind in ('disc', 'disc_custom'):
+            return self.tr('Disc art')
+        return self.tr('Cover')
+
+    def _cover_task(self, idgame, kind, force=False):
+        '''One cover download as a task-queue job (no partition lock needed).'''
+        solicitud = self.covers.request_for(idgame, kind)
+        cache = self.covers.cache
+
+        def _run(cancel_event, _on_progress=None):
+            if cancel_event is not None and cancel_event.is_set():
+                return None
+            resultado = cache.fetch(solicitud, force=force)
+            if cancel_event is not None and cancel_event.is_set():
+                return None
+            self.covers.record(resultado)
+            return resultado
+
+        return Task(JobKind.COVER, handler=_run)
+
+    def _start_cover_batch(self, pares, title=None):
+        tareas = []
+        for juego, kind in pares:
+            etiqueta = '%s · %s' % (
+                juego.idgame or juego.title, self._art_kind_label(kind))
+            tareas.append((self._cover_task(juego.idgame, kind), etiqueta))
+        if not tareas:
+            self.statusBar().showMessage(
+                self.tr('Select at least one game'), 4000)
+            return False
+        return self._start_batch(
+            'cover', tareas, title or self.tr('Downloading covers…'),
+            grouped=True)
+
+    def download_selected_covers(self):
+        juegos = self._selected_games()
+        if not juegos:
+            self.statusBar().showMessage(
+                self.tr('Select at least one game'), 4000)
+            return False
+        pares = [(juego, kind) for juego in juegos
+                 for kind in (self.covers.settings.cover_kind,
+                              self.covers.settings.disc_kind)]
+        return self._start_cover_batch(pares)
+
+    def download_all_covers(self):
+        if not self._games:
+            self.statusBar().showMessage(
+                self.tr('The library is empty'), 4000)
+            return False
+        pares = [(juego, kind) for juego in self._games
+                 for kind in (self.covers.settings.cover_kind,
+                              self.covers.settings.disc_kind)]
+        return self._start_cover_batch(
+            pares, self.tr('Downloading all covers…'))
+
+    def _download_covers_for_game(self, juego):
+        return self._start_cover_batch(
+            [(juego, kind) for kind in (self.covers.settings.cover_kind,
+                                        self.covers.settings.disc_kind)],
+            self.tr('Downloading cover/disc art…'))
+
+    def download_current_art(self):
+        juego = self._selected_game()
+        if juego is None:
+            return False
+        kind = self._current_art_kind()
+        etiqueta = '%s · %s' % (
+            juego.idgame or juego.title, self._art_kind_label(kind))
+        return self._start_batch(
+            'cover', [(self._cover_task(juego.idgame, kind, force=True),
+                       etiqueta)],
+            self.tr('Downloading %s…') % self._art_kind_label(kind),
+            grouped=True)
+
+    def replace_current_art(self):
+        '''Replace the selected cached image with a local PNG/JPEG.'''
+        juego = self._selected_game()
+        if juego is None:
+            return False
+        kind = self._current_art_kind()
+        ruta, _filtro = QFileDialog.getOpenFileName(
+            self, self.tr('Replace artwork'),
+            '', self.tr('Images (*.png *.jpg *.jpeg)'))
+        if not ruta:
+            return False
+        try:
+            with open(ruta, 'rb') as stream:
+                datos = stream.read()
+        except OSError as error:
+            QMessageBox.warning(self, self.tr('Replace artwork'), str(error))
+            return False
+        resultado = self.covers.replace(juego.idgame, kind, datos)
+        if not resultado.ok:
+            QMessageBox.warning(
+                self, self.tr('Replace artwork'),
+                resultado.error or self.tr('Unknown error'))
+            return False
+        self.model.refresh_cover(juego.idgame)
+        self._render_game_art(juego, request=False)
+        self.statusBar().showMessage(
+            self.tr('Artwork replaced from %s') % os.path.basename(ruta), 5000)
+        return True
+
+    def delete_current_art(self):
+        juego = self._selected_game()
+        if juego is None:
+            return False
+        kind = self._current_art_kind()
+        etiqueta = self._art_kind_label(kind)
+        if QMessageBox.question(
+                self, self.tr('Delete cached artwork'),
+                self.tr('Delete the cached %(kind)s for %(game)s?') % {
+                    'kind': etiqueta,
+                    'game': juego.title or juego.idgame},
+                QMessageBox.StandardButton.Yes
+                | QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+            return False
+        eliminados = self.covers.delete(juego.idgame, kind)
+        self.model.refresh_cover(juego.idgame)
+        self._render_game_art(juego, request=False)
+        self.statusBar().showMessage(
+            self.tr('Deleted %d cached file(s)') % eliminados, 5000)
+        return True
+
+    def _delete_local_cover(self, juego):
+        '''Delete every cached front/3D/full cover of one game.'''
+        eliminados = 0
+        for kind in ('front', '3d', 'back'):
+            eliminados += self.covers.delete(juego.idgame, kind)
+        self.model.refresh_cover(juego.idgame)
+        if self._selected_game() is not None \
+                and self._selected_game().idgame == juego.idgame:
+            self._render_game_art(self._selected_game(), request=False)
+        self.statusBar().showMessage(
+            self.tr('Deleted %d cached cover file(s)') % eliminados, 5000)
+        return eliminados
+
+    def _refresh_cover_ui(self, request=True):
+        self.model.refresh_all_covers()
+        juego = self._selected_game()
+        if juego is not None:
+            self._render_game_art(juego, request=request)
 
     # ---------------------------------------------------------------- writes
 
@@ -2139,7 +2436,8 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------ task queue
 
-    def _start_batch(self, kind, tareas, titulo, verify=None, selection=None):
+    def _start_batch(self, kind, tareas, titulo, verify=None, selection=None,
+                     grouped=False):
         '''Submit a list of (Task, label) pairs and show one progress dialog.
 
         *selection* overrides the remembered Qt selection; batch delete uses it
@@ -2167,7 +2465,7 @@ class MainWindow(QMainWindow):
             'output': '',
             'verify': verify,
             'cancelling': False,
-            'grouped': selection is not None,
+            'grouped': grouped or selection is not None,
             'selection': recordada if selection is None else selection,
         }
         self._pending_selection = None
@@ -2197,6 +2495,10 @@ class MainWindow(QMainWindow):
         posicion = lote.get('order', {}).get(tarea.id, lote['done'] + 1)
         if lote['kind'] == 'add':
             dialogo.setLabelText(self.tr('Adding %s…') % entrada[1])
+        elif lote['kind'] == 'cover':
+            dialogo.setLabelText(
+                self.tr('Downloading %s… (%d/%d)')
+                % (entrada[1], posicion, lote['total']))
         elif lote.get('grouped'):
             plantilla = (self.tr('Extracting %s… (%d/%d)')
                          if lote['kind'] == 'extract'
@@ -2300,7 +2602,10 @@ class MainWindow(QMainWindow):
                 self.statusBar().showMessage(
                     self.tr('Operation cancelled'), 5000)
         elif lote.get('grouped'):
-            if lote['kind'] == 'delete':
+            if lote['kind'] == 'cover':
+                resumen = self.tr(
+                    'Batch covers: %d succeeded, %d failed, %d cancelled')
+            elif lote['kind'] == 'delete':
                 resumen = self.tr(
                     'Batch delete: %d succeeded, %d failed, %d cancelled')
             else:
@@ -2325,7 +2630,9 @@ class MainWindow(QMainWindow):
             self._close_pending = False
             QTimer.singleShot(0, self.close)
             return
-        if lote['added'] or lote['cancelled']:
+        if lote['kind'] == 'cover':
+            self._refresh_cover_ui(request=False)
+        elif lote['added'] or lote['cancelled']:
             self._refresh_after_write(lote['selection'])
 
     def _cancel_batch(self):
@@ -2378,6 +2685,11 @@ class MainWindow(QMainWindow):
                 self, self.tr('Restart required'),
                 self.tr('Language changes take effect after Wiithon is '
                         'restarted.'))
+        # Provider, language, sizes, default kinds, the thumbnail switch and
+        # the cache folder all live in the same preferences table; reload them
+        # so the next paint/request uses the new values.
+        self.covers.reload_settings()
+        self._refresh_cover_ui()
         self.statusBar().showMessage(self.tr('Settings saved'), 3000)
 
     def _show_about(self):
@@ -2396,6 +2708,7 @@ class MainWindow(QMainWindow):
             self._progress.close()
             self._progress.deleteLater()
             self._progress = None
+        self.covers.shutdown()
         self.tasks.shutdown(timeout=5)
 
     def closeEvent(self, evento):

@@ -51,6 +51,9 @@ class JobKind(str, Enum):
     LIST = 'list'
     DF = 'df'
     CONVERT = 'convert'
+    # A pure-Python job (cover download) executed through ``Task.handler``;
+    # it touches no partition and builds no external command.
+    COVER = 'cover'
 
 
 class Priority(IntEnum):
@@ -181,6 +184,11 @@ class Task:
                                          repr=False)
     started_at: float = None
     finished_at: float = None
+    # Optional in-process worker: ``handler(cancel_event, on_progress)`` returns
+    # an object with an ``ok`` flag (a `covers.CoverResult`, for instance) or
+    # ``None``.  Used by JobKind.COVER so it shares the queue's cancellation,
+    # progress and failure reporting with the command jobs.
+    handler: object = field(default=None, repr=False, compare=False)
     _order: int = field(default=0, repr=False)
 
     def __post_init__(self):
@@ -753,6 +761,10 @@ class TaskManager:
     def _execute(self, tarea):
         self._emit(TaskEvent(TaskEventType.STARTED, tarea))
 
+        if tarea.handler is not None:
+            self._execute_handler(tarea)
+            return
+
         try:
             invocacion = build_invocation(self.toolchain, tarea.kind,
                                           tarea.args)
@@ -787,6 +799,36 @@ class TaskManager:
             detalle = (resultado.lines[-1] if resultado.lines
                        else 'exit code %s' % resultado.returncode)
             self._complete(tarea, TaskStatus.FAILED, error=detalle)
+
+    def _execute_handler(self, tarea):
+        '''Run an in-process job and map its result onto the task states.'''
+
+        def _on_progress(progreso):
+            tarea.progress = progreso
+            self._emit(TaskEvent(TaskEventType.PROGRESS, tarea,
+                                 progress=progreso))
+
+        try:
+            resultado = tarea.handler(tarea.cancel_event, _on_progress)
+        except Exception as error:  # noqa: BLE001 - report, do not crash workers
+            self._complete(tarea, TaskStatus.FAILED, error=str(error))
+            return
+
+        if tarea.cancel_event.is_set():
+            self._complete(tarea, TaskStatus.CANCELLED)
+            return
+        if resultado is None:
+            self._complete(tarea, TaskStatus.DONE)
+            return
+        estado = getattr(resultado, 'status', '')
+        if estado:
+            tarea.output.append(str(estado))
+        if getattr(resultado, 'ok', False):
+            self._complete(tarea, TaskStatus.DONE)
+            return
+        detalle = (getattr(resultado, 'error', '') or str(estado)
+                   or 'job failed')
+        self._complete(tarea, TaskStatus.FAILED, error=detalle)
 
     def _complete(self, tarea, estado, error=''):
         tarea.status = estado

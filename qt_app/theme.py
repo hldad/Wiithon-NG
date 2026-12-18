@@ -144,6 +144,7 @@ QLabel#detailNotice {
     padding: 8px 10px;
 }
 QLabel#settingsHint { color: #9aa0b4; font-size: 11px; }
+QLabel#artStatus { color: #9aa0b4; font-size: 11px; }
 QLabel#cover {
     background: #f3f4f8;
     border: 1px solid #e5e7f0;

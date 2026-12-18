@@ -12,11 +12,13 @@ modules are imported here.
 import os
 
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLabel,
-    QLineEdit, QPlainTextEdit, QSpinBox, QTabWidget, QVBoxLayout, QWidget,
+    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
+    QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QSpinBox,
+    QTabWidget, QVBoxLayout, QWidget,
 )
 
 from qt_app import repository
+from qt_app.cover_ui import DEFAULT_COVER_CACHE
 from qt_app.i18n import SYSTEM_LANGUAGE
 
 # "Follow the desktop locale" plus every language code the legacy front-end
@@ -52,6 +54,30 @@ WIITDB_LANGUAGES = (
     ('ZHTW', 'Chinese-Taiwan'),
     ('ZHCN', 'Chinese'),
     ('KO', 'Korean'),
+)
+
+# Cover providers understood by `qt_app.covers`; "custom" reuses the URL lists
+# below so older configurations keep working unchanged.
+COVER_PROVIDERS = (
+    ('gametdb', 'GameTDB'),
+    ('wiiboxart', 'WiiBoxArt'),
+    ('custom', 'Custom URLs'),
+)
+
+# Languages accepted by the GameTDB artwork catalogue.
+COVER_LANGUAGES = (
+    ('EN', 'English'),
+    ('ES', 'Spanish'),
+    ('FR', 'French'),
+    ('DE', 'German'),
+    ('IT', 'Italian'),
+    ('NL', 'Dutch'),
+    ('PT', 'Portuguese'),
+    ('JA', 'Japanese'),
+    ('ZHCN', 'Chinese'),
+    ('ZHTW', 'Chinese-Taiwan'),
+    ('KO', 'Korean'),
+    ('other', 'Other'),
 )
 
 COLOURS = (
@@ -235,6 +261,16 @@ class SettingsDialog(QDialog):
         formulario.setContentsMargins(14, 16, 14, 14)
         formulario.setSpacing(10)
 
+        self._add_check(
+            formulario, self.tr('Show cover thumbnails'),
+            'mostrar_caratulas', True)
+        self._add_combo(
+            formulario, self.tr('Cover provider'), 'COVER_PROVIDER',
+            COVER_PROVIDERS, 'gametdb')
+        self._add_combo(
+            formulario, self.tr('Cover language'), 'IDIOMA_CARATULAS',
+            self._cover_languages(), 'EN')
+
         self._add_int(
             formulario, self.tr('Cover width'), 'WIDTH_COVERS', 160,
             16, 1024)
@@ -248,14 +284,20 @@ class SettingsDialog(QDialog):
             formulario, self.tr('Disc art height'), 'HEIGHT_DISCS', 160,
             16, 1024)
 
+        self._add_path(
+            formulario, self.tr('Cover cache folder'),
+            'ruta_cache_caratulas', DEFAULT_COVER_CACHE)
+
         self._add_memo(
             formulario, self.tr('Cover providers'), 'PROVIDER_COVERS',
             DEFAULT_COVER_PROVIDERS,
-            self.tr('One URL per line; %s is replaced by the IDGAME.'))
+            self.tr('One URL per line; %s is replaced by the IDGAME. '
+                    'Used by the “Custom URLs” provider.'))
         self._add_memo(
             formulario, self.tr('Disc art providers'), 'PROVIDER_DISCS',
             DEFAULT_DISC_PROVIDERS,
-            self.tr('One URL per line; %s is replaced by the IDGAME.'))
+            self.tr('One URL per line; %s is replaced by the IDGAME. '
+                    'Used by the “Custom URLs” provider.'))
 
         self._add_combo(
             formulario, self.tr('Default cover type'), 'tipo_caratula',
@@ -329,6 +371,10 @@ class SettingsDialog(QDialog):
     def _colour_choices(self):
         return tuple((codigo, self.tr(texto)) for codigo, texto in COLOURS)
 
+    def _cover_languages(self):
+        return tuple((codigo, self.tr(texto))
+                     for codigo, texto in COVER_LANGUAGES)
+
     def _cover_types(self):
         return (
             ('0', self.tr('Normal cover')),
@@ -367,6 +413,26 @@ class SettingsDialog(QDialog):
         formulario.addRow(etiqueta, editor)
         self._fields[clave] = ('int', editor)
         return editor
+
+    def _add_path(self, formulario, etiqueta, clave, defecto):
+        contenedor = QWidget()
+        fila = QHBoxLayout(contenedor)
+        fila.setContentsMargins(0, 0, 0, 0)
+        fila.setSpacing(6)
+        editor = QLineEdit(self._value(clave, defecto))
+        boton = QPushButton(self.tr('Browse…'))
+        boton.clicked.connect(lambda: self._pick_folder(editor))
+        fila.addWidget(editor, 1)
+        fila.addWidget(boton)
+        formulario.addRow(etiqueta, contenedor)
+        self._fields[clave] = ('string', editor)
+        return editor
+
+    def _pick_folder(self, editor):
+        carpeta = QFileDialog.getExistingDirectory(
+            self, self.tr('Select folder'), editor.text().strip())
+        if carpeta:
+            editor.setText(carpeta)
 
     def _add_memo(self, formulario, etiqueta, clave, defecto, ayuda=''):
         editor = QPlainTextEdit()
