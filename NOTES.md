@@ -36,4 +36,20 @@
   文档链接与锚点校验脚本、`git diff --check` 均通过。
 - **未解决：** 无。
 
+### `chore(release): bump version to 0.3` 审查
+
+- **Scope:** `doc/VERSION` gains the `("0.3", 2)` mapping, `doc/REVISION`
+  becomes `2`, `packaging/arch/PKGBUILD` sets `pkgver=0.3` and
+  `packaging/arch/.SRCINFO` is regenerated with `make-srcinfo.py --write`.
+  Version metadata only, no code changes.
+- **范围：** `doc/VERSION` 增加 `("0.3", 2)` 映射，`doc/REVISION` 改为 `2`，
+  `packaging/arch/PKGBUILD` 设 `pkgver=0.3`，并用 `make-srcinfo.py --write`
+  重新生成 `.SRCINFO`。仅版本元数据，未修改程序代码。
+- **结果：** 未发现问题。`python3 doc/VERSION 2` 输出 `0.3`、`1` 输出 `0.2`
+  （旧修订不受影响）；PKGBUILD 与 `.SRCINFO` 的 `pkgver` 一致，
+  `make-srcinfo.py --check` 通过；README/CHANGELOG 中的版本描述与修订号一致。
+- **验证：** 版本命令、`make-srcinfo.py --check`、`git diff --check`、
+  `QT_QPA_PLATFORM=offscreen pytest -q`（488 passed, 1 skipped）。
+- **未解决：** 无。发布 tag `v0.3` 需在推送 `main` 后单独创建，本次不推送。
+
 <!-- 后续记录按时间倒序或顺序追加；勿覆盖既有记录。 -->

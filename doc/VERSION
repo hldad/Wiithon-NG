@@ -9,6 +9,7 @@ import subprocess
 # LINEBASES
 versiones = [
                 ("0.2", 1),
+                ("0.3", 2),
             ]
 
 def getSTDOUT(comando):
