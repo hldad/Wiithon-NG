@@ -20,7 +20,6 @@ import pytest
 pytest.importorskip('PySide6', reason='PySide6 is not installed')
 
 import config  # noqa: E402
-import util  # noqa: E402
 from PySide6.QtWidgets import (  # noqa: E402
     QFileDialog, QInputDialog, QMessageBox,
 )
@@ -30,6 +29,7 @@ from qt_app.main_window import MainWindow, RenameDialog  # noqa: E402
 from qt_app.progress import Progress  # noqa: E402
 from qt_app.tasks import JobKind, Task  # noqa: E402
 from qt_app.theme import apply_theme  # noqa: E402
+from wiitdb_schema import Juego, Particion  # noqa: E402
 
 pytestmark = pytest.mark.smoke
 
@@ -45,6 +45,36 @@ GAMES = (
     repository.GameInfo('SMNE01', 'New Super Mario Bros. Wii', 4.5, '/dev/sdb1'),
     repository.GameInfo('RZDE01', 'The Legend of Zelda', 4.0, '/dev/sdc1'),
 )
+
+
+def seed_library(partitions, games):
+    '''Mirror the data shown by ``_on_refreshed`` in the library database.
+
+    The add pre-check queries the stored partition/game rows, so the window
+    fixtures must keep the fake models and the database in sync.
+    '''
+    with repository._session() as session:
+        por_device = {}
+        for info in partitions:
+            particion = Particion([
+                info.device, info.kind, '%.1fG' % info.used_gb,
+                '%.1fG' % info.free_gb, '%.1fG' % info.total_gb,
+                info.vendor, ''])
+            session.add(particion)
+            por_device[info.device] = particion
+        session.flush()
+        for info in games:
+            juego = Juego([info.idgame, info.title, str(info.size_gb)])
+            juego.particion = por_device[info.device]
+            session.add(juego)
+
+
+def wii_iso(path, idgame='RABC12'):
+    '''Write the minimal Wii header the format probe reads.'''
+    path.write_bytes(
+        idgame.encode('ascii') + b'\0' * 18
+        + repository.WII_MAGIC.to_bytes(4, 'big') + b'\0' * 4)
+    return path
 
 
 def wait_until(qapp, predicate, timeout=10.0):
@@ -75,6 +105,7 @@ def make_window(qapp, empty_library, refresh_mock):
     ventanas = []
 
     def _make(partitions=PARTITIONS, games=GAMES):
+        seed_library(partitions, games)
         ventana = MainWindow()
         ventanas.append(ventana)
         ventana._on_refreshed(True, list(partitions), list(games))
@@ -329,7 +360,7 @@ def test_add_reports_progress_and_refreshes(make_window, qapp, refresh_mock,
     window = make_window()
     select_partition(window, 1)
     imagen = tmp_path / 'game.iso'
-    imagen.write_bytes(b'\0' * 32)
+    wii_iso(imagen)
 
     with mock.patch.object(
             QFileDialog, 'getOpenFileNames',
@@ -365,7 +396,7 @@ def test_add_can_be_cancelled(make_window, qapp, refresh_mock, tmp_path,
     window = make_window()
     select_partition(window, 1)
     imagen = tmp_path / 'game.iso'
-    imagen.write_bytes(b'\0' * 32)
+    wii_iso(imagen)
 
     with mock.patch.object(
             QFileDialog, 'getOpenFileNames',
@@ -397,7 +428,7 @@ def test_add_failure_is_reported(make_window, qapp, refresh_mock, tmp_path,
     window = make_window()
     select_partition(window, 1)
     imagen = tmp_path / 'game.iso'
-    imagen.write_bytes(b'\0' * 32)
+    wii_iso(imagen)
 
     with mock.patch.object(
             QFileDialog, 'getOpenFileNames',
@@ -454,8 +485,6 @@ def test_extract_creates_the_file_and_refreshes(make_window, qapp,
             QFileDialog, 'getExistingDirectory', return_value=str(tmp_path)), \
             mock.patch.object(
                 QInputDialog, 'getItem', return_value=('ISO image', True)), \
-            mock.patch.object(
-                util, 'space_for_dvd_iso_wii', return_value=True), \
             mock.patch.object(QMessageBox, 'critical') as error:
         window.extract_action.trigger()
         assert wait_until(
