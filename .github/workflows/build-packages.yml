@@ -33,7 +33,7 @@ jobs:
       version: ${{ steps.meta.outputs.version }}
       pkgver: ${{ steps.meta.outputs.pkgver }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Read the version from the tag or doc/VERSION
         id: meta
         shell: bash
@@ -70,7 +70,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             build-essential ca-certificates dpkg-dev gettext git gzip python3 xz-utils
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Check the Python sources
         run: python3 -m compileall -q qt_app wiithon_qt.py
       - name: Build native helpers
@@ -83,7 +83,7 @@ jobs:
             --suite "${{ matrix.suite }}" \
             --version "${{ needs.version.outputs.version }}" \
             --output "$PWD/dist"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: deb-${{ matrix.distro }}
           path: dist/*.deb
@@ -104,7 +104,7 @@ jobs:
           pacman -S --noconfirm --needed \
             pyside6 python-sqlalchemy python-gobject gtk3 python-cairo \
             libxml2 imagemagick wget unzip file util-linux xdg-utils systemd
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Set the package version
         shell: bash
         run: |
@@ -116,7 +116,7 @@ jobs:
           useradd --create-home builder
           chown -R builder:builder "$GITHUB_WORKSPACE"
           su builder -c "cd '$GITHUB_WORKSPACE/packaging/arch' && makepkg --noconfirm --nodeps"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: arch
           path: packaging/arch/*.pkg.tar.*
@@ -131,7 +131,7 @@ jobs:
       - arch
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v5
         with:
           path: dist
           merge-multiple: true
