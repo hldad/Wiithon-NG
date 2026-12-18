@@ -1,0 +1,214 @@
+#!/usr/bin/python3
+# -*- coding: utf-8 -*-
+
+'''Behaviour tests for the queue: progress, failures, cancel, priorities,
+per-partition serialisation and shutdown.'''
+
+import time
+
+from qt_app.tasks import (
+    JobKind, Priority, Task, TaskEventType, TaskStatus, Toolchain, TaskManager,
+)
+
+
+def _wait_until(predicado, timeout=5.0):
+    limite = time.monotonic() + timeout
+    while time.monotonic() < limite:
+        if predicado():
+            return True
+        time.sleep(0.01)
+    return False
+
+
+def _manager(fake_tool, cuerpo, **kwargs):
+    ruta = fake_tool(cuerpo)
+    toolchain = Toolchain(ruta, ruta, ruta, ruta, ruta)
+    manager = TaskManager(toolchain, **kwargs)
+    eventos = []
+    manager.add_listener(eventos.append)
+    return manager, eventos
+
+
+def test_success_reports_progress_and_output(fake_tool):
+    manager, eventos = _manager(
+        fake_tool,
+        'print("0%", flush=True)\n'
+        'time.sleep(0.05)\n'
+        'print("50%", flush=True)\n'
+        'print("done", flush=True)\n',
+        max_workers=1,
+    )
+    tarea = manager.submit(Task(JobKind.LIST, ('/dev/fake1',)))
+
+    assert manager.wait_for_idle(10)
+    assert tarea.status is TaskStatus.DONE
+    assert tarea.returncode == 0
+    assert tarea.output[-1] == 'done'
+    assert [evento.progress.percent for evento in eventos
+            if evento.type is TaskEventType.PROGRESS] == [0.0, 50.0]
+
+    tipos = [evento.type for evento in eventos]
+    assert tipos[0] is TaskEventType.QUEUED
+    assert tipos[1] is TaskEventType.STARTED
+    assert TaskEventType.FINISHED in tipos
+    assert TaskEventType.IDLE in tipos
+    assert tarea.finished_at >= tarea.started_at
+    manager.shutdown()
+
+
+def test_failure_keeps_exit_code_and_last_line(fake_tool, tmp_path):
+    iso = tmp_path / 'game.iso'
+    iso.write_bytes(b'x')
+    manager, _ = _manager(
+        fake_tool,
+        'print("iso is not a wii game", flush=True)\n'
+        'sys.exit(3)\n',
+        max_workers=1,
+    )
+    tarea = manager.submit(Task(JobKind.ADD, ('/dev/fake1', str(iso))))
+
+    assert manager.wait_for_idle(10)
+    assert tarea.status is TaskStatus.FAILED
+    assert tarea.returncode == 3
+    assert 'not a wii game' in tarea.error
+    manager.shutdown()
+
+
+def test_invalid_command_marks_task_failed_but_keeps_pool_alive(fake_tool):
+    manager, _ = _manager(fake_tool, 'print("ok", flush=True)\n',
+                          max_workers=1)
+    mala = manager.submit(Task(JobKind.FORMAT, ('/dev/fake1', 'wbfs')))
+    buena = manager.submit(Task(JobKind.LIST, ('/dev/fake1',)))
+
+    assert manager.wait_for_idle(10)
+    assert mala.status is TaskStatus.FAILED
+    assert 'fat32' in mala.error
+    assert buena.status is TaskStatus.DONE
+    manager.shutdown()
+
+
+def test_cancel_stops_a_running_command(fake_tool):
+    manager, _ = _manager(fake_tool, 'time.sleep(30)\n', max_workers=1)
+    tarea = manager.submit(Task(JobKind.LIST, ('/dev/fake1',)))
+    assert _wait_until(lambda: manager.active_count == 1)
+
+    inicio = time.monotonic()
+    assert manager.cancel(tarea.id)
+    assert manager.wait_for_idle(10)
+    assert tarea.status is TaskStatus.CANCELLED
+    assert time.monotonic() - inicio < 10
+    manager.shutdown()
+
+
+def test_cancelled_pending_task_never_runs(fake_tool, tmp_path):
+    puerta = tmp_path / 'gate'
+    marca = tmp_path / 'marker'
+    manager, _ = _manager(
+        fake_tool,
+        'if %r in sys.argv:\n'
+        '    while not os.path.exists(%r):\n'
+        '        time.sleep(0.01)\n'
+        'else:\n'
+        '    open(%r, "w").close()\n'
+        % ('/dev/blocked', str(puerta), str(marca)),
+        max_workers=1,
+    )
+    bloqueante = manager.submit(Task(JobKind.LIST, ('/dev/blocked',)))
+    assert _wait_until(lambda: manager.active_count == 1)
+
+    pendiente = manager.submit(Task(JobKind.LIST, ('/dev/later',)))
+    assert manager.cancel(pendiente.id)
+
+    puerta.touch()
+    assert manager.wait_for_idle(10)
+    assert bloqueante.status is TaskStatus.DONE
+    assert pendiente.status is TaskStatus.CANCELLED
+    assert pendiente.started_at is None
+    assert not marca.exists()
+    manager.shutdown()
+
+
+def test_tasks_on_the_same_partition_never_overlap(fake_tool, tmp_path):
+    registro = tmp_path / 'log'
+    manager, _ = _manager(
+        fake_tool,
+        'with open(%r, "a") as f:\n'
+        '    f.write("start %%s\\n" %% os.getpid())\n'
+        'time.sleep(0.2)\n'
+        'with open(%r, "a") as f:\n'
+        '    f.write("end %%s\\n" %% os.getpid())\n'
+        % (str(registro), str(registro)),
+        max_workers=2,
+    )
+    primera = manager.submit(Task(JobKind.LIST, ('/dev/same',)))
+    segunda = manager.submit(Task(JobKind.LIST, ('/dev/same',)))
+
+    assert manager.wait_for_idle(10)
+    assert primera.status is TaskStatus.DONE
+    assert segunda.status is TaskStatus.DONE
+
+    eventos = [linea.split() for linea in registro.read_text().splitlines()]
+    assert [evento[0] for evento in eventos] == [
+        'start', 'end', 'start', 'end']
+    assert eventos[0][1] == eventos[1][1]
+    assert eventos[2][1] == eventos[3][1]
+    assert eventos[0][1] != eventos[2][1]
+    manager.shutdown()
+
+
+def test_high_priority_jumps_the_queue(fake_tool, tmp_path):
+    puerta = tmp_path / 'gate'
+    registro = tmp_path / 'log'
+    manager, _ = _manager(
+        fake_tool,
+        'if %r in sys.argv:\n'
+        '    with open(%r, "a") as f:\n'
+        '        f.write("blocked\\n")\n'
+        '    while not os.path.exists(%r):\n'
+        '        time.sleep(0.01)\n'
+        'else:\n'
+        '    with open(%r, "a") as f:\n'
+        '        f.write(sys.argv[2] + "\\n")\n'
+        % ('/dev/blocked', str(registro), str(puerta), str(registro)),
+        max_workers=1,
+    )
+    manager.submit(Task(JobKind.LIST, ('/dev/blocked',)))
+    assert _wait_until(lambda: manager.active_count == 1)
+
+    manager.submit(Task(JobKind.LIST, ('/dev/low',), priority=Priority.LOW))
+    manager.submit(Task(JobKind.LIST, ('/dev/high',), priority=Priority.HIGH))
+
+    puerta.touch()
+    assert manager.wait_for_idle(10)
+    assert registro.read_text().splitlines() == [
+        'blocked', '/dev/high', '/dev/low']
+    manager.shutdown()
+
+
+def test_shutdown_cancels_running_work(fake_tool):
+    manager, _ = _manager(fake_tool, 'time.sleep(30)\n', max_workers=1)
+    tarea = manager.submit(Task(JobKind.LIST, ('/dev/fake1',)))
+    assert _wait_until(lambda: manager.active_count == 1)
+
+    manager.shutdown(timeout=10)
+    assert tarea.status is TaskStatus.CANCELLED
+    assert manager.idle
+
+
+def test_commands_receive_paths_as_single_arguments(fake_tool, tmp_path):
+    '''Titles with spaces/quotes must not be split by a shell.'''
+    registro = tmp_path / 'argv'
+    manager, _ = _manager(
+        fake_tool,
+        'open(%r, "w").write("\\n".join(sys.argv[1:]))\n' % str(registro),
+        max_workers=1,
+    )
+    titulo = 'A "quoted" title; rm -rf /'
+    tarea = manager.submit(
+        Task(JobKind.RENAME_TITLE, ('/dev/fake1', 'RMGE01', titulo)))
+
+    assert manager.wait_for_idle(10)
+    assert tarea.status is TaskStatus.DONE
+    assert registro.read_text().splitlines() == [
+        '-p', '/dev/fake1', 'rename', 'RMGE01', titulo]
+    manager.shutdown()
