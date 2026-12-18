@@ -98,28 +98,28 @@
     </message>
     <message>
         <location filename="../main_window.py" line="450"/>
-        <location filename="../main_window.py" line="1038"/>
-        <location filename="../main_window.py" line="1089"/>
+        <location filename="../main_window.py" line="1059"/>
+        <location filename="../main_window.py" line="1143"/>
         <source>All games</source>
         <translation>全部游戏</translation>
     </message>
     <message>
         <location filename="../main_window.py" line="473"/>
-        <location filename="../main_window.py" line="1106"/>
+        <location filename="../main_window.py" line="1160"/>
         <source>No WBFS partition found</source>
         <translation>未找到 WBFS 分区</translation>
     </message>
     <message>
         <location filename="../main_window.py" line="478"/>
-        <location filename="../main_window.py" line="1108"/>
+        <location filename="../main_window.py" line="1162"/>
         <source>Connect a WBFS or FAT32 drive, then rescan. Wiithon stores its library in your home folder.</source>
         <translation>请连接 WBFS 或 FAT32 驱动器，然后重新扫描。Wiithon 会把游戏库保存在你的主目录中。</translation>
     </message>
     <message>
         <location filename="../main_window.py" line="485"/>
-        <location filename="../main_window.py" line="1110"/>
-        <location filename="../main_window.py" line="1121"/>
-        <location filename="../main_window.py" line="1127"/>
+        <location filename="../main_window.py" line="1164"/>
+        <location filename="../main_window.py" line="1175"/>
+        <location filename="../main_window.py" line="1181"/>
         <source>Scan again</source>
         <translation>重新扫描</translation>
     </message>
@@ -160,14 +160,14 @@
     </message>
     <message>
         <location filename="../main_window.py" line="570"/>
-        <location filename="../main_window.py" line="1202"/>
-        <location filename="../main_window.py" line="1218"/>
+        <location filename="../main_window.py" line="1256"/>
+        <location filename="../main_window.py" line="1272"/>
         <source>No cover</source>
         <translation>无封面</translation>
     </message>
     <message>
         <location filename="../main_window.py" line="580"/>
-        <location filename="../main_window.py" line="1205"/>
+        <location filename="../main_window.py" line="1259"/>
         <source>No game selected</source>
         <translation>未选择游戏</translation>
     </message>
@@ -178,7 +178,7 @@
     </message>
     <message>
         <location filename="../main_window.py" line="629"/>
-        <location filename="../main_window.py" line="1210"/>
+        <location filename="../main_window.py" line="1264"/>
         <source>Select a game to see its details.</source>
         <translation>选择一款游戏以查看详情。</translation>
     </message>
@@ -328,12 +328,12 @@
     </message>
     <message>
         <location filename="../main_window.py" line="777"/>
-        <location filename="../main_window.py" line="1468"/>
-        <location filename="../main_window.py" line="1551"/>
-        <location filename="../main_window.py" line="1647"/>
-        <location filename="../main_window.py" line="1735"/>
-        <location filename="../main_window.py" line="1925"/>
-        <location filename="../main_window.py" line="2083"/>
+        <location filename="../main_window.py" line="1521"/>
+        <location filename="../main_window.py" line="1604"/>
+        <location filename="../main_window.py" line="1700"/>
+        <location filename="../main_window.py" line="1788"/>
+        <location filename="../main_window.py" line="1993"/>
+        <location filename="../main_window.py" line="2151"/>
         <source>Wait for the current operation to finish</source>
         <translation>请等待当前操作完成</translation>
     </message>
@@ -353,298 +353,308 @@
         <translation>刷新失败：%s</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1040"/>
+        <location filename="../main_window.py" line="1061"/>
         <source>Every game in the library</source>
         <translation>游戏库中的全部游戏</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1049"/>
+        <location filename="../main_window.py" line="1067"/>
+        <source>FAT32 (wbfs library, read-only)</source>
+        <translation>FAT32（wbfs 库，只读）</translation>
+    </message>
+    <message>
+        <location filename="../main_window.py" line="1071"/>
+        <source>Empty FAT32</source>
+        <translation>空 FAT32</translation>
+    </message>
+    <message>
+        <location filename="../main_window.py" line="1075"/>
+        <source>FAT32 (not mounted)</source>
+        <translation>FAT32（未挂载）</translation>
+    </message>
+    <message>
+        <location filename="../main_window.py" line="1090"/>
+        <source>%s is not mounted. Mount it to use it.</source>
+        <translation>%s 未挂载，请挂载后再使用。</translation>
+    </message>
+    <message>
+        <location filename="../main_window.py" line="1094"/>
         <source>%s · %s
 %d games · %.1f GB free</source>
         <translation>%s · %s
 %d 款游戏 · %.1f GB 可用</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1112"/>
+        <location filename="../main_window.py" line="1166"/>
         <source>No matching games</source>
         <translation>没有匹配的游戏</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1114"/>
+        <location filename="../main_window.py" line="1168"/>
         <source>Nothing in this view matches “%s”.</source>
         <translation>此视图中没有与“%s”匹配的内容。</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1115"/>
+        <location filename="../main_window.py" line="1169"/>
         <source>Clear search</source>
         <translation>清除搜索</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1117"/>
+        <location filename="../main_window.py" line="1171"/>
         <source>No games on this partition</source>
         <translation>此分区中没有游戏</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1119"/>
+        <location filename="../main_window.py" line="1173"/>
         <source>The partition was detected but no games were listed. Rescan to refresh it.</source>
         <translation>已检测到分区，但没有列出任何游戏。请重新扫描以刷新。</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1123"/>
+        <location filename="../main_window.py" line="1177"/>
         <source>Library is empty</source>
         <translation>游戏库为空</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1125"/>
+        <location filename="../main_window.py" line="1179"/>
         <source>No games were found on the detected partitions. Rescan after adding games.</source>
         <translation>在检测到的分区中没有找到游戏。添加游戏后请重新扫描。</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1185"/>
+        <location filename="../main_window.py" line="1239"/>
         <source>Multiple games are selected.</source>
         <translation>已选择多个游戏。</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1187"/>
+        <location filename="../main_window.py" line="1241"/>
         <source>%d games selected</source>
         <translation>已选择 %d 款游戏</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1191"/>
+        <location filename="../main_window.py" line="1245"/>
         <source>Batch actions apply to every selected game. Rename is only available for one game at a time.</source>
         <translation>批量操作会作用于所有选中的游戏；重命名一次只能处理一款游戏。</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1197"/>
+        <location filename="../main_window.py" line="1251"/>
         <source>Use Extract or Delete to act on every selected game.</source>
         <translation>使用“提取”或“删除”对选中的全部游戏执行操作。</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1203"/>
+        <location filename="../main_window.py" line="1257"/>
         <source>Select a game to see its cover.</source>
         <translation>选择一款游戏以查看封面。</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1220"/>
+        <location filename="../main_window.py" line="1274"/>
         <source>No cover image found for %s.</source>
         <translation>未找到 %s 的封面图片。</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1221"/>
+        <location filename="../main_window.py" line="1275"/>
         <source>this game</source>
         <translation>此游戏</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1238"/>
+        <location filename="../main_window.py" line="1292"/>
         <source>No WIITDB metadata for this game. Only the local library entry is shown.</source>
         <translation>此游戏没有 WIITDB 元数据，仅显示本地游戏库条目。</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1252"/>
+        <location filename="../main_window.py" line="1306"/>
         <source>No description available for this game yet.</source>
         <translation>此游戏暂无简介。</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1291"/>
+        <location filename="../main_window.py" line="1345"/>
         <source>Copy title</source>
         <translation>复制标题</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1295"/>
+        <location filename="../main_window.py" line="1349"/>
         <source>Copy IDGAME</source>
         <translation>复制 IDGAME</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1302"/>
-        <location filename="../main_window.py" line="1308"/>
+        <location filename="../main_window.py" line="1356"/>
+        <location filename="../main_window.py" line="1362"/>
         <source>Open partition</source>
         <translation>打开所在分区</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1310"/>
+        <location filename="../main_window.py" line="1364"/>
         <source>The partition is not mounted.</source>
         <translation>该分区尚未挂载。</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1312"/>
-        <location filename="../main_window.py" line="1317"/>
+        <location filename="../main_window.py" line="1366"/>
+        <location filename="../main_window.py" line="1371"/>
         <source>View on WiiTDB</source>
         <translation>在 WiiTDB 查看</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1319"/>
-        <location filename="../main_window.py" line="1327"/>
+        <location filename="../main_window.py" line="1373"/>
+        <location filename="../main_window.py" line="1381"/>
         <source>Search the web</source>
         <translation>在线搜索</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1346"/>
+        <location filename="../main_window.py" line="1399"/>
         <source>Copied to the clipboard</source>
         <translation>已复制到剪贴板</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1402"/>
-        <location filename="../main_window.py" line="1407"/>
-        <location filename="../main_window.py" line="1413"/>
-        <location filename="../main_window.py" line="1424"/>
+        <location filename="../main_window.py" line="1455"/>
+        <location filename="../main_window.py" line="1460"/>
+        <location filename="../main_window.py" line="1466"/>
+        <location filename="../main_window.py" line="1477"/>
         <source>Add games</source>
         <translation>添加游戏</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1403"/>
+        <location filename="../main_window.py" line="1456"/>
         <source>Select a WBFS partition first.</source>
         <translation>请先选择一个 WBFS 分区。</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1408"/>
+        <location filename="../main_window.py" line="1461"/>
         <source>Adding games is only available on WBFS partitions.</source>
         <translation>仅可在 WBFS 分区上添加游戏。</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1414"/>
-        <location filename="../main_window.py" line="1740"/>
+        <location filename="../main_window.py" line="1467"/>
+        <location filename="../main_window.py" line="1793"/>
         <source>Wii images (*.iso *.wbfs *.wdf)</source>
         <translation>Wii 镜像 (*.iso *.wbfs *.wdf)</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1425"/>
+        <location filename="../main_window.py" line="1478"/>
         <source>Some files were skipped:
 %s</source>
         <translation>已跳过以下文件：
 %s</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1491"/>
+        <location filename="../main_window.py" line="1544"/>
         <source>The game cannot be extracted to %s:
 %s</source>
         <translation>无法将游戏提取到 %s：
 %s</translation>
     </message>
     <message>
-        <source>Unsupported files were skipped:
-%s</source>
-        <translation type="vanished">已跳过不支持的文件：
-%s</translation>
-    </message>
-    <message>
-        <location filename="../main_window.py" line="1435"/>
+        <location filename="../main_window.py" line="1488"/>
         <source>Adding games…</source>
         <translation>正在添加游戏…</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1453"/>
-        <location filename="../main_window.py" line="1460"/>
-        <location filename="../main_window.py" line="1478"/>
-        <location filename="../main_window.py" line="1490"/>
-        <location filename="../main_window.py" line="1501"/>
+        <location filename="../main_window.py" line="1506"/>
+        <location filename="../main_window.py" line="1513"/>
+        <location filename="../main_window.py" line="1531"/>
+        <location filename="../main_window.py" line="1543"/>
+        <location filename="../main_window.py" line="1554"/>
         <source>Extract game</source>
         <translation>提取游戏</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1457"/>
-        <location filename="../main_window.py" line="1540"/>
+        <location filename="../main_window.py" line="1510"/>
+        <location filename="../main_window.py" line="1593"/>
         <source>ISO image</source>
         <translation>ISO 镜像</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1457"/>
-        <location filename="../main_window.py" line="1540"/>
+        <location filename="../main_window.py" line="1510"/>
+        <location filename="../main_window.py" line="1593"/>
         <source>WBFS image</source>
         <translation>WBFS 镜像</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1458"/>
-        <location filename="../main_window.py" line="1541"/>
+        <location filename="../main_window.py" line="1511"/>
+        <location filename="../main_window.py" line="1594"/>
         <source>WDF image</source>
         <translation>WDF 镜像</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1460"/>
-        <location filename="../main_window.py" line="1543"/>
-        <location filename="../main_window.py" line="1754"/>
+        <location filename="../main_window.py" line="1513"/>
+        <location filename="../main_window.py" line="1596"/>
+        <location filename="../main_window.py" line="1807"/>
         <source>Output format</source>
         <translation>输出格式</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1479"/>
-        <location filename="../main_window.py" line="1770"/>
+        <location filename="../main_window.py" line="1532"/>
+        <location filename="../main_window.py" line="1823"/>
         <source>%s already exists. Overwrite it?</source>
         <translation>%s 已存在。要覆盖它吗？</translation>
     </message>
     <message>
-        <source>Not enough free space to extract the ISO.</source>
-        <translation type="vanished">可用空间不足，无法提取 ISO。</translation>
-    </message>
-    <message>
-        <location filename="../main_window.py" line="1516"/>
-        <location filename="../main_window.py" line="1623"/>
+        <location filename="../main_window.py" line="1569"/>
+        <location filename="../main_window.py" line="1676"/>
         <source>%s was not created</source>
         <translation>未生成 %s</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1521"/>
+        <location filename="../main_window.py" line="1574"/>
         <source>Extracting game…</source>
         <translation>正在提取游戏…</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1536"/>
-        <location filename="../main_window.py" line="1543"/>
-        <location filename="../main_window.py" line="1581"/>
         <location filename="../main_window.py" line="1589"/>
-        <location filename="../main_window.py" line="1602"/>
+        <location filename="../main_window.py" line="1596"/>
+        <location filename="../main_window.py" line="1634"/>
+        <location filename="../main_window.py" line="1642"/>
+        <location filename="../main_window.py" line="1655"/>
         <source>Extract games</source>
         <translation>提取游戏</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1582"/>
+        <location filename="../main_window.py" line="1635"/>
         <source>Some games were skipped:
 %s</source>
         <translation>已跳过部分游戏：
 %s</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1590"/>
+        <location filename="../main_window.py" line="1643"/>
         <source>%d files already exist. Overwrite them?</source>
         <translation>%d 个文件已存在，是否覆盖？</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1627"/>
+        <location filename="../main_window.py" line="1680"/>
         <source>Extracting games…</source>
         <translation>正在提取游戏…</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1652"/>
-        <location filename="../main_window.py" line="1658"/>
-        <location filename="../main_window.py" line="1667"/>
-        <location filename="../main_window.py" line="1676"/>
-        <location filename="../main_window.py" line="1700"/>
+        <location filename="../main_window.py" line="1705"/>
+        <location filename="../main_window.py" line="1711"/>
+        <location filename="../main_window.py" line="1720"/>
+        <location filename="../main_window.py" line="1729"/>
+        <location filename="../main_window.py" line="1753"/>
         <source>Clone game</source>
         <translation>克隆游戏</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1659"/>
+        <location filename="../main_window.py" line="1712"/>
         <source>No other WBFS partition is available as the clone target.</source>
         <translation>没有其他可用的 WBFS 分区作为克隆目标。</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1667"/>
+        <location filename="../main_window.py" line="1720"/>
         <source>Target partition</source>
         <translation>目标分区</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1677"/>
+        <location filename="../main_window.py" line="1730"/>
         <source>The game cannot be cloned to %s:
 %s</source>
         <translation>无法将游戏克隆到 %s：
 %s</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1682"/>
+        <location filename="../main_window.py" line="1735"/>
         <source>Clone “%s” from %s to %s?</source>
         <translation>将“%s”从 %s 克隆到 %s？</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1686"/>
+        <location filename="../main_window.py" line="1739"/>
         <source>Clone “%s” from %s to %s?
 
 %.2f GiB will be copied and %.2f GiB is free on the target.</source>
@@ -653,7 +663,7 @@
 将复制 %.2f GiB，目标分区剩余 %.2f GiB。</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1693"/>
+        <location filename="../main_window.py" line="1746"/>
         <source>Clone “%s” from %s to %s?
 
 %.2f GiB will be copied; the free space of the target is unknown.</source>
@@ -662,71 +672,71 @@
 将复制 %.2f GiB；目标分区的剩余空间未知。</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1709"/>
+        <location filename="../main_window.py" line="1762"/>
         <source>Cloning %s…</source>
         <translation>正在克隆 %s…</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1716"/>
+        <location filename="../main_window.py" line="1769"/>
         <source>%s was cloned to %s</source>
         <translation>已将 %s 克隆到 %s</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1739"/>
-        <location filename="../main_window.py" line="1748"/>
-        <location filename="../main_window.py" line="1754"/>
-        <location filename="../main_window.py" line="1761"/>
-        <location filename="../main_window.py" line="1769"/>
-        <location filename="../main_window.py" line="1780"/>
+        <location filename="../main_window.py" line="1792"/>
+        <location filename="../main_window.py" line="1801"/>
+        <location filename="../main_window.py" line="1807"/>
+        <location filename="../main_window.py" line="1814"/>
+        <location filename="../main_window.py" line="1822"/>
+        <location filename="../main_window.py" line="1833"/>
         <source>Convert image</source>
         <translation>转换镜像</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1749"/>
+        <location filename="../main_window.py" line="1802"/>
         <source>Unsupported image format: %s</source>
         <translation>不支持的镜像格式：%s</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1781"/>
+        <location filename="../main_window.py" line="1834"/>
         <source>The image cannot be converted to %s:
 %s</source>
         <translation>无法将镜像转换到 %s：
 %s</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1790"/>
+        <location filename="../main_window.py" line="1843"/>
         <source>Converting %s…</source>
         <translation>正在转换 %s…</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1796"/>
+        <location filename="../main_window.py" line="1849"/>
         <source>Conversion finished: %s</source>
         <translation>转换完成：%s</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1798"/>
+        <location filename="../main_window.py" line="1851"/>
         <source>Conversion finished</source>
         <translation>转换完成</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1799"/>
+        <location filename="../main_window.py" line="1852"/>
         <source>The image was written to:
 %s</source>
         <translation>镜像已写入：
 %s</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1811"/>
+        <location filename="../main_window.py" line="1864"/>
         <source>Nothing to rename</source>
         <translation>没有需要重命名的内容</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1817"/>
+        <location filename="../main_window.py" line="1870"/>
         <source>Renaming %s…</source>
         <translation>正在重命名 %s…</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1829"/>
+        <location filename="../main_window.py" line="1882"/>
         <source>Delete “%s” from %s?
 
 The game is removed from the partition and from the library.</source>
@@ -735,190 +745,193 @@ The game is removed from the partition and from the library.</source>
 该游戏将从分区和游戏库中移除。</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1833"/>
+        <location filename="../main_window.py" line="1886"/>
         <source>Delete game</source>
         <translation>删除游戏</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1843"/>
+        <location filename="../main_window.py" line="1896"/>
         <source>Deleting %s…</source>
         <translation>正在删除 %s…</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1860"/>
+        <location filename="../main_window.py" line="1913"/>
         <source>Delete %d games from their partitions?</source>
         <translation>从所在分区删除 %d 款游戏？</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1865"/>
+        <location filename="../main_window.py" line="1918"/>
         <source>The games are removed from the partitions and from the library.</source>
         <translation>这些游戏将从分区和游戏库中移除。</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1868"/>
+        <location filename="../main_window.py" line="1921"/>
         <source>Delete games</source>
         <translation>删除游戏</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1880"/>
+        <location filename="../main_window.py" line="1933"/>
         <source>Deleting games…</source>
         <translation>正在删除游戏…</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1889"/>
-        <source>Format %s as WBFS?
-
-Every file on the partition will be lost, including games that are not in the library.</source>
-        <translation>要将 %s 格式化为 WBFS 吗？
-
-分区上的所有文件都将丢失，包括不在游戏库中的游戏。</translation>
-    </message>
-    <message>
-        <location filename="../main_window.py" line="1893"/>
+        <location filename="../main_window.py" line="1947"/>
         <source>Format as WBFS</source>
         <translation>格式化为 WBFS</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1898"/>
+        <location filename="../main_window.py" line="1952"/>
         <source>This cannot be undone. Format %s now?</source>
         <translation>此操作无法撤销。现在格式化 %s 吗？</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1901"/>
+        <location filename="../main_window.py" line="1955"/>
         <source>Confirm format</source>
         <translation>确认格式化</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1909"/>
+        <location filename="../main_window.py" line="1964"/>
         <source>Formatting %s…</source>
         <translation>正在格式化 %s…</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="2069"/>
-        <location filename="../main_window.py" line="2222"/>
+        <location filename="../main_window.py" line="2137"/>
+        <location filename="../main_window.py" line="2290"/>
         <source>Operation failed</source>
         <translation>操作失败</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="2070"/>
-        <location filename="../main_window.py" line="2195"/>
+        <location filename="../main_window.py" line="2138"/>
+        <location filename="../main_window.py" line="2263"/>
         <source>Unknown error</source>
         <translation>未知错误</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1973"/>
-        <location filename="../main_window.py" line="2114"/>
+        <location filename="../main_window.py" line="2041"/>
+        <location filename="../main_window.py" line="2182"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1967"/>
-        <location filename="../main_window.py" line="2115"/>
+        <location filename="../main_window.py" line="2035"/>
+        <location filename="../main_window.py" line="2183"/>
         <source>Wiithon</source>
         <translation>Wiithon</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="2131"/>
+        <location filename="../main_window.py" line="2199"/>
         <source>Adding %s…</source>
         <translation>正在添加 %s…</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="2140"/>
+        <location filename="../main_window.py" line="2208"/>
         <source>Extracting %s…</source>
         <translation>正在提取 %s…</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="2018"/>
-        <location filename="../main_window.py" line="2167"/>
+        <location filename="../main_window.py" line="2086"/>
+        <location filename="../main_window.py" line="2235"/>
         <source>%s (%d%%)</source>
         <translation>%s（%d%%）</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1859"/>
-        <location filename="../main_window.py" line="2219"/>
+        <location filename="../main_window.py" line="1912"/>
+        <location filename="../main_window.py" line="2287"/>
         <source>… and %d more</source>
         <translation>…… 以及另外 %d 项</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="2227"/>
+        <location filename="../main_window.py" line="2295"/>
         <source>Added %d game</source>
         <translation>已添加 %d 款游戏</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="2230"/>
+        <location filename="../main_window.py" line="2298"/>
         <source>Added %d games</source>
         <translation>已添加 %d 款游戏</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="2061"/>
-        <location filename="../main_window.py" line="2233"/>
-        <location filename="../main_window.py" line="2254"/>
+        <location filename="../main_window.py" line="2129"/>
+        <location filename="../main_window.py" line="2301"/>
+        <location filename="../main_window.py" line="2322"/>
         <source>Operation cancelled</source>
         <translation>操作已取消</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="2248"/>
+        <location filename="../main_window.py" line="2316"/>
         <source>Extraction finished: %s</source>
         <translation>提取完成：%s</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="2251"/>
+        <location filename="../main_window.py" line="2319"/>
         <source>Extraction finished</source>
         <translation>提取完成</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="1986"/>
-        <location filename="../main_window.py" line="2268"/>
+        <location filename="../main_window.py" line="2054"/>
+        <location filename="../main_window.py" line="2336"/>
         <source>Cancelling…</source>
         <translation>正在取消…</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="2133"/>
+        <location filename="../main_window.py" line="1943"/>
+        <source>Format %s as WBFS?
+
+This erases the whole partition and every file on it, including games that are not in the library. This cannot be undone.</source>
+        <translation>将 %s 格式化为 WBFS？\n\n这会清空整个分区及其中的所有文件，包括不在游戏库中的游戏。此操作无法撤销。</translation>
+    </message>
+    <message>
+        <location filename="../main_window.py" line="1972"/>
+        <source>%s was formatted as WBFS</source>
+        <translation>%s 已格式化为 WBFS</translation>
+    </message>
+    <message>
+        <location filename="../main_window.py" line="2201"/>
         <source>Extracting %s… (%d/%d)</source>
         <translation>正在提取 %s…（%d/%d）</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="2135"/>
+        <location filename="../main_window.py" line="2203"/>
         <source>Deleting %s… (%d/%d)</source>
         <translation>正在删除 %s…（%d/%d）</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="2162"/>
+        <location filename="../main_window.py" line="2230"/>
         <source>%s (%d/%d · %d%%)</source>
         <translation>%s（%d/%d · %d%%）</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="2237"/>
+        <location filename="../main_window.py" line="2305"/>
         <source>Batch delete: %d succeeded, %d failed, %d cancelled</source>
         <translation>批量删除：成功 %d，失败 %d，取消 %d</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="2240"/>
+        <location filename="../main_window.py" line="2308"/>
         <source>Batch extraction: %d succeeded, %d failed, %d cancelled</source>
         <translation>批量提取：成功 %d，失败 %d，取消 %d</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="2310"/>
+        <location filename="../main_window.py" line="2378"/>
         <source>Restart required</source>
         <translation>需要重启</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="2311"/>
+        <location filename="../main_window.py" line="2379"/>
         <source>Language changes take effect after Wiithon is restarted.</source>
         <translation>语言更改将在 Wiithon 重启后生效。</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="2313"/>
+        <location filename="../main_window.py" line="2381"/>
         <source>Settings saved</source>
         <translation>设置已保存</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="2318"/>
+        <location filename="../main_window.py" line="2386"/>
         <source>About Wiithon</source>
         <translation>关于 Wiithon</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="2319"/>
+        <location filename="../main_window.py" line="2387"/>
         <source>&lt;b&gt;Wiithon&lt;/b&gt; %s %s&lt;br&gt;&lt;br&gt;Wii backup manager rebuilt with PySide6.&lt;br&gt;Database: %s&lt;br&gt;Library folder: %s</source>
         <translation>&lt;b&gt;Wiithon&lt;/b&gt; %s %s&lt;br&gt;&lt;br&gt;使用 PySide6 重写的 Wii 备份管理器。&lt;br&gt;数据库：%s&lt;br&gt;游戏库目录：%s</translation>
     </message>

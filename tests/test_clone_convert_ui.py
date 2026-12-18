@@ -38,7 +38,10 @@ NO = QMessageBox.StandardButton.No
 PARTITIONS = (
     repository.PartitionInfo('/dev/sdb1', 'wbfs', 12.0, 40.0, 52.0, 'USB'),
     repository.PartitionInfo('/dev/sdc1', 'wbfs', 5.0, 60.0, 65.0, 'SD'),
-    repository.PartitionInfo('/dev/sdd1', 'fat32', 30.0, 60.0, 90.0, 'FAT'),
+    repository.PartitionInfo(
+        '/dev/sdd1', 'fat32', 30.0, 60.0, 90.0, 'FAT',
+        library_path='/run/media/FAT/wbfs', mount_point='/run/media/FAT',
+        has_wbfs_library=True),
 )
 
 GAMES = (
@@ -49,7 +52,10 @@ GAMES = (
 
 OTHERS = (
     repository.PartitionInfo('/dev/sdb1', 'wbfs', 12.0, 40.0, 52.0, 'USB'),
-    repository.PartitionInfo('/dev/sdd1', 'fat32', 30.0, 60.0, 90.0, 'FAT'),
+    repository.PartitionInfo(
+        '/dev/sdd1', 'fat32', 30.0, 60.0, 90.0, 'FAT',
+        library_path='/run/media/FAT/wbfs', mount_point='/run/media/FAT',
+        has_wbfs_library=True),
 )
 
 OTHER_GAMES = (

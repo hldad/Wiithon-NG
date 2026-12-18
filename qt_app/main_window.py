@@ -907,6 +907,24 @@ class MainWindow(QMainWindow):
                 return particion
         return None
 
+    def _fat32_state(self, particion):
+        '''Classify a FAT32 row from the fields reported by the data layer.
+
+        ``library`` drives already keep games in a ``wbfs/`` folder and stay
+        read-only; ``empty`` drives are mounted and can be formatted; a drive
+        without a mount point is ``unmounted`` until the user mounts it.
+        '''
+        if particion.kind != 'fat32':
+            return 'wbfs'
+        if particion.has_wbfs_library or particion.library_path \
+                or particion.games:
+            # A drive with a `wbfs/` folder, or with known games, stays a
+            # read-only FAT32 library instead of being offered for formatting.
+            return 'library'
+        if particion.mount_point:
+            return 'empty'
+        return 'unmounted'
+
     def _clone_targets(self, source):
         '''WBFS partitions a clone of *source* can be written to.'''
         origen = source.device if source is not None else ''
@@ -947,7 +965,9 @@ class MainWindow(QMainWindow):
         self.rename_action.setEnabled(puede_uno)
         self.delete_action.setEnabled(puede_lote)
         self.format_action.setEnabled(
-            bool(particion and particion.kind == 'fat32' and not ocupado))
+            bool(particion and particion.kind == 'fat32'
+                 and self._fat32_state(particion) != 'unmounted'
+                 and not ocupado))
         self.extract_button.setEnabled(puede_lote)
         self.delete_button.setEnabled(puede_lote)
         self.rename_button.setEnabled(puede_uno)
@@ -1041,14 +1061,38 @@ class MainWindow(QMainWindow):
         self.sidebar_list.addItem(item)
 
         for particion in self._partitions:
-            texto = '%s\n%.1f / %.0f GB' % (
-                particion.device, particion.used_gb, particion.total_gb)
-            item = QListWidgetItem(texto)
+            estado = self._fat32_state(particion)
+            if estado == 'library':
+                etiqueta = self.tr('FAT32 (wbfs library, read-only)')
+                detalle = '%.1f / %.0f GB' % (
+                    particion.used_gb, particion.total_gb)
+            elif estado == 'empty':
+                etiqueta = self.tr('Empty FAT32')
+                detalle = '%.1f / %.0f GB' % (
+                    particion.used_gb, particion.total_gb)
+            elif estado == 'unmounted':
+                etiqueta = self.tr('FAT32 (not mounted)')
+                detalle = ''
+            else:
+                etiqueta = ''
+                detalle = '%.1f / %.0f GB' % (
+                    particion.used_gb, particion.total_gb)
+
+            partes = [parte for parte in (etiqueta, detalle) if parte]
+            item = QListWidgetItem(
+                '%s\n%s' % (particion.device, ' · '.join(partes)))
             item.setData(Qt.ItemDataRole.UserRole, particion.device)
-            item.setToolTip(
-                self.tr('%s · %s\n%d games · %.1f GB free') % (
-                    particion.device, particion.kind or 'wbfs',
-                    particion.games, particion.free_gb))
+            if estado == 'unmounted':
+                item.setFlags(item.flags() & ~(
+                    Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable))
+                item.setToolTip(
+                    self.tr('%s is not mounted. Mount it to use it.')
+                    % particion.device)
+            else:
+                item.setToolTip(
+                    self.tr('%s · %s\n%d games · %.1f GB free') % (
+                        particion.device, etiqueta or 'wbfs',
+                        particion.games, particion.free_gb))
             self.sidebar_list.addItem(item)
 
         self.sidebar_list.blockSignals(False)
@@ -1056,7 +1100,9 @@ class MainWindow(QMainWindow):
 
         fila = 0
         for indice in range(self.sidebar_list.count()):
-            if self.sidebar_list.item(indice).data(Qt.ItemDataRole.UserRole) == actual:
+            item = self.sidebar_list.item(indice)
+            if item.data(Qt.ItemDataRole.UserRole) == actual \
+                    and item.flags() & Qt.ItemFlag.ItemIsSelectable:
                 fila = indice
                 break
         self.sidebar_list.setCurrentRow(fila)
@@ -1069,6 +1115,13 @@ class MainWindow(QMainWindow):
 
     def _on_partition_changed(self, fila):
         if fila < 0:
+            return
+        item = self.sidebar_list.currentItem()
+        if item is not None \
+                and not item.flags() & Qt.ItemFlag.ItemIsSelectable:
+            # An unmounted FAT32 row is shown but cannot become the active
+            # partition; keep "All games" selected instead.
+            self.sidebar_list.setCurrentRow(0)
             return
         dispositivo = self._current_device()
         self.model.set_device_filter(dispositivo)
@@ -1882,12 +1935,13 @@ class MainWindow(QMainWindow):
     def format_partition(self):
         '''Format the selected FAT32 partition after two confirmations.'''
         particion = self._current_partition()
-        if particion is None or particion.kind != 'fat32':
+        if particion is None or particion.kind != 'fat32' \
+                or self._fat32_state(particion) == 'unmounted':
             return
         aviso = self.tr(
-            'Format %s as WBFS?\n\nEvery file on the partition will be '
-            'lost, including games that are not in the library.') \
-            % particion.device
+            'Format %s as WBFS?\n\nThis erases the whole partition and every '
+            'file on it, including games that are not in the library. This '
+            'cannot be undone.') % particion.device
         if QMessageBox.warning(
                 self, self.tr('Format as WBFS'), aviso,
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
@@ -1904,8 +1958,23 @@ class MainWindow(QMainWindow):
             return
         self._start_write(
             repository.format_partition, particion,
-            on_success=lambda _resultado: self._refresh_after_write(('row', 0)),
+            on_success=lambda resultado: self._format_succeeded(
+                particion.device, resultado),
             busy=self.tr('Formatting %s…') % particion.device)
+
+    def _format_succeeded(self, device, resultado):
+        '''Move the sidebar to the device that just became a WBFS partition.'''
+        actual = getattr(resultado, 'device', '')
+        if isinstance(actual, str) and actual:
+            device = actual
+        self.statusBar().showMessage(
+            self.tr('%s was formatted as WBFS') % device, 8000)
+        # Select the formatted device before syncing so the reloaded sidebar
+        # keeps it as the active partition instead of falling back to "All".
+        self._remembered_device = device
+        repository.set_preference(DEVICE_PREF, device, 'string')
+        self.sidebar_list.setCurrentRow(-1)
+        self._refresh_after_write(('row', 0))
 
     # ----------------------------------------------------- write thread glue
 

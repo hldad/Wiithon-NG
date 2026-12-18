@@ -16,7 +16,10 @@ from qt_app.main_window import MainWindow
 
 PARTITIONS = (
     repository.PartitionInfo('/dev/sdb1', 'wbfs', 12.0, 40.0, 52.0, 'USB'),
-    repository.PartitionInfo('/dev/sdc1', 'fat32', 30.0, 60.0, 90.0, 'SD'),
+    repository.PartitionInfo(
+        '/dev/sdc1', 'fat32', 30.0, 60.0, 90.0, 'SD',
+        library_path='/run/media/SD/wbfs', mount_point='/run/media/SD',
+        has_wbfs_library=True),
 )
 
 GAMES = (
