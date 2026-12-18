@@ -10,11 +10,15 @@ stays responsive while drives are probed.
 Write operations use two paths: add/extract go through the shared task queue
 (``qt_app.tasks``) so they can report progress and be cancelled, while rename,
 delete and format call the transactional helpers of ``qt_app.repository`` in a
-worker thread. The window allows only one write operation at a time and keeps
-the game selection across the refresh that follows a successful write.
+worker thread, also behind a busy progress dialog whose Cancel button stops the
+bundled tool. The window allows only one write operation at a time and keeps
+the game selection across the refresh that follows a successful write; a
+cancelled write reloads the library because the partition may hold a partial
+change.
 '''
 
 import os
+import threading
 
 from PySide6.QtCore import QObject, QRegularExpression, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import (
@@ -99,32 +103,46 @@ class RenameDialog(QDialog):
 
 
 class WriteWorker(QObject):
-    '''Run one repository write helper away from the GUI thread.'''
+    '''Run one repository write helper away from the GUI thread.
+
+    The helper receives the window's ``cancel_event`` so the Cancel button can
+    stop the bundled tool; a stopped helper raises
+    `repository.RepositoryCancelled`, which has its own signal so the window
+    does not show it as an error.
+    '''
 
     finished = Signal(object)
     failed = Signal(str)
+    cancelled = Signal()
 
-    def __init__(self, funcion, *args):
+    def __init__(self, funcion, *args, cancel_event=None):
         super().__init__()
         self._funcion = funcion
         self._args = args
+        self._cancel_event = cancel_event
 
     def run(self):
         try:
-            resultado = self._funcion(*self._args)
+            resultado = self._funcion(
+                *self._args, cancel_event=self._cancel_event)
+        except repository.RepositoryCancelled:
+            self.cancelled.emit()
+            return
         except Exception as error:  # noqa: BLE001 - report every failure to the UI
             self.failed.emit(str(error) or error.__class__.__name__)
             return
         self.finished.emit(resultado)
 
 
-def _apply_rename(game, title, new_idgame):
+def _apply_rename(game, title, new_idgame, cancel_event=None):
     '''Rename the title and/or the IDGAME, in that order.'''
     resultado = game
     if title != game.title:
-        resultado = repository.rename_title(game, title)
+        resultado = repository.rename_title(
+            game, title, cancel_event=cancel_event)
     if new_idgame != game.idgame:
-        resultado = repository.rename_idgame(resultado, new_idgame)
+        resultado = repository.rename_idgame(
+            resultado, new_idgame, cancel_event=cancel_event)
     return resultado
 
 
@@ -166,6 +184,11 @@ class MainWindow(QMainWindow):
         self._write_result = None
         self._write_error = ''
         self._write_after = None
+        self._write_cancel = None
+        self._write_cancelled = False
+        self._write_selection = None
+        self._write_progress = None
+        self._write_cancel_button = None
         self._pending_selection = None
         self._batch = None
         self._progress = None
@@ -1144,30 +1167,80 @@ class MainWindow(QMainWindow):
     # ----------------------------------------------------- write thread glue
 
     def _start_write(self, funcion, *args, on_success=None, busy=''):
-        '''Run a repository write helper in a worker thread.'''
+        '''Run a repository write helper in a worker thread.
+
+        The helper receives a fresh ``threading.Event``; the Cancel button of
+        the progress dialog sets it, which stops the bundled tool and makes the
+        helper raise `repository.RepositoryCancelled`.
+        '''
         if self._write_busy():
             self.statusBar().showMessage(
                 self.tr('Wait for the current operation to finish'), 3000)
             return False
+        self._remember_selection()
+        self._write_selection = self._pending_selection
+        self._pending_selection = None
+        self._write_cancel = threading.Event()
         self._write_thread = QThread(self)
-        self._write_worker = WriteWorker(funcion, *args)
+        self._write_worker = WriteWorker(
+            funcion, *args, cancel_event=self._write_cancel)
         self._write_worker.moveToThread(self._write_thread)
         self._write_thread.started.connect(self._write_worker.run)
         self._write_worker.finished.connect(self._on_write_succeeded)
         self._write_worker.failed.connect(self._on_write_failed)
+        self._write_worker.cancelled.connect(self._on_write_cancelled)
         self._write_worker.finished.connect(self._write_thread.quit)
         self._write_worker.failed.connect(self._write_thread.quit)
+        self._write_worker.cancelled.connect(self._write_thread.quit)
         self._write_thread.finished.connect(self._on_write_thread_finished)
 
         self._write_ok = None
         self._write_result = None
         self._write_error = ''
+        self._write_cancelled = False
         self._write_after = on_success
         if busy:
-            self.statusBar().showMessage(busy)
+            self._show_write_progress(busy)
         self._update_actions()
         self._write_thread.start()
         return True
+
+    def _show_write_progress(self, titulo):
+        '''Busy progress dialog with a Cancel button for one write helper.'''
+        self._write_progress = QProgressDialog(self)
+        self._write_progress.setLabelText(titulo)
+        self._write_progress.setRange(0, 0)
+        self._write_progress.setWindowTitle(self.tr('Wiithon'))
+        self._write_progress.setWindowModality(Qt.WindowModality.WindowModal)
+        self._write_progress.setMinimumDuration(0)
+        self._write_progress.setAutoClose(False)
+        self._write_progress.setAutoReset(False)
+        self._write_cancel_button = QPushButton(
+            self.tr('Cancel'), self._write_progress)
+        self._write_progress.setCancelButton(self._write_cancel_button)
+        self._write_progress.canceled.connect(self._cancel_write)
+        self._write_progress.show()
+
+    def _cancel_write(self):
+        '''Ask the running helper to stop; the worker reports back later.'''
+        evento = self._write_cancel
+        if evento is None or evento.is_set():
+            return
+        evento.set()
+        dialogo = self._write_progress
+        if dialogo is not None:
+            dialogo.setLabelText(self.tr('Cancelling…'))
+        boton = self._write_cancel_button
+        if boton is not None:
+            boton.setEnabled(False)
+
+    def _close_write_progress(self):
+        dialogo = self._write_progress
+        self._write_progress = None
+        self._write_cancel_button = None
+        if dialogo is not None:
+            dialogo.close()
+            dialogo.deleteLater()
 
     def _on_write_succeeded(self, resultado):
         self._write_ok = True
@@ -1177,23 +1250,41 @@ class MainWindow(QMainWindow):
         self._write_ok = False
         self._write_error = mensaje
 
+    def _on_write_cancelled(self):
+        self._write_ok = False
+        self._write_cancelled = True
+
     def _on_write_thread_finished(self):
         hilo = self._write_thread
         self._write_thread = None
         self._write_worker = None
+        self._write_cancel = None
+        self._close_write_progress()
         if hilo is not None:
             hilo.deleteLater()
         despues = self._write_after
         self._write_after = None
+        seleccion = self._write_selection
+        self._write_selection = None
         correcto = self._write_ok
+        cancelado = self._write_cancelled
         mensaje = self._write_error
         self._write_ok = None
+        self._write_cancelled = False
         self._write_error = ''
         self._update_actions()
 
         if self._close_pending:
             self._close_pending = False
             QTimer.singleShot(0, self.close)
+            return
+        if cancelado:
+            # Not a failure: the user asked to stop. The helper may have
+            # touched the partition before stopping, so reload the library;
+            # ``sync_library`` also re-detects the partition type, which
+            # matters when a format was cancelled.
+            self.statusBar().showMessage(self.tr('Operation cancelled'), 5000)
+            self._refresh_after_write(seleccion)
             return
         if correcto:
             if despues is not None:
@@ -1441,9 +1532,10 @@ class MainWindow(QMainWindow):
             evento.ignore()
             return
         if self._write_thread is not None or self._batch is not None:
-            # A hardware write cannot be interrupted safely: let it finish (or
-            # cancel queued tasks) before the window goes away.
+            # Stop queued tasks / running helpers, then close once the worker
+            # reports back: a hardware write cannot be torn down safely.
             self._cancel_batch()
+            self._cancel_write()
             self._close_pending = True
             self.hide()
             evento.ignore()

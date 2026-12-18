@@ -221,9 +221,11 @@ def test_delete_runs_in_a_worker_and_refreshes(make_window, qapp,
     window = make_window()
     juego = window._selected_game()
     hilos = []
+    eventos = []
 
-    def _borrar(juego_recibido):
+    def _borrar(juego_recibido, cancel_event=None):
         hilos.append(threading.current_thread())
+        eventos.append(cancel_event)
         return None
 
     with mock.patch.object(repository, 'delete_game', side_effect=_borrar), \
@@ -231,11 +233,15 @@ def test_delete_runs_in_a_worker_and_refreshes(make_window, qapp,
         window.delete_action.trigger()
 
         assert window._write_thread is not None
+        assert window._write_progress is not None
         assert not window.delete_action.isEnabled()
         assert not window.refresh_action.isEnabled()
         assert wait_until(qapp, lambda: window._write_thread is None)
 
     assert hilos and hilos[0] is not threading.main_thread()
+    assert eventos and isinstance(eventos[0], threading.Event)
+    assert not eventos[0].is_set()
+    assert window._write_progress is None
     assert refresh_mock.call_count == 1
     assert window._pending_selection == ('row', 0)
 
@@ -288,10 +294,13 @@ def test_rename_applies_title_and_idgame(make_window, qapp, refresh_mock):
         window.rename_action.trigger()
         assert wait_until(qapp, lambda: window._write_thread is None)
 
-    titulo.assert_called_once_with(juego, 'New title')
+    titulo.assert_called_once_with(juego, 'New title', cancel_event=mock.ANY)
+    evento = titulo.call_args[1]['cancel_event']
+    assert isinstance(evento, threading.Event) and not evento.is_set()
     idgame.assert_called_once()
     assert idgame.call_args[0][1] == 'NEW001'
     assert refresh_mock.call_count == 1
+    assert window._write_progress is None
     assert window._pending_selection == ('game', '/dev/sdb1', 'NEW001')
 
 
@@ -329,8 +338,88 @@ def test_format_needs_two_confirmations(make_window, qapp, refresh_mock):
         window.format_action.trigger()
         assert wait_until(qapp, lambda: window._write_thread is None)
 
-    formatear.assert_called_once_with(particion)
+    formatear.assert_called_once_with(particion, cancel_event=mock.ANY)
     assert refresh_mock.call_count == 1
+
+
+# ------------------------------------------------------------------ cancellation
+
+def test_rename_cancel_button_sets_the_event_and_refreshes(
+        make_window, qapp, refresh_mock):
+    '''Clicking Cancel must set the helper's event, not show an error dialog.'''
+    window = make_window()
+    vistos = []
+
+    def _renombrar(juego, titulo, cancel_event=None):
+        limite = time.monotonic() + 10
+        while not cancel_event.is_set() and time.monotonic() < limite:
+            time.sleep(0.01)
+        vistos.append(cancel_event.is_set())
+        raise repository.RepositoryCancelled('renaming was cancelled')
+
+    with mock.patch('qt_app.main_window.RenameDialog', FakeRenameDialog), \
+            mock.patch.object(repository, 'rename_title',
+                              side_effect=_renombrar), \
+            mock.patch.object(QMessageBox, 'critical') as error:
+        window.rename_action.trigger()
+        assert window._write_thread is not None
+        assert window._write_progress is not None
+        assert window._write_cancel_button is not None
+        assert window._write_cancel_button.isEnabled()
+
+        window._write_cancel_button.click()  # real Cancel button click
+        assert not window._write_cancel_button.isEnabled()
+        assert wait_until(qapp, lambda: window._write_thread is None)
+
+    error.assert_not_called()
+    assert vistos == [True]
+    assert window._write_progress is None
+    assert 'Operation cancelled' in window.statusBar().currentMessage()
+    assert refresh_mock.call_count == 1
+    assert window.rename_action.isEnabled()
+    assert window.refresh_action.isEnabled()
+
+
+def test_repository_cancelled_is_not_reported_as_an_error(
+        make_window, qapp, refresh_mock):
+    window = make_window()
+
+    with mock.patch.object(
+            repository, 'delete_game',
+            side_effect=repository.RepositoryCancelled('cancelled')), \
+            mock.patch.object(QMessageBox, 'question', return_value=YES), \
+            mock.patch.object(QMessageBox, 'critical') as error:
+        window.delete_action.trigger()
+        assert wait_until(qapp, lambda: window._write_thread is None)
+
+    error.assert_not_called()
+    assert refresh_mock.call_count == 1
+    assert 'Operation cancelled' in window.statusBar().currentMessage()
+    assert window.delete_action.isEnabled()
+
+
+def test_cancelled_format_refreshes_and_restores_the_partition_state(
+        make_window, qapp, refresh_mock):
+    '''A cancelled format leaves the partition in an unknown state: the window
+    forces a sync (which re-detects the partition type) and re-enables format.'''
+    window = make_window()
+    select_partition(window, 2)
+
+    with mock.patch.object(
+            repository, 'format_partition',
+            side_effect=repository.RepositoryCancelled('format was cancelled')), \
+            mock.patch.object(QMessageBox, 'warning', return_value=YES), \
+            mock.patch.object(QMessageBox, 'critical') as error:
+        window.format_action.trigger()
+        assert window._write_thread is not None
+        assert window._write_progress is not None
+        window._cancel_write()
+        assert wait_until(qapp, lambda: window._write_thread is None)
+
+    error.assert_not_called()
+    assert refresh_mock.call_count == 1
+    assert 'Operation cancelled' in window.statusBar().currentMessage()
+    assert window.format_action.isEnabled()
 
 
 # -------------------------------------------------------------------------- add
