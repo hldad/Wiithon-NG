@@ -4,7 +4,6 @@
 
 import os
 import fnmatch
-from gi_compat import gtk
 import subprocess
 import copy
 import http.client
@@ -24,6 +23,22 @@ from sqlalchemy import create_engine
 from sqlalchemy.pool import NullPool, StaticPool, QueuePool
 
 import config
+
+
+class _GtkLazy(object):
+    '''Proxy que importa gi_compat solo cuando la GUI GTK lo necesita.
+
+    El front-end PySide6 importa util en un proceso sin PyGObject, asi que el
+    import de GTK ya no puede ocurrir a nivel de modulo.  Cualquier acceso real
+    (gtk.Entry, gtk.glade, ...) carga GTK igual que antes para la GUI antigua.
+    '''
+
+    def __getattr__(self, nombre):
+        from gi_compat import gtk as gtk_real
+        return getattr(gtk_real, nombre)
+
+
+gtk = _GtkLazy()
 
 BLACK_LIST = "/\"$|[]"
 BLACK_LIST2 = "\";$\\"
@@ -182,35 +197,46 @@ def rec_glob(path , mask):
     return l
 
 ## demo de gtk.Entry con Sexy (o no, si lo tienes instalado)
-## ENTRY: Use python sexy if available, gtk otherwise
-try:
-    import sexy
-    class Entry(sexy.IconEntry):
+def _crear_entry():
+    '''Construye la clase Entry; solo se invoca desde la GUI GTK.'''
+    try:
+        import sexy
+        class Entry(sexy.IconEntry):
 
-        def __init__(self, clear=False, copy=False):
-            sexy.IconEntry.__init__(self)
-            self.__clipboard = gtk.Clipboard() # This is a singleton
-            if clear:
-                self.add_clear_button()
+            def __init__(self, clear=False, copy=False):
+                sexy.IconEntry.__init__(self)
+                self.__clipboard = gtk.Clipboard() # This is a singleton
+                if clear:
+                    self.add_clear_button()
 
-            if copy:
-                icon = gtk.image_new_from_stock(gtk.STOCK_COPY, gtk.ICON_SIZE_MENU)
-                self.connect("icon_released", self.on_copy_clicked)
+                if copy:
+                    icon = gtk.image_new_from_stock(gtk.STOCK_COPY, gtk.ICON_SIZE_MENU)
+                    self.connect("icon_released", self.on_copy_clicked)
 
-                self.set_icon(sexy.ICON_ENTRY_SECONDARY, icon)
-                self.set_icon_highlight(sexy.ICON_ENTRY_SECONDARY, True)
+                    self.set_icon(sexy.ICON_ENTRY_SECONDARY, icon)
+                    self.set_icon_highlight(sexy.ICON_ENTRY_SECONDARY, True)
 
-        def on_copy_clicked(self, widget, icon_pos, button):
-            if icon_pos != sexy.ICON_ENTRY_SECONDARY or button != 1:
-                return True
+            def on_copy_clicked(self, widget, icon_pos, button):
+                if icon_pos != sexy.ICON_ENTRY_SECONDARY or button != 1:
+                    return True
 
-            self.__clipboard.set_text(str(self.get_text()))
+                self.__clipboard.set_text(str(self.get_text()))
 
-except:
-    #logging.warning("There is no python-sexy available. fallback to standard gtk.")
-    class Entry(gtk.Entry):
-        def __init__(self, clear=False, copy=False):
-            gtk.Entry.__init__(self)
+    except Exception:
+        #logging.warning("There is no python-sexy available. fallback to standard gtk.")
+        class Entry(gtk.Entry):
+            def __init__(self, clear=False, copy=False):
+                gtk.Entry.__init__(self)
+    return Entry
+
+
+def __getattr__(nombre):
+    '''Resuelve util.Entry sin cargar GTK al importar el modulo (PEP 562).'''
+    if nombre == 'Entry':
+        entry = _crear_entry()
+        globals()['Entry'] = entry
+        return entry
+    raise AttributeError("module %r has no attribute %r" % (__name__, nombre))
 
 '''
 
