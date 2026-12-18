@@ -8,8 +8,10 @@ This module is GTK-free and UI-free: it only needs the standard library and
 worker thread and tests can inject a fake HTTP fetcher.
 
 URLs are built from an IDGAME and a provider catalogue.  ``front`` is the flat
-cover, ``disc`` the disc art and ``back`` the full-wrap cover: GameTDB has no
-back-panel-only artwork, so ``back`` maps to its ``coverfull`` asset.
+cover, ``disc`` the original disc art and ``back`` the full-wrap cover:
+GameTDB has no back-panel-only artwork, so ``back`` maps to its ``coverfull``
+asset.  ``3d`` (the rendered box) and ``disc_custom`` (custom disc art) mirror
+the two extra choices offered by the legacy cover settings.
 
 Downloads are validated by signature (PNG or JPEG) and stored atomically in a
 per-game cache directory::
@@ -39,7 +41,7 @@ import config
 
 DEFAULT_PROVIDER = 'gametdb'
 DEFAULT_LANGUAGE = 'EN'
-KINDS = ('front', 'back', 'disc')
+KINDS = ('front', 'back', 'disc', '3d', 'disc_custom')
 
 STATUS_CACHED = 'cached'
 STATUS_DOWNLOADED = 'downloaded'
@@ -59,18 +61,27 @@ SIZE_PRESETS = {
     'large': (320, 448),
     'disc': (160, 160),
 }
-DEFAULT_SIZES = {'front': 'normal', 'back': 'normal', 'disc': 'disc'}
+DEFAULT_SIZES = {
+    'front': 'normal', 'back': 'normal', 'disc': 'disc',
+    '3d': 'normal', 'disc_custom': 'disc',
+}
 
 PROVIDER_TEMPLATES = {
     'gametdb': {
         'front': 'https://art.gametdb.com/wii/cover/{language}/{idgame}.png',
         'back': 'https://art.gametdb.com/wii/coverfull/{language}/{idgame}.png',
         'disc': 'https://art.gametdb.com/wii/disc/{language}/{idgame}.png',
+        '3d': 'https://art.gametdb.com/wii/cover3D/{language}/{idgame}.png',
+        'disc_custom': 'https://art.gametdb.com/wii/disccustom/'
+                        '{language}/{idgame}.png',
     },
     'wiiboxart': {
         'front': 'http://www.wiiboxart.com/pal/{idgame}.png',
         'back': 'http://www.wiiboxart.com/fullcover/{idgame}.png',
         'disc': 'http://www.wiiboxart.com/diskart/{width}/{height}/{idgame3}.png',
+        '3d': 'http://www.wiiboxart.com/pal/{idgame}.png',
+        'disc_custom': 'http://www.wiiboxart.com/diskart/'
+                        '{width}/{height}/{idgame3}.png',
     },
 }
 PROVIDERS = tuple(PROVIDER_TEMPLATES)
@@ -191,11 +202,22 @@ def _resolve_provider(provider):
                              % (provider, ', '.join(PROVIDERS)))
         return name, PROVIDER_TEMPLATES[name]
     if isinstance(provider, dict):
-        missing = [kind for kind in KINDS if not provider.get(kind)]
+        # The original contract only required front/back/disc.  Keep those
+        # mandatory, then fill the newer kinds from the closest legacy asset so
+        # an old custom mapping keeps working unchanged.
+        missing = [kind for kind in ('front', 'back', 'disc')
+                   if not provider.get(kind)]
         if missing:
             raise ValueError('cover provider is missing templates for: %s'
                              % ', '.join(missing))
-        return str(provider.get('name') or 'custom'), provider
+        templates = dict(provider)
+        base = PROVIDER_TEMPLATES[DEFAULT_PROVIDER]
+        if not templates.get('3d'):
+            templates['3d'] = templates.get('front') or base['3d']
+        if not templates.get('disc_custom'):
+            templates['disc_custom'] = templates.get('disc') \
+                or base['disc_custom']
+        return str(provider.get('name') or 'custom'), templates
     raise ValueError('invalid cover provider: %r' % (provider,))
 
 
@@ -486,6 +508,53 @@ class CoverCache:
         '''Fetch several requests in order, returning one result per item.'''
         return [self.fetch(request, force=force, max_age=max_age)
                 for request in requests]
+
+    def store(self, request, data):
+        '''Write already-loaded image bytes into the cache.
+
+        The UI uses this for "Replace…" so a local PNG/JPEG follows the same
+        validation and atomic-write rules as a download.  Invalid input is
+        reported as a `CoverResult` instead of raising.
+        '''
+        try:
+            request = _coerce_request(request)
+            idgame = normalize_idgame(request.idgame)
+            kind = normalize_kind(request.kind)
+            language = normalize_language(request.language)
+            normalize_size(request.size, kind)
+            _resolve_provider(request.provider)
+        except ValueError as error:
+            raw = request.idgame if isinstance(request, CoverRequest) else ''
+            return CoverResult(
+                idgame=str(raw or ''), kind='', status=STATUS_ERROR,
+                error=str(error))
+
+        image_format = detect_image_format(data)
+        if not image_format:
+            return CoverResult(
+                idgame=idgame, kind=kind, status=STATUS_ERROR,
+                error='response is not a PNG or JPEG image')
+
+        target = self._stem(
+            idgame, kind, language, request.size,
+            request.provider) + _IMAGE_EXTENSIONS[image_format]
+        try:
+            _atomic_write(target, data)
+        except OSError as error:
+            return CoverResult(
+                idgame=idgame, kind=kind, status=STATUS_ERROR,
+                error=str(error))
+
+        for other in self._candidate_paths(
+                idgame, kind, language, request.size, request.provider):
+            if os.path.abspath(other) != os.path.abspath(target) \
+                    and os.path.isfile(other):
+                try:
+                    os.remove(other)
+                except OSError:
+                    pass
+        return CoverResult(
+            idgame=idgame, kind=kind, status=STATUS_DOWNLOADED, path=target)
 
     # ------------------------------------------------------------------ delete
     def delete(self, idgame, kind=None, language=None, size=None,
