@@ -59,29 +59,58 @@ HOME_WIITHON_CARATULAS_TOTAL = os.path.join(HOME_WIITHON_CARATULAS , 'total')
 HOME_WIITHON_DISCOS_CUSTOM = os.path.join(HOME_WIITHON_DISCOS , 'custom')
 
 NEW_BDD_VERSION = False
-i = 0
-for ver in VERS_BDD:
-    HOME_WIITHON_BDD_BDD = os.path.join(HOME_WIITHON_BDD, '%s_db_ver-%d.db' % (APP, ver))
-    i += 1
-    if i != len(VERS_BDD):
-        if os.path.exists(HOME_WIITHON_BDD_BDD):
-            os.remove(HOME_WIITHON_BDD_BDD)
-            NEW_BDD_VERSION = True
 
+HOME_WIITHON_BDD_BDD = os.path.join(
+    HOME_WIITHON_BDD, '%s_db_ver-%d.db' % (APP, VERS_BDD[-1]))
 URI_ENGINE = 'sqlite:///%s' % HOME_WIITHON_BDD_BDD
 
-try:
-    # crear directorios si no existen
-    util.try_mkdir( HOME_WIITHON )
-    util.try_mkdir( HOME_WIITHON_BDD )
-    util.try_mkdir( HOME_WIITHON_LOGS )
-    util.try_mkdir( HOME_WIITHON_CARATULAS )
-    util.try_mkdir( HOME_WIITHON_DISCOS )
-    util.try_mkdir( HOME_WIITHON_CARATULAS_3D )
-    util.try_mkdir( HOME_WIITHON_CARATULAS_TOTAL )
-    util.try_mkdir( HOME_WIITHON_DISCOS_CUSTOM )
+# Interruptor explicito de los efectos colaterales historicos del import:
+#   - borrar los ficheros de versiones antiguas de la BDD
+#   - crear el perfil del usuario
+#   - copiar las caratulas/discos incluidos en el paquete
+# La GUI GTK depende de ellos, asi que siguen activos por defecto.  El
+# front-end PySide6 pone WIITHON_CONFIG_AUTOINIT=0 y llama solo a
+# crear_directorios() para no borrar datos ni copiar ficheros al importar.
+AUTOINIT = os.environ.get('WIITHON_CONFIG_AUTOINIT', '1').strip().lower() \
+    not in ('0', 'false', 'no', 'off', '')
 
-    # copiar las caratulas incluidas en el paquete la primera vez
+
+def crear_directorios():
+    '''Crea el perfil del usuario sin tocar datos existentes.'''
+    for carpeta in (
+            HOME_WIITHON,
+            HOME_WIITHON_BDD,
+            HOME_WIITHON_LOGS,
+            HOME_WIITHON_CARATULAS,
+            HOME_WIITHON_DISCOS,
+            HOME_WIITHON_CARATULAS_3D,
+            HOME_WIITHON_CARATULAS_TOTAL,
+            HOME_WIITHON_DISCOS_CUSTOM,
+    ):
+        util.try_mkdir(carpeta)
+
+
+def migrar_bdd_antigua():
+    '''Borra los ficheros de BDD de versiones antiguas.
+
+    Es destructivo: solo se ejecuta desde inicializar_almacenamiento() (o desde
+    el import cuando AUTOINIT esta activo).  Devuelve True si borro alguno.
+    '''
+    global NEW_BDD_VERSION
+
+    borrado = False
+    for ver in VERS_BDD[:-1]:
+        ruta = os.path.join(HOME_WIITHON_BDD, '%s_db_ver-%d.db' % (APP, ver))
+        if os.path.exists(ruta):
+            os.remove(ruta)
+            borrado = True
+    if borrado:
+        NEW_BDD_VERSION = True
+    return borrado
+
+
+def copiar_elementos_incluidos():
+    '''Copia las caratulas y discos que vienen con el paquete la primera vez.'''
     for origen, destino in (
             (os.path.join(WIITHON_FILES_RECURSOS, 'caratulas_fix'), HOME_WIITHON_CARATULAS),
             (os.path.join(WIITHON_FILES_RECURSOS, 'discos_fix'), HOME_WIITHON_DISCOS),
@@ -92,8 +121,26 @@ try:
                 if fichero.lower().endswith('.png'):
                     shutil.copyfile(os.path.join(origen, fichero),
                                     os.path.join(destino, fichero))
-except AttributeError:
-    pass
+
+
+def inicializar_almacenamiento(migrar_bdd=True, copiar_elementos=True):
+    '''Prepara el perfil del usuario de forma explicita e idempotente.
+
+    Los front-ends que no quieran efectos colaterales al importar config
+    (p.ej. PySide6) deben llamar aqui con los pasos que acepten.
+    '''
+    crear_directorios()
+    if migrar_bdd:
+        migrar_bdd_antigua()
+    if copiar_elementos:
+        copiar_elementos_incluidos()
+
+
+if AUTOINIT:
+    try:
+        inicializar_almacenamiento()
+    except (AttributeError, OSError):
+        pass
 
 DETECTOR_WBFS = os.path.join( WIITHON_FILES , "wiithon_autodetectar.sh" )
 DETECTOR_WBFS_LECTOR = os.path.join( WIITHON_FILES , "wiithon_autodetectar_lector.sh" )
