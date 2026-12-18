@@ -1,8 +1,8 @@
 pkgbase = wiithon
-	pkgdesc = Gestor de particiones WBFS y copias de seguridad de Wii (GTK3)
+	pkgdesc = Gestor de particiones WBFS y copias de seguridad de Wii (GTK3 y PySide6)
 	pkgver = 1.31.r514
 	pkgrel = 1
-	url = https://github.com/makiolo/wiithon
+	url = https://github.com/hldad/wiithon
 	install = wiithon.install
 	arch = x86_64
 	license = GPL3
@@ -10,6 +10,7 @@ pkgbase = wiithon
 	makedepends = make
 	makedepends = gettext
 	depends = python
+	depends = pyside6
 	depends = python-gobject
 	depends = gtk3
 	depends = python-cairo
@@ -21,7 +22,7 @@ pkgbase = wiithon
 	depends = file
 	depends = util-linux
 	depends = xdg-utils
-	depends = udev
+	depends = systemd
 	options = !debug
 
 pkgname = wiithon
