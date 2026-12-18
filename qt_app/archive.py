@@ -25,28 +25,30 @@ import os
 import shutil
 import subprocess
 import tempfile
+import threading
 from contextlib import contextmanager
 from dataclasses import dataclass
+from typing import Any, Callable, FrozenSet, Iterator, List, Optional, Sequence, Tuple
 
-from qt_app.progress import parse_progress
+from qt_app.progress import Progress, parse_progress
 from qt_app.tasks import CommandError, run_command, tool_available
 
 # Extensions the add flow understands; matching is case-insensitive.
-IMAGE_EXTENSIONS = ('.iso', '.wbfs', '.wdf')
-ARCHIVE_EXTENSIONS = ('.rar', '.7z')
+IMAGE_EXTENSIONS: Tuple[str, ...] = ('.iso', '.wbfs', '.wdf')
+ARCHIVE_EXTENSIONS: Tuple[str, ...] = ('.rar', '.7z')
 
 # Directories that hold metadata, not images (macOS resource forks, hidden
 # folders); skipped while looking for images.
-SKIP_DIRS = frozenset(('__MACOSX',))
+SKIP_DIRS: FrozenSet[str] = frozenset(('__MACOSX',))
 
 # Tool names tried on PATH, in order, when no bundled wrapper is available.
-_PATH_TOOLS = ('unrar', '7z', '7za', '7zz')
+_PATH_TOOLS: Tuple[str, ...] = ('unrar', '7z', '7za', '7zz')
 
 # Output markers used to tell a password-protected archive from a damaged one.
-_ENCRYPTED_MARKERS = (
+_ENCRYPTED_MARKERS: Tuple[str, ...] = (
     'password', 'encrypted', 'wrong password', 'password is incorrect',
 )
-_CORRUPT_MARKERS = (
+_CORRUPT_MARKERS: Tuple[str, ...] = (
     'crc failed', 'checksum error', 'unexpected end', 'is not rar archive',
     'corrupt', 'data error', 'damaged', 'cannot open', 'cannot find archive',
 )
@@ -91,13 +93,14 @@ class ArchiveTool:
     path: str
     kind: str
 
-    def list_command(self, archive):
+    def list_command(self, archive: str) -> Tuple[str, ...]:
         '''Command that prints the member names of *archive*.'''
         if self.kind == '7z':
             return (self.path, 'l', '-slt', '-p-', archive)
         return (self.path, 'lb', '-p-', archive)
 
-    def extract_command(self, archive, destination):
+    def extract_command(self, archive: str,
+                        destination: str) -> Tuple[str, ...]:
         '''Command that unpacks *archive* below *destination*.'''
         if self.kind == '7z':
             return (self.path, 'x', '-y', '-p-', '-o' + destination, archive)
@@ -105,7 +108,7 @@ class ArchiveTool:
                 destination + os.sep)
 
 
-def _configured_unrar():
+def _configured_unrar() -> str:
     '''Bundled wrapper from ``config``, or an empty string.
 
     Imported lazily so importing this module never runs ``config``'s setup;
@@ -118,51 +121,51 @@ def _configured_unrar():
         return ''
 
 
-def _as_tool(path):
+def _as_tool(path: str) -> ArchiveTool:
     '''Build an `ArchiveTool` from an executable path (kind from the name).'''
-    nombre = os.path.basename(path)
-    kind = '7z' if '7z' in nombre.lower() else 'unrar'
-    return ArchiveTool(name=nombre or path, path=path, kind=kind)
+    name = os.path.basename(path)
+    kind = '7z' if '7z' in name.lower() else 'unrar'
+    return ArchiveTool(name=name or path, path=path, kind=kind)
 
 
-def _resolve_path(candidate):
+def _resolve_path(candidate: str) -> str:
     '''Absolute executable path for *candidate*, or '' when unusable.'''
     if not candidate:
         return ''
     if os.sep in candidate or (os.altsep and os.altsep in candidate):
         return candidate if tool_available(candidate) else ''
-    encontrado = shutil.which(candidate)
-    return encontrado if encontrado and tool_available(encontrado) else ''
+    found = shutil.which(candidate)
+    return found if found and tool_available(found) else ''
 
 
-def available_tools(preferred=None):
+def available_tools(preferred: Any = None) -> Tuple[ArchiveTool, ...]:
     '''Every usable extractor, *preferred* first, without duplicates.
 
     The bundled ``config.UNRAR_APP`` comes next, then ``unrar`` and the 7-Zip
     variants found on ``PATH``.  An empty tuple means RAR/7z archives cannot be
     opened on this machine.
     '''
-    candidatos = []
+    candidates = []
     if preferred is not None:
-        candidatos.append(getattr(preferred, 'path', preferred))
-    candidatos.append(_configured_unrar())
-    candidatos.extend(_PATH_TOOLS)
+        candidates.append(getattr(preferred, 'path', preferred))
+    candidates.append(_configured_unrar())
+    candidates.extend(_PATH_TOOLS)
 
-    herramientas = []
-    vistos = set()
-    for candidato in candidatos:
-        ruta = _resolve_path(candidato)
-        if not ruta:
+    tools = []
+    seen = set()
+    for candidate in candidates:
+        path = _resolve_path(candidate)
+        if not path:
             continue
-        real = os.path.realpath(ruta)
-        if real in vistos:
+        resolved = os.path.realpath(path)
+        if resolved in seen:
             continue
-        vistos.add(real)
-        herramientas.append(_as_tool(ruta))
-    return tuple(herramientas)
+        seen.add(resolved)
+        tools.append(_as_tool(path))
+    return tuple(tools)
 
 
-def resolve_tool(tool=None):
+def resolve_tool(tool: Any = None) -> ArchiveTool:
     '''Return the `ArchiveTool` to use, raising `ArchiveToolUnavailable`.
 
     *tool* may be an `ArchiveTool`, an executable path or a bare command name.
@@ -175,117 +178,125 @@ def resolve_tool(tool=None):
             '%s is not available at %s; install unrar or 7z'
             % (tool.name, tool.path or '<unset>'))
     if tool:
-        ruta = _resolve_path(str(tool))
-        if ruta:
-            return _as_tool(ruta)
+        path = _resolve_path(str(tool))
+        if path:
+            return _as_tool(path)
         raise ArchiveToolUnavailable(
             '%s is not available; install unrar or 7z' % tool)
 
-    herramientas = available_tools()
-    if not herramientas:
+    tools = available_tools()
+    if not tools:
         raise ArchiveToolUnavailable(
             'No RAR/7z extractor was found; install unrar or 7z (or build the '
             'bundled tools with make compile)')
-    return herramientas[0]
+    return tools[0]
 
 
-def _detail(lines, returncode):
+def _detail(lines: Optional[Sequence[str]], returncode: int) -> str:
     '''Last meaningful output line, or the exit code.'''
-    for linea in reversed(lines or ()):
-        texto = linea.strip()
-        if texto:
-            return texto
+    for line in reversed(lines or ()):
+        text = line.strip()
+        if text:
+            return text
     return 'exit code %s' % returncode
 
 
-def _raise_for_failure(tool, archive, lines, returncode):
+def _raise_for_failure(tool: ArchiveTool, archive: str,
+                       lines: Sequence[str], returncode: int) -> None:
     '''Map a failed extractor run onto encrypted/corrupt/error exceptions.'''
-    nombre = os.path.basename(archive)
-    texto = '\n'.join(lines or ()).lower()
-    if any(marca in texto for marca in _ENCRYPTED_MARKERS):
+    name = os.path.basename(archive)
+    text = '\n'.join(lines or ()).lower()
+    if any(marker in text for marker in _ENCRYPTED_MARKERS):
         raise ArchiveEncrypted(
             'The archive %s is password protected; unpack it manually and add '
-            'the image' % nombre)
-    if any(marca in texto for marca in _CORRUPT_MARKERS) or not texto:
+            'the image' % name)
+    if any(marker in text for marker in _CORRUPT_MARKERS) or not text:
         raise ArchiveCorrupt(
             'The archive %s is damaged or is not a valid RAR/7z file: %s'
-            % (nombre, _detail(lines, returncode)))
+            % (name, _detail(lines, returncode)))
     raise ArchiveError(
         '%s could not unpack %s: %s'
-        % (tool.name, nombre, _detail(lines, returncode)))
+        % (tool.name, name, _detail(lines, returncode)))
 
 
-def _run_tool(tool, argv, archive, cancel_event=None, on_progress=None,
-              timeout=None):
+def _run_tool(tool: ArchiveTool, argv: Sequence[str], archive: str,
+              cancel_event: Optional[threading.Event] = None,
+              on_progress: Optional[Callable[[Progress], None]] = None,
+              timeout: Optional[float] = None) -> List[str]:
     '''Run one extractor command, forwarding percentages and honouring cancel.'''
-    def _on_line(linea):
+    def _on_line(line: str) -> None:
         if on_progress is None:
             return
-        progreso = parse_progress(linea)
-        if progreso is not None:
-            on_progress(progreso)
+        progress = parse_progress(line)
+        if progress is not None:
+            on_progress(progress)
 
     try:
-        resultado = run_command(argv, cancel=cancel_event, timeout=timeout,
-                                on_line=_on_line if on_progress else None)
+        result = run_command(argv, cancel=cancel_event, timeout=timeout,
+                             on_line=_on_line)
     except CommandError as error:
-        raise ArchiveError('Could not run %s: %s' % (tool.path, error)) from error
+        raise ArchiveError('Could not run %s: %s'
+                           % (tool.path, error)) from error
     except subprocess.TimeoutExpired as error:
         raise ArchiveError('%s timed out while unpacking %s'
                            % (tool.name, os.path.basename(archive))) from error
 
-    if resultado.cancelled:
+    if result.cancelled:
         raise ArchiveCancelled('Unpacking was cancelled')
-    lineas = list(resultado.lines)
-    if resultado.returncode != 0:
-        _raise_for_failure(tool, archive, lineas, resultado.returncode)
-    return lineas
+    lines = list(result.lines)
+    if result.returncode != 0:
+        _raise_for_failure(tool, archive, lines, result.returncode)
+    return lines
 
 
-def list_members(archive, tool=None, cancel_event=None):
+def list_members(archive: str, tool: Any = None,
+                 cancel_event: Optional[threading.Event] = None
+                 ) -> Tuple[str, ...]:
     '''Names stored in *archive* (folders included), without unpacking it.
 
     Useful for a UI pre-check.  Encrypted or damaged archives raise
     `ArchiveEncrypted`/`ArchiveCorrupt`.
     '''
-    ruta = os.path.abspath(archive or '')
-    if not os.path.isfile(ruta):
+    path = os.path.abspath(archive or '')
+    if not os.path.isfile(path):
         raise ArchiveError('Archive not found: %s' % archive)
-    herramienta = resolve_tool(tool)
-    lineas = _run_tool(herramienta, herramienta.list_command(ruta), ruta,
-                       cancel_event=cancel_event)
-    if herramienta.kind == '7z':
-        nombres = []
-        for linea in lineas:
-            if linea.startswith('Path = '):
-                nombre = linea[len('Path = '):].strip()
-                if nombre and os.path.abspath(nombre) != ruta:
-                    nombres.append(nombre)
-        return tuple(nombres)
-    return tuple(linea.strip() for linea in lineas if linea.strip())
+    resolved = resolve_tool(tool)
+    lines = _run_tool(resolved, resolved.list_command(path), path,
+                      cancel_event=cancel_event)
+    if resolved.kind == '7z':
+        names = []
+        for line in lines:
+            if line.startswith('Path = '):
+                name = line[len('Path = '):].strip()
+                if name and os.path.abspath(name) != path:
+                    names.append(name)
+        return tuple(names)
+    return tuple(line.strip() for line in lines if line.strip())
 
 
-def find_images(root):
+def find_images(root: str) -> Tuple[str, ...]:
     '''ISO/WBFS/WDF files below *root*, recursively and case-insensitively.
 
     Hidden folders and ``__MACOSX`` are skipped; the result is sorted so a
     batch is deterministic.
     '''
-    imagenes = []
-    for carpeta, subcarpetas, ficheros in os.walk(root):
-        subcarpetas[:] = sorted(
-            nombre for nombre in subcarpetas
-            if nombre not in SKIP_DIRS and not nombre.startswith('.'))
-        for nombre in sorted(ficheros):
-            if nombre.startswith('.'):
+    images = []
+    for folder, subfolders, files in os.walk(root):
+        subfolders[:] = sorted(
+            name for name in subfolders
+            if name not in SKIP_DIRS and not name.startswith('.'))
+        for name in sorted(files):
+            if name.startswith('.'):
                 continue
-            if os.path.splitext(nombre)[1].lower() in IMAGE_EXTENSIONS:
-                imagenes.append(os.path.join(carpeta, nombre))
-    return tuple(imagenes)
+            if os.path.splitext(name)[1].lower() in IMAGE_EXTENSIONS:
+                images.append(os.path.join(folder, name))
+    return tuple(images)
 
 
-def extract_archive(archive, destination, tool=None, cancel_event=None,
-                    on_progress=None, timeout=6 * 60 * 60):
+def extract_archive(archive: str, destination: str, tool: Any = None,
+                    cancel_event: Optional[threading.Event] = None,
+                    on_progress: Optional[Callable[[Progress], None]] = None,
+                    timeout: float = 6 * 60 * 60) -> Tuple[str, ...]:
     '''Unpack *archive* into the existing *destination* directory.
 
     Returns the image paths found below *destination* (empty when the archive
@@ -294,23 +305,26 @@ def extract_archive(archive, destination, tool=None, cancel_event=None,
     `ArchiveCancelled`.  The caller owns *destination*: use `unpacked()` to get
     automatic cleanup.
     '''
-    ruta = os.path.abspath(archive or '')
-    if not os.path.isfile(ruta):
+    path = os.path.abspath(archive or '')
+    if not os.path.isfile(path):
         raise ArchiveError('Archive not found: %s' % archive)
     if not os.path.isdir(destination):
         raise ArchiveError('Destination folder does not exist: %s'
                            % destination)
-    herramienta = resolve_tool(tool)
-    _run_tool(herramienta,
-              herramienta.extract_command(ruta, os.path.abspath(destination)),
-              ruta, cancel_event=cancel_event, on_progress=on_progress,
+    resolved = resolve_tool(tool)
+    _run_tool(resolved,
+              resolved.extract_command(path, os.path.abspath(destination)),
+              path, cancel_event=cancel_event, on_progress=on_progress,
               timeout=timeout)
     return find_images(destination)
 
 
 @contextmanager
-def unpacked(archive, tool=None, cancel_event=None, on_progress=None,
-             temp_parent=None, timeout=6 * 60 * 60):
+def unpacked(archive: str, tool: Any = None,
+             cancel_event: Optional[threading.Event] = None,
+             on_progress: Optional[Callable[[Progress], None]] = None,
+             temp_parent: Optional[str] = None,
+             timeout: float = 6 * 60 * 60) -> Iterator[Tuple[str, ...]]:
     '''Unpack *archive* into a temporary folder and always remove it.
 
     Yields the image paths found inside.  *temp_parent* chooses where the
@@ -318,13 +332,13 @@ def unpacked(archive, tool=None, cancel_event=None, on_progress=None,
     folder is removed in a ``finally`` block, so a cancelled, failed or
     successful unpack leaves nothing behind.
     '''
-    herramienta = resolve_tool(tool)
+    resolved = resolve_tool(tool)
     if temp_parent:
         os.makedirs(temp_parent, exist_ok=True)
-    temporal = tempfile.mkdtemp(prefix='wiithon-unpack-', dir=temp_parent)
+    temporary = tempfile.mkdtemp(prefix='wiithon-unpack-', dir=temp_parent)
     try:
         yield extract_archive(
-            archive, temporal, tool=herramienta, cancel_event=cancel_event,
+            archive, temporary, tool=resolved, cancel_event=cancel_event,
             on_progress=on_progress, timeout=timeout)
     finally:
-        shutil.rmtree(temporal, ignore_errors=True)
+        shutil.rmtree(temporary, ignore_errors=True)
