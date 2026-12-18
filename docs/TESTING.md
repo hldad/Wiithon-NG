@@ -42,7 +42,7 @@ make test        # 全量
 make qt-check    # compileall + 无头冒烟
 ```
 
-本集成分支的预期结果：
+当前 1.36 的预期结果：
 
 ```text
 488 passed, 1 skipped
@@ -51,9 +51,14 @@ make qt-check    # compileall + 无头冒烟
 - `tests/conftest.py` 会把 `HOME` 重定向到临时目录，避免污染 `~/.wiithon`
   以及 `config` 导入时的删库/建目录副作用。
 - `tests/test_no_gtk_in_qt.py` 在屏蔽 `gi`/`gi_compat` 的子进程里导入
-  `qt_app.repository`，并静态扫描 Qt 源码的 import；A 号的 util 解耦落地后
+  `qt_app.repository`，并静态扫描 Qt 源码的 import；`util` 懒加载 GTK 落地后
   该用例正常通过（不再有 xfail）。
 - 不依赖 GTK3，因此没有 skip；缺少 PySide6 时只有 UI 用例会带原因跳过。
+  唯一的跳过项是 `tests/test_srcinfo.py` 在无 `makepkg` 环境下跳过真实
+  `.SRCINFO` 比对。
+- 已知偶发：`tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
+  在满载/慢机器上会因取消与 worker 出队的竞争偶发失败，单独运行稳定
+  （见 [TODO-pyside6.md](TODO-pyside6.md) §8）。
 
 CI 由独立的 `.github/workflows/ci.yml` 承担：push/PR 到 `main` 时安装
 Python 3.13、PySide6、SQLAlchemy、pytest 以及 Qt 运行库 `libegl1`/`libgl1`，
