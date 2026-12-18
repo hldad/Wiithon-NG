@@ -40,7 +40,7 @@ def _seed_partition(device=DEVICE, kind='wbfs', free='9G'):
         session.add(Particion([device, kind, '1G', free, '10G', 'Fake', '']))
 
 
-def _wii_header(idgame, title='My Game'):
+def _wii_header(idgame):
     return (idgame.encode('ascii') + b'\0' * 18
             + repository.WII_MAGIC.to_bytes(4, 'big') + b'\0' * 4)
 
