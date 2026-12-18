@@ -53,3 +53,27 @@
 - **未解决：** 无。发布 tag `v0.3` 需在推送 `main` 后单独创建，本次不推送。
 
 <!-- 后续记录按时间倒序或顺序追加；勿覆盖既有记录。 -->
+
+### XDG 基础目录与 SQLite 路径（rewrite/xdg-config）
+
+- **范围：** `xdg_paths.py`、`config.py`、`util.py`、封面缓存与数据库路径消费者、
+  `Makefile`、测试隔离及 XDG 文档；基线 `5e055a6`。
+- **发现并修复：**
+  - 中：直接拼接 `sqlite:///` 时，数据路径中的 `?`/`#` 会被解释为 URL 语法，
+    导致实际数据库截断。已在 `config.py` 使用 SQLAlchemy `URL.create()`，
+    `util.getBDD()` 通过 URL 对象设置连接参数；`tests/test_config_paths.py`
+    增加特殊字符路径并断言 `engine.url.database` 保留完整路径。
+  - 低：`make purge` 经 `config`/`util` 导入 SQLAlchemy，缺少数据库依赖时无法
+    清理。已将纯标准库解析移至 `xdg_paths.py`，purge 直接调用该模块，并以
+    Python `-S` 验证无第三方包时可删除五类应用目录。
+  - 低：新建 HOME 缺少 `~/.config` 等父目录时，原 `os.mkdir` 无法创建应用根。
+    `util.try_mkdir()` 已改为 `os.makedirs(..., exist_ok=True)`，并有隔离子进程
+    覆盖。
+- **复审结果：** 独立审查指出的上述两项问题均已修复；最终差异中未发现其它
+  阻断提交的问题。未做性能基准或性能提升声明。
+- **验证：** `tests/test_config_paths.py` 43 passed；完整
+  `QT_QPA_PLATFORM=offscreen python -m pytest -q` → **531 passed, 1 skipped**
+  （仅 `test_srcinfo.py` 因无 `makepkg` 跳过）；`compileall`、
+  `git diff --check`、应用覆盖与纯 XDG 两种无头启动冒烟均通过；
+  Python `-S` 下 purge 路径清理验证通过。禁止修改的
+  README/README_CN/CHANGELOG/AGENTS 与版本文件未变化。

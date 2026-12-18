@@ -21,7 +21,7 @@ Funcionalidades que hacen de wiithon ser "especial"
 - Renombrar nombre del juego (máximo 128 caracteres)
 - Renombrar idgame del juego (máximo 6 caracteres y ser letras y números)
 - La tabla es ordenable por cualquiera de sus columnas.
-- Descarga caratula de portada y disco automáticamente (se guardan en ~/.wiithon-ng/caratulas y ~/.wiithon-ng/discos)
+- Descarga caratula de portada y disco automáticamente (se guardan en $XDG_CACHE_HOME/wiithon-ng/caratulas y $XDG_CACHE_HOME/wiithon-ng/discos; por defecto ~/.cache/wiithon-ng)
 - Permite sincronizar nuestras caratulas y discos con la tarjeta SD, copiando solo caratulas y discos nuevos.
 - Mantiene los comandos del wiithon 0.98 añadiendo el parametro "-c" o "--no-gui"
 - Para operaciones sencillas (copiar caratulas, descargar caratulas) se utiliza paralelismo para acelerar el proceso (6 hilos).

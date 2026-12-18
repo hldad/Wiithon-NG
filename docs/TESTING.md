@@ -246,11 +246,15 @@ make qt-check    # compileall + 无头冒烟
 当前 0.3 的预期结果：
 
 ```text
-488 passed, 1 skipped
+531 passed, 1 skipped
 ```
 
-- `tests/conftest.py` 会把 `HOME` 重定向到临时目录，避免污染 `~/.wiithon-ng`
-  以及 `config` 导入时的删库/建目录副作用。
+- `tests/conftest.py` 会把 `HOME` 与 `WIITHON_NG_HOME` 重定向到独立临时目录，
+  并设置 `XDG_CONFIG_HOME`、`XDG_DATA_HOME`、`XDG_CACHE_HOME`、
+  `XDG_STATE_HOME`、`XDG_RUNTIME_DIR`，避免污染真实 `~/.config`、`~/.cache`、
+  `~/.local` 以及 `config` 导入时的删库/建目录副作用。`tests/test_config_paths.py`
+  覆盖各变量的绝对路径、空值/相对路径回退、HOME 缺失、应用单根覆盖和实际派生
+  路径。
 - `tests/test_no_gtk_in_qt.py` 在屏蔽 `gi`/`gi_compat` 的子进程里导入
   `wiithon_ng.repository`，并静态扫描 Qt 源码的 import；`util` 懒加载 GTK 落地后
   该用例正常通过（不再有 xfail）。

@@ -484,11 +484,30 @@ PY
 QT_QPA_PLATFORM=offscreen python3 -m pytest -q
 ```
 
+- 用户目录遵循 XDG Base Directory 规范，由 `config.resolve_xdg_dir()` 统一解析。
+  每个 `XDG_*_HOME` 只有在非空且为绝对路径时才生效，否则使用下表的 HOME 默认值；
+  HOME 缺失/为空时通过 `Path.home()` 或账户数据库兜底：
+
+  | 用途 | 环境变量 | 默认应用目录 |
+  | --- | --- | --- |
+  | 配置根（设置目前仍存 SQLite） | `XDG_CONFIG_HOME` | `~/.config/wiithon-ng/` |
+  | 数据库等持久数据 | `XDG_DATA_HOME` | `~/.local/share/wiithon-ng/` |
+  | 封面、光盘图与下载缓存 | `XDG_CACHE_HOME` | `~/.cache/wiithon-ng/` |
+  | 进程日志与状态 | `XDG_STATE_HOME` | `~/.local/state/wiithon-ng/` |
+  | 运行时目录（预留锁文件） | `XDG_RUNTIME_DIR` | 无规范默认值；无效/未设置时为 `~/.cache/wiithon-ng/runtime/` |
+
+  数据库位于 data 根的 `bdd/`，`proceso.log` 位于 state 根的 `logs/`；传统
+  `caratulas/`、`discos/` 与现代 `covers/` 缓存均位于 cache 根。显式
+  `WIITHON_NG_HOME=/absolute/root` 优先级最高，并分别使用其下的 `config/`、
+  `data/`、`cache/`、`state/`、`runtime/`。当前分区锁是进程内线程锁，runtime
+  目录仅为后续跨进程锁预留。**不读取、不迁移也不软链旧 `~/.wiithon-ng`。**
 - 测试基座：所有用例集中在仓库根目录 `tests/`（`pytest.ini` 的
-  `testpaths = tests`）。`tests/conftest.py` 把 `HOME` 指向临时目录，避免读写
-  开发者真实数据库；`util.py` 懒加载 GTK，因此测试不需要 `gi` stub，也不依赖
-  系统 GTK3。缺 `libEGL.so.1` 时安装 `libegl1 libgl1`（Arch：`mesa`）。
-- 当前预期：**488 passed, 1 skipped**（无 `makepkg`）。`tests/test_srcinfo.py`
+  `testpaths = tests`）。`tests/conftest.py` 把 `HOME`、`WIITHON_NG_HOME` 和各
+  XDG 变量指向独立临时目录，避免读写开发者真实数据库、封面缓存或
+  `~/.config`/`~/.local`；`tests/test_config_paths.py` 覆盖路径优先级与派生
+  落点。`util.py` 懒加载 GTK，因此测试不需要 `gi` stub，也不依赖系统 GTK3。
+  缺 `libEGL.so.1` 时安装 `libegl1 libgl1`（Arch：`mesa`）。
+- 当前预期：**531 passed, 1 skipped**（无 `makepkg`）。`tests/test_srcinfo.py`
   的跳过项在有 `makepkg` 的 Arch 环境会真正执行。
 - 已知偶发：`tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   在满载/慢机器上偶发失败（取消与 worker 出队的竞争），单独运行稳定；

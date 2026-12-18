@@ -204,8 +204,12 @@ detector/wrapper，只能证明逻辑与界面接线正确，**不能替代本�
   禁用；格式化按钮可用来把 FAT32 转成 WBFS，但会销毁该目录。
 - 准备合法 ISO（至少一个较大文件）、WBFS、WDF 镜像各一份，以及一个扩展名为
   `.iso`/`.wbfs` 但内容非法的文件。
-- 每轮破坏性操作前记录 `~/.wiithon-ng` 数据库文件与分区内容快照，便于判断是否
-  出现幽灵记录或数据丢失。
+- 每轮破坏性操作前记录数据库文件（默认
+  `~/.local/share/wiithon-ng/bdd/wiithon-ng_db_ver-7.db`；若设置了
+  `XDG_DATA_HOME` 或 `WIITHON_NG_HOME`，以实际路径为准）与分区内容快照，便于
+  判断是否出现幽灵记录或数据丢失。封面缓存默认位于
+  `~/.cache/wiithon-ng/`，进程日志默认位于
+  `~/.local/state/wiithon-ng/logs/`；旧 `~/.wiithon-ng` 不会自动迁移。
 
 ## 2. 启动、识别与只读状态
 

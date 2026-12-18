@@ -32,6 +32,8 @@ _OWN_HOME = 'WIITHON_NG_TEST_HOME' not in os.environ
 if _OWN_HOME:
     _TEST_HOME = tempfile.mkdtemp(prefix='wiithon-ng-data-layer-')
     os.environ['HOME'] = _TEST_HOME
+    os.environ['WIITHON_NG_HOME'] = os.path.join(
+        _TEST_HOME, 'wiithon-ng-data')
 
 import config  # noqa: E402
 import wiithon_ng.repository as repository  # noqa: E402

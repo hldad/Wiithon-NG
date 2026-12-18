@@ -3,11 +3,12 @@
 
 '''Shared fixtures for the whole Wiithon-NG test suite (Qt shell + data layer).
 
-`config` has import-time side effects (it creates ~/.wiithon-ng, deletes older
-database versions and copies bundled covers), so HOME is redirected to a
-throw-away directory before any project module is imported.  ``util`` loads GTK
-lazily, therefore no PyGObject/GTK3 stand-in is needed here: the Qt front-end
-and the tests run on GTK-free hosts.
+`config` has import-time side effects (it creates the per-user directories,
+deletes older database versions and copies bundled covers), so HOME, all XDG
+base directories and WIITHON_NG_HOME are redirected to throw-away locations
+before any project module is imported.  ``util`` loads GTK lazily, therefore no
+PyGObject/GTK3 stand-in is needed here: the Qt front-end and the tests run on
+GTK-free hosts.
 '''
 
 import os
@@ -30,8 +31,13 @@ if str(TESTS) not in sys.path:
 _HOME = tempfile.mkdtemp(prefix='wiithon-ng-test-home-')
 _RUNTIME = tempfile.mkdtemp(prefix='wiithon-ng-test-runtime-')
 os.environ['HOME'] = _HOME
+os.environ['WIITHON_NG_HOME'] = os.path.join(_HOME, 'wiithon-ng-data')
+os.environ['XDG_CONFIG_HOME'] = os.path.join(_HOME, '.config')
+os.environ['XDG_DATA_HOME'] = os.path.join(_HOME, '.local', 'share')
+os.environ['XDG_CACHE_HOME'] = os.path.join(_HOME, '.cache')
+os.environ['XDG_STATE_HOME'] = os.path.join(_HOME, '.local', 'state')
+os.environ['XDG_RUNTIME_DIR'] = _RUNTIME
 os.environ['WIITHON_NG_TEST_HOME'] = _HOME
-os.environ.setdefault('XDG_RUNTIME_DIR', _RUNTIME)
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 # Tests must never touch the real cover providers.  Cover UI tests inject an
 # explicit service with ``autofetch=True`` and a fake fetcher instead.

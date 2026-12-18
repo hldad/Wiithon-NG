@@ -49,7 +49,14 @@ def test_repository_imports_without_gtk(tmp_path):
         'sys.meta_path.insert(0, Block())\n'
         'import wiithon_ng.repository\n'
     )
-    env = dict(os.environ, HOME=str(tmp_path), PYTHONPATH=str(ROOT))
+    env = dict(
+        os.environ, HOME=str(tmp_path),
+        XDG_CONFIG_HOME=str(tmp_path / '.config'),
+        XDG_DATA_HOME=str(tmp_path / '.local' / 'share'),
+        XDG_CACHE_HOME=str(tmp_path / '.cache'),
+        XDG_STATE_HOME=str(tmp_path / '.local' / 'state'),
+        XDG_RUNTIME_DIR=str(tmp_path / 'runtime'), PYTHONPATH=str(ROOT))
+    env.pop('WIITHON_NG_HOME', None)
     resultado = subprocess.run(
         [sys.executable, '-c', code], cwd=str(ROOT), env=env,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE,
