@@ -311,6 +311,17 @@ class MainWindow(QMainWindow):
             self.tr('Add ISO, WBFS or WDF images to the selected partition'))
         self.add_action.triggered.connect(self.add_games)
 
+        self.add_archive_action = QAction(self.tr('Add archive…'), self)
+        self.add_archive_action.setToolTip(
+            self.tr('Unpack a RAR/7z archive and add its Wii images'))
+        self.add_archive_action.triggered.connect(self.add_archives)
+
+        self.add_folder_action = QAction(self.tr('Add folder…'), self)
+        self.add_folder_action.setToolTip(
+            self.tr('Scan a folder recursively and add its Wii images and '
+                    'RAR/7z archives'))
+        self.add_folder_action.triggered.connect(self.add_folder)
+
         self.extract_action = QAction(self.tr('Extract…'), self)
         self.extract_action.setToolTip(
             self.tr('Extract the selected game as ISO, WBFS or WDF'))
@@ -320,6 +331,12 @@ class MainWindow(QMainWindow):
         self.clone_action.setToolTip(
             self.tr('Clone the selected game to another WBFS partition'))
         self.clone_action.triggered.connect(self.clone_game)
+
+        self.clone_all_action = QAction(self.tr('Clone all games…'), self)
+        self.clone_all_action.setToolTip(
+            self.tr('Clone every game of the current WBFS partition to '
+                    'another WBFS partition'))
+        self.clone_all_action.triggered.connect(self.clone_all_games)
 
         self.convert_action = QAction(self.tr('Convert image…'), self)
         self.convert_action.setToolTip(
@@ -370,8 +387,11 @@ class MainWindow(QMainWindow):
         menu_archivo.addAction(self.refresh_action)
         menu_archivo.addSeparator()
         menu_archivo.addAction(self.add_action)
+        menu_archivo.addAction(self.add_archive_action)
+        menu_archivo.addAction(self.add_folder_action)
         menu_archivo.addAction(self.extract_action)
         menu_archivo.addAction(self.clone_action)
+        menu_archivo.addAction(self.clone_all_action)
         menu_archivo.addAction(self.convert_action)
         menu_archivo.addAction(self.rename_action)
         menu_archivo.addAction(self.delete_action)
@@ -401,6 +421,8 @@ class MainWindow(QMainWindow):
 
         barra.addAction(self.refresh_action)
         barra.addAction(self.add_action)
+        barra.addAction(self.add_archive_action)
+        barra.addAction(self.add_folder_action)
         barra.addAction(self.extract_action)
         barra.addAction(self.clone_action)
         barra.addAction(self.convert_action)
@@ -1050,14 +1072,21 @@ class MainWindow(QMainWindow):
         puede_lote = bool(juegos) and all(
             self._partition_writable(juego.device) for juego in juegos)
         puede_uno = puede_lote and len(juegos) == 1
+        escribible = bool(
+            particion and particion.kind == 'wbfs'
+            and not particion.library_path and not ocupado)
+        puede_clonar_todo = bool(
+            escribible and tool_available(config.WBFS_APP)
+            and self._clone_targets(particion))
 
         self.refresh_action.setEnabled(not ocupado)
-        self.add_action.setEnabled(
-            bool(particion and particion.kind == 'wbfs'
-                 and not particion.library_path and not ocupado))
+        self.add_action.setEnabled(escribible)
+        self.add_archive_action.setEnabled(escribible)
+        self.add_folder_action.setEnabled(escribible)
         self.extract_action.setEnabled(puede_lote)
         self.clone_action.setEnabled(
             puede_uno and self._can_clone(juegos[0]))
+        self.clone_all_action.setEnabled(puede_clonar_todo)
         self.convert_action.setEnabled(
             not ocupado and self._convert_tools_available())
         self.rename_action.setEnabled(puede_uno)
@@ -1755,14 +1784,15 @@ class MainWindow(QMainWindow):
 
     # ---------------------------------------------------------------- writes
 
-    def _precheck_add_images(self, device, ficheros):
+    def _precheck_add_images(self, device, ficheros, rejected=None):
         '''Validate picked images and skip the rejected ones.
 
         `repository.check_add_image()` reports missing files, unsupported or
         non-Wii images and games/files already present, so the window groups
         those reasons and queues only the accepted paths instead of relying on
         the external helper to fail later.  `seen_paths` makes repeated picks
-        (same path or inode) fail as duplicates inside one batch.
+        (same path or inode) fail as duplicates inside one batch.  *rejected*
+        receives ``(name, reason, duplicate)`` tuples for folder summaries.
         '''
         validos = []
         problemas = []
@@ -1775,7 +1805,10 @@ class MainWindow(QMainWindow):
                 vistos.append(comprobacion.image_path)
                 continue
             motivo = comprobacion.message.replace('\n', ' ')
-            problemas.append('%s: %s' % (os.path.basename(ruta), motivo))
+            nombre = os.path.basename(ruta)
+            problemas.append('%s: %s' % (nombre, motivo))
+            if rejected is not None:
+                rejected.append((nombre, motivo, bool(comprobacion.duplicate)))
         return validos, problemas
 
     def add_games(self):
@@ -1817,6 +1850,122 @@ class MainWindow(QMainWindow):
             for ruta in validos
         ]
         self._start_batch('add', tareas, self.tr('Adding games…'))
+
+    def add_archives(self):
+        '''Unpack picked RAR/7z archives and add their images.
+
+        Each archive is a queue job (`repository.rar_add_task`), so unpacking
+        and the per-image add report progress and can be cancelled.  The
+        summary counts added, skipped (game already stored) and failed images.
+        '''
+        particion = self._current_partition()
+        if particion is None or particion.kind != 'wbfs' \
+                or particion.library_path:
+            QMessageBox.information(
+                self, self.tr('Add archive'),
+                self.tr('Select a WBFS partition first.'))
+            return
+        if self._write_busy():
+            self.statusBar().showMessage(
+                self.tr('Wait for the current operation to finish'), 3000)
+            return
+        if not repository.archive_tools():
+            QMessageBox.critical(
+                self, self.tr('Add archive'),
+                self.tr('No RAR/7z extractor was found; install unrar or 7z.'))
+            return
+
+        inicio = repository.get_preference(ADD_DIR_PREF, os.getcwd())
+        ficheros, _ = QFileDialog.getOpenFileNames(
+            self, self.tr('Add archive'), inicio,
+            self.tr('RAR/7z archives (*.rar *.7z)'))
+        if not ficheros:
+            return
+        repository.set_preference(
+            ADD_DIR_PREF, os.path.dirname(ficheros[0]), 'string')
+
+        tareas = [
+            (repository.rar_add_task(particion.device, ruta,
+                                     priority=Priority.HIGH),
+             os.path.basename(ruta))
+            for ruta in ficheros
+        ]
+        self._start_batch(
+            'add_archive', tareas, self.tr('Adding archives…'),
+            collect=self._collect_archive)
+
+    def add_folder(self):
+        '''Scan a folder recursively and queue its images and archives.
+
+        The scan is the data-layer `repository.scan_add_directory()`, images
+        go through the usual `check_add_image()` pre-check and archives become
+        `rar_add_task()` jobs.  The batch shows current/total progress, can be
+        cancelled and ends with duplicate/bad-image/failure counts.
+        '''
+        particion = self._current_partition()
+        if particion is None or particion.kind != 'wbfs' \
+                or particion.library_path:
+            QMessageBox.information(
+                self, self.tr('Add folder'),
+                self.tr('Select a WBFS partition first.'))
+            return
+        if self._write_busy():
+            self.statusBar().showMessage(
+                self.tr('Wait for the current operation to finish'), 3000)
+            return
+
+        inicio = repository.get_preference(ADD_DIR_PREF, os.getcwd())
+        carpeta = QFileDialog.getExistingDirectory(
+            self, self.tr('Add folder'), inicio)
+        if not carpeta:
+            return
+        repository.set_preference(ADD_DIR_PREF, carpeta, 'string')
+
+        escaneo = repository.scan_add_directory(carpeta)
+        if escaneo.errors:
+            QMessageBox.warning(
+                self, self.tr('Add folder'),
+                self.tr('Some folders could not be read:\n%s')
+                % '\n'.join(escaneo.errors))
+        if not escaneo.images and not escaneo.archives:
+            QMessageBox.information(
+                self, self.tr('Add folder'),
+                self.tr('No ISO/WBFS/WDF image or RAR/7z archive was found '
+                        'in %s.') % carpeta)
+            return
+
+        rechazados = []
+        validos, problemas = self._precheck_add_images(
+            particion.device, escaneo.images, rejected=rechazados)
+        if not validos and not escaneo.archives:
+            QMessageBox.warning(
+                self, self.tr('Add folder'),
+                self.tr('No game can be added from %s:\n%s')
+                % (carpeta, '\n'.join(problemas)
+                   or self.tr('No supported image was found.')))
+            return
+
+        tareas = [
+            (Task(JobKind.ADD, (particion.device, ruta),
+                  priority=Priority.HIGH), os.path.basename(ruta))
+            for ruta in validos
+        ]
+        tareas.extend(
+            (repository.rar_add_task(particion.device, ruta,
+                                     priority=Priority.HIGH),
+             os.path.basename(ruta))
+            for ruta in escaneo.archives)
+        duplicados = sum(1 for _nombre, _motivo, copia in rechazados if copia)
+        preset = {
+            'skipped': duplicados,
+            'duplicates': duplicados,
+            'invalid': len(rechazados) - duplicados,
+            'failures': ['%s: %s' % (nombre, motivo)
+                         for nombre, motivo, copia in rechazados if not copia],
+        }
+        self._start_batch(
+            'add_folder', tareas, self.tr('Adding folder…'),
+            collect=self._collect_directory_task, preset=preset)
 
     def extract_game(self):
         '''Extract the selection through the task queue.
@@ -2105,6 +2254,96 @@ class MainWindow(QMainWindow):
         self.sidebar_list.setCurrentRow(-1)
         self._refresh_after_write(
             ('game', resultado.target_device, resultado.game.idgame))
+
+    def clone_all_games(self):
+        '''Clone every game of the current WBFS partition into another one.
+
+        The source is the partition selected in the sidebar; the target is
+        picked from the other WBFS partitions.  `repository.clone_all_target()`
+        validates both sides and predicts the copied size before the
+        confirmation, then `clone_all_task()` runs the batch in the queue with
+        current/total progress and cancellation.  The window switches to the
+        target partition and reloads it when the batch ends.
+        '''
+        if self._write_busy():
+            self.statusBar().showMessage(
+                self.tr('Wait for the current operation to finish'), 3000)
+            return
+        origen = self._current_partition()
+        if origen is None or origen.kind != 'wbfs' or origen.library_path:
+            QMessageBox.information(
+                self, self.tr('Clone all games'),
+                self.tr('Select a WBFS partition first.'))
+            return
+        try:
+            require_tool(config.WBFS_APP, 'wiithon_wrapper')
+        except ToolUnavailable as error:
+            QMessageBox.critical(
+                self, self.tr('Clone all games'), str(error))
+            return
+
+        candidatos = self._clone_targets(origen)
+        if not candidatos:
+            QMessageBox.information(
+                self, self.tr('Clone all games'),
+                self.tr('No other WBFS partition is available as the clone '
+                        'target.'))
+            return
+
+        etiquetas = ['%s · %s (%.1f GB free)'
+                     % (particion.device, particion.title, particion.free_gb)
+                     for particion in candidatos]
+        etiqueta, aceptado = QInputDialog.getItem(
+            self, self.tr('Clone all games'), self.tr('Target partition'),
+            etiquetas, 0, False)
+        if not aceptado or not etiqueta:
+            return
+        destino = candidatos[etiquetas.index(etiqueta)].device
+
+        plan = repository.clone_all_target(origen.device, destino)
+        if not plan.ok:
+            QMessageBox.critical(
+                self, self.tr('Clone all games'),
+                self.tr('The games cannot be cloned to %s:\n%s')
+                % (destino, plan.message))
+            return
+        if plan.total_games == 0:
+            QMessageBox.information(
+                self, self.tr('Clone all games'),
+                '\n'.join(plan.warnings)
+                or self.tr('The source partition %s has no games to clone.')
+                % origen.device)
+            return
+
+        if plan.to_clone:
+            pregunta = self.tr(
+                'Clone %d game(s) from %s to %s?\n\n%.2f GiB will be copied '
+                'and %.2f GiB is free on the target.') % (
+                    len(plan.to_clone), plan.source, plan.target,
+                    plan.required_bytes / 1024 ** 3,
+                    max(plan.free_bytes, 0) / 1024 ** 3)
+        else:
+            pregunta = self.tr(
+                'Every game of %s is already in %s. Switch to the target '
+                'partition?') % (plan.source, plan.target)
+        if plan.skip_idgames:
+            pregunta += '\n\n' + self.tr(
+                '%d game(s) already in the target will be skipped.') \
+                % len(plan.skip_idgames)
+        if plan.warnings:
+            pregunta += '\n\n' + '\n'.join(plan.warnings)
+        if QMessageBox.question(
+                self, self.tr('Clone all games'), pregunta,
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No) \
+                != QMessageBox.StandardButton.Yes:
+            return
+
+        tarea = repository.clone_all_task(origen.device, destino)
+        self._start_batch(
+            'clone_all', [(tarea, destino)],
+            self.tr('Cloning all games…'),
+            collect=self._collect_clone_all, switch_to=destino)
 
     def convert_image(self):
         '''Convert one ISO/WBFS/WDF image to another format.
@@ -2691,13 +2930,60 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------ task queue
 
+    def _collect_archive(self, tarea, lote):
+        '''Replace one-task-one-success counting with an archive result.
+
+        `repository.add_archive()` reports every image it added, skipped
+        (already stored) or failed, and a cancelled unpack keeps the images
+        added before the stop, so the task status alone cannot describe the
+        batch.  Returns True when the result was consumed.
+        '''
+        resultado = getattr(tarea, 'result', None)
+        if not isinstance(resultado, repository.ArchiveAddResult):
+            return False
+        lote['added'] += len(resultado.added)
+        lote['skipped'] += len(resultado.skipped)
+        lote['duplicates'] = lote.get('duplicates', 0) + len(resultado.skipped)
+        nombre = os.path.basename(resultado.archive)
+        lote['failures'].extend(
+            '%s: %s' % (nombre, error) for error in resultado.errors)
+        if resultado.cancelled:
+            lote['cancelled'] += 1
+        return True
+
+    def _collect_directory_task(self, tarea, lote):
+        '''Count one folder job: an archive result or a single added image.'''
+        if tarea.kind is JobKind.RAR_ADD:
+            return self._collect_archive(tarea, lote)
+        return False
+
+    def _collect_clone_all(self, tarea, lote):
+        '''Read the clone-all result so the summary shows per-game counts.'''
+        resultado = getattr(tarea, 'result', None)
+        if not isinstance(resultado, repository.CloneAllResult):
+            return False
+        lote['added'] += len(resultado.cloned)
+        lote['skipped'] += len(resultado.skipped)
+        lote['duplicates'] = lote.get('duplicates', 0) + len(resultado.skipped)
+        for idgame, detalle in resultado.failures:
+            if detalle == 'cancelled':
+                continue
+            lote['failures'].append('%s: %s' % (idgame, detalle))
+        if resultado.cancelled:
+            lote['cancelled'] += 1
+        return True
+
     def _start_batch(self, kind, tareas, titulo, verify=None, selection=None,
-                     grouped=False):
+                     grouped=False, collect=None, preset=None, switch_to=''):
         '''Submit a list of (Task, label) pairs and show one progress dialog.
 
         *selection* overrides the remembered Qt selection; batch delete uses it
         to restore the first original row.  ``grouped`` marks batches whose
-        status line reports succeeded/failed/cancelled counts.
+        status line reports succeeded/failed/cancelled counts.  *collect* lets
+        a batch read a task's handler result (archive/clone-all) and replace
+        the default one-task-one-success counting; *preset* seeds those counts
+        with the images the pre-check rejected.  *switch_to* selects a
+        partition in the sidebar after the batch (clone all).
         '''
         if self._write_busy():
             self.statusBar().showMessage(
@@ -2714,15 +3000,26 @@ class MainWindow(QMainWindow):
             'total': len(tareas),
             'done': 0,
             'added': 0,
+            'skipped': 0,
+            'duplicates': 0,
+            'invalid': 0,
             'cancelled': 0,
             'failures': [],
             'percent': 0.0,
             'output': '',
             'verify': verify,
+            'collect': collect,
+            'switch_to': switch_to,
             'cancelling': False,
             'grouped': grouped or selection is not None,
             'selection': recordada if selection is None else selection,
         }
+        if preset:
+            for clave, valor in preset.items():
+                if clave == 'failures':
+                    self._batch['failures'].extend(valor)
+                elif clave in self._batch:
+                    self._batch[clave] = valor
         self._pending_selection = None
         self._show_progress(titulo)
         self._update_actions()
@@ -2750,6 +3047,18 @@ class MainWindow(QMainWindow):
         posicion = lote.get('order', {}).get(tarea.id, lote['done'] + 1)
         if lote['kind'] == 'add':
             dialogo.setLabelText(self.tr('Adding %s…') % entrada[1])
+        elif lote['kind'] == 'add_archive':
+            dialogo.setLabelText(
+                self.tr('Unpacking %s… (%d/%d)')
+                % (entrada[1], posicion, lote['total']))
+        elif lote['kind'] == 'add_folder':
+            plantilla = (self.tr('Unpacking %s… (%d/%d)')
+                         if tarea.kind is JobKind.RAR_ADD
+                         else self.tr('Adding %s… (%d/%d)'))
+            dialogo.setLabelText(
+                plantilla % (entrada[1], posicion, lote['total']))
+        elif lote['kind'] == 'clone_all':
+            dialogo.setLabelText(self.tr('Cloning all games…'))
         elif lote['kind'] == 'cover':
             dialogo.setLabelText(
                 self.tr('Downloading %s… (%d/%d)')
@@ -2774,6 +3083,36 @@ class MainWindow(QMainWindow):
         if entrada is None or dialogo is None:
             return
         lote['percent'] = progreso.percent
+        posicion = lote.get('order', {}).get(tarea.id, lote['done'] + 1)
+        if lote['kind'] == 'clone_all':
+            # Clone-all reports one step per game: index/total plus the helper
+            # percentage of the current copy, so the bar spans the whole batch.
+            total = max(int(getattr(progreso, 'total', 0) or 0), 1)
+            indice = max(int(getattr(progreso, 'index', 0) or 0), 1)
+            if dialogo.maximum() != total * 100:
+                dialogo.setRange(0, total * 100)
+                if self._batch is not lote:
+                    return
+            valor = min(total * 100, (indice - 1) * 100
+                        + int(progreso.percent))
+            dialogo.setValue(valor)
+            if self._batch is not lote or self._progress is not dialogo:
+                return
+            etapa = getattr(progreso, 'stage', 'clone')
+            idgame = getattr(progreso, 'idgame', '') or entrada[1]
+            if etapa == 'skipped':
+                dialogo.setLabelText(
+                    self.tr('Skipped %s (%d/%d)')
+                    % (idgame, indice, total))
+            elif etapa == 'failed':
+                dialogo.setLabelText(
+                    self.tr('Failed %s (%d/%d)')
+                    % (idgame, indice, total))
+            else:
+                dialogo.setLabelText(
+                    self.tr('Cloning %s… (%d/%d · %d%%)')
+                    % (idgame, indice, total, int(progreso.percent)))
+            return
         if dialogo.maximum() == 0:
             dialogo.setRange(0, lote['total'] * 100)
             if self._batch is not lote:
@@ -2781,8 +3120,12 @@ class MainWindow(QMainWindow):
         dialogo.setValue(int(lote['done'] * 100 + progreso.percent))
         if self._batch is not lote or self._progress is not dialogo:
             return
-        if lote.get('grouped'):
-            posicion = lote.get('order', {}).get(tarea.id, lote['done'] + 1)
+        if lote['kind'] in ('add_archive', 'add_folder'):
+            texto = progreso.message or entrada[1]
+            dialogo.setLabelText(
+                self.tr('%s (%d/%d · %d%%)')
+                % (texto, posicion, lote['total'], int(progreso.percent)))
+        elif lote.get('grouped'):
             dialogo.setLabelText(
                 self.tr('%s (%d/%d · %d%%)')
                 % (entrada[1], posicion, lote['total'],
@@ -2804,20 +3147,25 @@ class MainWindow(QMainWindow):
             return
         etiqueta = entrada[1]
         lote['done'] += 1
-        if tarea.status is TaskStatus.DONE:
-            error = None
-            if lote['verify'] is not None:
-                error = lote['verify'](tarea)
-            if error:
-                lote['failures'].append('%s: %s' % (etiqueta, error))
+        manejado = False
+        collect = lote.get('collect')
+        if collect is not None:
+            manejado = bool(collect(tarea, lote))
+        if not manejado:
+            if tarea.status is TaskStatus.DONE:
+                error = None
+                if lote['verify'] is not None:
+                    error = lote['verify'](tarea)
+                if error:
+                    lote['failures'].append('%s: %s' % (etiqueta, error))
+                else:
+                    lote['added'] += 1
+            elif tarea.status is TaskStatus.CANCELLED:
+                lote['cancelled'] += 1
             else:
-                lote['added'] += 1
-        elif tarea.status is TaskStatus.CANCELLED:
-            lote['cancelled'] += 1
-        else:
-            lote['failures'].append(
-                '%s: %s' % (etiqueta,
-                            tarea.error or self.tr('Unknown error')))
+                lote['failures'].append(
+                    '%s: %s' % (etiqueta,
+                                tarea.error or self.tr('Unknown error')))
         dialogo = self._progress
         if dialogo is not None:
             if dialogo.maximum() == 0:
@@ -2827,6 +3175,42 @@ class MainWindow(QMainWindow):
                 return
         if lote['done'] >= lote['total']:
             self._finish_batch(lote)
+
+    def _batch_summary(self, lote):
+        '''Title and text of the final dialog for archive/clone-all batches.'''
+        kind = lote.get('kind')
+        added = lote.get('added', 0)
+        skipped = lote.get('skipped', 0)
+        failed = len(lote.get('failures', ()))
+        if kind == 'clone_all':
+            titulo = self.tr('Clone all games')
+            resumen = self.tr(
+                'Clone all: %d succeeded, %d skipped, %d failed') % (
+                    added, skipped, failed)
+        elif kind == 'add_folder':
+            titulo = self.tr('Add folder')
+            resumen = self.tr(
+                'Folder add: %d added, %d skipped, %d failed') % (
+                    added, skipped, failed)
+        else:
+            titulo = self.tr('Add archive')
+            resumen = self.tr(
+                'Archive add: %d added, %d skipped, %d failed') % (
+                    added, skipped, failed)
+
+        if lote.get('duplicates'):
+            resumen += '\n' + self.tr('Duplicates: %d') % lote['duplicates']
+        if lote.get('invalid'):
+            resumen += '\n' + self.tr('Invalid or missing images: %d') \
+                % lote['invalid']
+        if lote.get('cancelled'):
+            resumen += '\n' + self.tr('Cancelled before finishing.')
+        fallos = lote.get('failures') or ()
+        if fallos:
+            resumen += '\n\n' + '\n'.join(fallos[:8])
+            if len(fallos) > 8:
+                resumen += '\n' + self.tr('… and %d more') % (len(fallos) - 8)
+        return titulo, resumen, failed
 
     def _finish_batch(self, lote):
         if self._batch is not lote:
@@ -2838,7 +3222,17 @@ class MainWindow(QMainWindow):
             self._progress = None
         self._update_actions()
 
-        if lote['failures'] and not self._close_pending:
+        resumen_kinds = ('add_archive', 'add_folder', 'clone_all')
+        if lote.get('kind') in resumen_kinds:
+            titulo, resumen, fallos = self._batch_summary(lote)
+            if not self._close_pending:
+                if fallos:
+                    QMessageBox.warning(self, titulo, resumen)
+                else:
+                    QMessageBox.information(self, titulo, resumen)
+            self.statusBar().showMessage(
+                resumen.split('\n', 1)[0], 8000)
+        elif lote['failures'] and not self._close_pending:
             detalle = '\n'.join(lote['failures'][:5])
             if len(lote['failures']) > 5:
                 detalle += '\n' + self.tr('… and %d more') \
@@ -2846,49 +3240,57 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(
                 self, self.tr('Operation failed'), detalle)
 
-        if lote['kind'] == 'add':
-            if lote['added'] == 1:
+        if lote.get('kind') not in resumen_kinds:
+            if lote['kind'] == 'add':
+                if lote['added'] == 1:
+                    self.statusBar().showMessage(
+                        self.tr('Added %d game') % lote['added'], 5000)
+                elif lote['added'] > 1:
+                    self.statusBar().showMessage(
+                        self.tr('Added %d games') % lote['added'], 5000)
+                elif lote['cancelled']:
+                    self.statusBar().showMessage(
+                        self.tr('Operation cancelled'), 5000)
+            elif lote.get('grouped'):
+                if lote['kind'] == 'cover':
+                    resumen = self.tr(
+                        'Batch covers: %d succeeded, %d failed, %d cancelled')
+                elif lote['kind'] == 'delete':
+                    resumen = self.tr(
+                        'Batch delete: %d succeeded, %d failed, %d cancelled')
+                else:
+                    resumen = self.tr(
+                        'Batch extraction: %d succeeded, %d failed, %d cancelled')
                 self.statusBar().showMessage(
-                    self.tr('Added %d game') % lote['added'], 5000)
-            elif lote['added'] > 1:
-                self.statusBar().showMessage(
-                    self.tr('Added %d games') % lote['added'], 5000)
+                    resumen % (lote['added'], len(lote['failures']),
+                               lote['cancelled']), 8000)
+            elif lote['added']:
+                salida = lote.get('output')
+                if salida:
+                    self.statusBar().showMessage(
+                        self.tr('Extraction finished: %s') % salida, 5000)
+                else:
+                    self.statusBar().showMessage(
+                        self.tr('Extraction finished'), 5000)
             elif lote['cancelled']:
                 self.statusBar().showMessage(
                     self.tr('Operation cancelled'), 5000)
-        elif lote.get('grouped'):
-            if lote['kind'] == 'cover':
-                resumen = self.tr(
-                    'Batch covers: %d succeeded, %d failed, %d cancelled')
-            elif lote['kind'] == 'delete':
-                resumen = self.tr(
-                    'Batch delete: %d succeeded, %d failed, %d cancelled')
-            else:
-                resumen = self.tr(
-                    'Batch extraction: %d succeeded, %d failed, %d cancelled')
-            self.statusBar().showMessage(
-                resumen % (lote['added'], len(lote['failures']),
-                           lote['cancelled']), 8000)
-        elif lote['added']:
-            salida = lote.get('output')
-            if salida:
-                self.statusBar().showMessage(
-                    self.tr('Extraction finished: %s') % salida, 5000)
-            else:
-                self.statusBar().showMessage(
-                    self.tr('Extraction finished'), 5000)
-        elif lote['cancelled']:
-            self.statusBar().showMessage(
-                self.tr('Operation cancelled'), 5000)
 
         if self._close_pending:
             self._close_pending = False
             QTimer.singleShot(0, self.close)
             return
+        destinos = lote.get('switch_to')
+        if destinos:
+            # Clone all: show the target partition so its new games are
+            # visible instead of leaving the sidebar on the source.
+            self._remembered_device = destinos
+            self.sidebar_list.setCurrentRow(-1)
         if lote['kind'] == 'cover':
             self._refresh_cover_ui(request=False)
-        elif lote['added'] or lote['cancelled']:
-            self._refresh_after_write(lote['selection'])
+        elif destinos or lote['added'] or lote['cancelled']:
+            self._refresh_after_write(
+                ('row', -1) if destinos else lote['selection'])
 
     def _cancel_batch(self):
         if self._batch is None or self._batch['cancelling']:
