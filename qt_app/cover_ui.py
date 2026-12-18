@@ -315,9 +315,6 @@ class CoverService(QObject):
     def error_text(self, idgame, kind):
         return self._errors.get(self._key(idgame, kind), '')
 
-    def is_pending(self, idgame, kind):
-        return self._key(idgame, kind) in self._pending
-
     # --------------------------------------------------------------- requests
 
     def request(self, idgame, kind='front', force=False, manual=False):

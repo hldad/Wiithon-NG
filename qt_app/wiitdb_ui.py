@@ -75,18 +75,18 @@ def progress_text(stage, current, total):
     '''Label for one ``(stage, current, total)`` progress event.'''
     if stage == 'download':
         if total > 0:
-            return QCoreApplication.translate(
-                'WiiTdb', 'Downloading WIITDB… %d%%') \
-                % int(current * 100 / total)
+            return (QCoreApplication.translate(
+                'WiiTdb', 'Downloading WIITDB… %d%%')
+                % int(current * 100 / total))
         return QCoreApplication.translate('WiiTdb', 'Downloading WIITDB…')
     if stage == 'retry':
         return QCoreApplication.translate(
             'WiiTdb', 'Retrying download (%d of %d)…') % (current, total)
     if stage == 'extract':
         if total > 0:
-            return QCoreApplication.translate(
-                'WiiTdb', 'Extracting WIITDB… %d%%') \
-                % int(current * 100 / total)
+            return (QCoreApplication.translate(
+                'WiiTdb', 'Extracting WIITDB… %d%%')
+                % int(current * 100 / total))
         return QCoreApplication.translate('WiiTdb', 'Extracting WIITDB…')
     if stage == 'validate':
         if current:

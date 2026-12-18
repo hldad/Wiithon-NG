@@ -1017,18 +1017,14 @@ class MainWindow(QMainWindow):
         return rows[0] if rows else -1
 
     def _current_partition(self):
-        device = self._current_device()
-        for partition in self._partitions:
-            if partition.device == device:
-                return partition
-        return None
+        return self._partition_for(self._current_device())
 
     def _partition_writable(self, device):
         '''A WBFS partition accepts writes; FAT32 ``wbfs`` folders do not.'''
-        for partition in self._partitions:
-            if partition.device == device:
-                return partition.kind == 'wbfs' and not partition.library_path
-        return True
+        partition = self._partition_for(device)
+        if partition is None:
+            return True
+        return partition.kind == 'wbfs' and not partition.library_path
 
     def _partition_for(self, device):
         for partition in self._partitions:
