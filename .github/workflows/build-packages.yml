@@ -83,7 +83,7 @@ jobs:
             --suite "${{ matrix.suite }}" \
             --version "${{ needs.version.outputs.version }}" \
             --output "$PWD/dist"
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: deb-${{ matrix.distro }}
           path: dist/*.deb
@@ -116,7 +116,7 @@ jobs:
           useradd --create-home builder
           chown -R builder:builder "$GITHUB_WORKSPACE"
           su builder -c "cd '$GITHUB_WORKSPACE/packaging/arch' && makepkg --noconfirm --nodeps"
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: arch
           path: packaging/arch/*.pkg.tar.*
@@ -130,8 +130,14 @@ jobs:
       - deb
       - arch
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/download-artifact@v5
+      # gh release necesita un repositorio git para resolver el remoto
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+      - uses: actions/download-artifact@v7
         with:
           path: dist
           merge-multiple: true
