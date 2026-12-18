@@ -45,7 +45,7 @@ make qt-check    # compileall + 无头冒烟
 本集成分支的预期结果：
 
 ```text
-160 passed
+190 passed
 ```
 
 - `tests/conftest.py` 会把 `HOME` 重定向到临时目录，避免污染 `~/.wiithon`
@@ -85,6 +85,10 @@ workflow `build-packages.yml` 保持独立，不在 CI 中构建包。
 - `tests/test_write_actions.py`：主窗口写操作集成——按选择/分区启用动作、
   删除与格式化确认框取消、添加/提取的任务进度与取消、成功后刷新并恢复选择、
   失败错误回显。
+- `tests/test_ui_precheck.py`：主窗口 P0 预检接线——添加前汇总并跳过重复游戏、
+  同一批次重复文件、坏镜像/非 Wii 与缺失文件；提取前按
+  `FORMATO_WBFS_SALIDA` 计算目标，阻止不可写、空间不足、FAT 4 GiB 与不可预测
+  布局，成功后状态栏显示实际目标路径。
 - `tests/test_detect_paths.py`：检测链路回归——`wbfs/` 目录布局、含空格/引号
   的挂载点与检测脚本路径、缺空间数据的分区记录、`WIITHON_WRAPPER` 传递。
 - `tests/test_tasks_*.py`、`tests/test_progress.py`、`tests/test_device.py`：

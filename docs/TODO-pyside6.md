@@ -71,6 +71,9 @@
       `tests/test_smoke_offscreen.py` 覆盖端到端
 - [x] 重命名标题 / IDGAME，删除游戏（确认框 + 错误回显）
 - [x] 提取 ISO/WBFS/WDF，结束后刷新列表
+- [x] 添加前预检（重复游戏/重复文件、坏镜像/非 Wii、文件缺失）与提取目标
+      预检（已存在、空间不足、不可写、FAT 4 GiB），主窗口接线并有
+      无头测试（`tests/test_ui_precheck.py`）
 - [x] 打包依赖补 PySide6，安装 `qt_app/`、`wiithon_qt.py` 与
       `qt_app/translations/*.qm`（Arch PKGBUILD；实体安装验证待做）
 - [x] GitHub Actions CI 在 push/PR 到 `main` 时跑无头 pytest
@@ -196,8 +199,16 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   失败回显 `RepositoryError`。删除与格式化有确认框（格式化需两次确认），
   写操作期间互斥并禁用刷新，完成后刷新列表并按设备+IDGAME（或原行号）
   恢复选择；FAT32 `wbfs/` 目录分区仍只读。`tests/test_write_actions.py`
-  覆盖启用规则、确认取消、进度/取消、成功刷新与失败路径；当前
+  覆盖启用规则、确认取消、进度/取消、成功刷新与失败路径；当时
   `python -m pytest -q` 160 项全部通过。
+- 数据层 P0 预检接线（`rewrite/ui-precheck`）：添加前对每个文件调用
+  `repository.check_add_image()`，重复游戏、同一批次重复文件、坏镜像/非 Wii
+  与文件缺失会汇总提示并跳过，不再等外部工具报错；提取前用
+  `repository.extract_target()` 按 `FORMATO_WBFS_SALIDA` 计算真实目标路径，
+  处理已存在确认、空间不足、目录不可写、FAT 4 GiB 单文件限制与不可预测的
+  WBFS 布局，成功后状态栏显示该路径。`repository.py` 公开 API 未改动；
+  新增 `tests/test_ui_precheck.py` 覆盖预检拒绝/重复跳过/提取目标不可写/已存在/
+  成功路径提示；当前 `python -m pytest -q` 190 项全部通过。
 - 已知样例限制：旧 GTK 的批量复制/克隆、封面与磁盘图下载、WIITDB 导入、
   RAR 解包添加、转换器、数据库格式化、拖放导入等尚未接入 Qt（见第 5 节 P2）。
 
