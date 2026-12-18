@@ -31,16 +31,6 @@ COLUMN_WIDTHS_PREF = 'qt_column_widths'
 COLUMN_WIDTHS_COLUMNS = (1, 2, 3)
 DEFAULT_COLUMN_WIDTHS = (95, 90, 130)
 
-META_ROWS = (
-    ('size', 'Size'),
-    ('region', 'Region'),
-    ('developer', 'Developer'),
-    ('publisher', 'Publisher'),
-    ('release', 'Released'),
-    ('genres', 'Genre'),
-    ('players', 'Players'),
-)
-
 
 class RefreshWorker(QObject):
     '''Probe drives and reload the library, away from the GUI thread.'''
@@ -102,42 +92,44 @@ class MainWindow(QMainWindow):
         return self.windowIcon()
 
     def _build_actions(self):
-        self.refresh_action = QAction('Refresh', self)
+        self.refresh_action = QAction(self.tr('Refresh'), self)
         self.refresh_action.setShortcut(QKeySequence('F5'))
-        self.refresh_action.setToolTip('Rescan drives and reload the library')
+        self.refresh_action.setToolTip(
+            self.tr('Rescan drives and reload the library'))
         self.refresh_action.triggered.connect(self.refresh_library)
 
-        self.add_action = QAction('Add ISO…', self)
-        self.add_action.setToolTip('Not available yet (milestone M3)')
+        self.add_action = QAction(self.tr('Add ISO…'), self)
+        self.add_action.setToolTip(self.tr('Not available yet (milestone M3)'))
         self.add_action.setEnabled(False)
 
-        self.extract_action = QAction('Extract', self)
-        self.extract_action.setToolTip('Not available yet (milestone M3)')
+        self.extract_action = QAction(self.tr('Extract'), self)
+        self.extract_action.setToolTip(
+            self.tr('Not available yet (milestone M3)'))
         self.extract_action.setEnabled(False)
 
-        self.settings_action = QAction('Settings…', self)
-        self.settings_action.setToolTip('Configure Wiithon')
+        self.settings_action = QAction(self.tr('Settings…'), self)
+        self.settings_action.setToolTip(self.tr('Configure Wiithon'))
         self.settings_action.triggered.connect(self._show_settings)
 
-        about = QAction('About', self)
+        about = QAction(self.tr('About'), self)
         about.triggered.connect(self._show_about)
 
-        quit_action = QAction('Quit', self)
+        quit_action = QAction(self.tr('Quit'), self)
         quit_action.setShortcut(QKeySequence('Ctrl+Q'))
         quit_action.triggered.connect(self.close)
 
-        menu_archivo = self.menuBar().addMenu('File')
+        menu_archivo = self.menuBar().addMenu(self.tr('File'))
         menu_archivo.addAction(self.refresh_action)
         menu_archivo.addSeparator()
         menu_archivo.addAction(self.settings_action)
         menu_archivo.addSeparator()
         menu_archivo.addAction(quit_action)
 
-        menu_ayuda = self.menuBar().addMenu('Help')
+        menu_ayuda = self.menuBar().addMenu(self.tr('Help'))
         menu_ayuda.addAction(about)
 
     def _build_toolbar(self):
-        barra = QToolBar('Main', self)
+        barra = QToolBar(self.tr('Main'), self)
         barra.setObjectName('mainToolbar')
         barra.setMovable(False)
         barra.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
@@ -156,7 +148,7 @@ class MainWindow(QMainWindow):
 
         self.search = QLineEdit()
         self.search.setObjectName('searchBox')
-        self.search.setPlaceholderText('Search title or ID…')
+        self.search.setPlaceholderText(self.tr('Search title or ID…'))
         self.search.setClearButtonEnabled(True)
         self.search.setFixedWidth(260)
         self.search.textChanged.connect(self._on_search_changed)
@@ -198,7 +190,7 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(14, 18, 14, 14)
         layout.setSpacing(10)
 
-        titulo = QLabel('LIBRARY')
+        titulo = QLabel(self.tr('LIBRARY'))
         titulo.setObjectName('sectionTitle')
         layout.addWidget(titulo)
 
@@ -208,7 +200,8 @@ class MainWindow(QMainWindow):
         self.sidebar_list.currentRowChanged.connect(self._on_partition_changed)
         layout.addWidget(self.sidebar_list, 1)
 
-        self.sidebar_hint = QLabel('Connect a WBFS or FAT32 drive and press Refresh.')
+        self.sidebar_hint = QLabel(
+            self.tr('Connect a WBFS or FAT32 drive and press Refresh.'))
         self.sidebar_hint.setObjectName('sidebarHint')
         self.sidebar_hint.setWordWrap(True)
         layout.addWidget(self.sidebar_hint)
@@ -224,9 +217,9 @@ class MainWindow(QMainWindow):
 
         cabecera = QHBoxLayout()
         cabecera.setSpacing(8)
-        self.view_title = QLabel('All games')
+        self.view_title = QLabel(self.tr('All games'))
         self.view_title.setObjectName('viewTitle')
-        self.view_count = QLabel('0 games')
+        self.view_count = QLabel(self.count_text(0, 'game'))
         self.view_count.setObjectName('viewCount')
         cabecera.addWidget(self.view_title)
         cabecera.addWidget(self.view_count)
@@ -247,19 +240,19 @@ class MainWindow(QMainWindow):
         layout.setSpacing(10)
         layout.addStretch(1)
 
-        self.empty_title = QLabel('No WBFS partition found')
+        self.empty_title = QLabel(self.tr('No WBFS partition found'))
         self.empty_title.setObjectName('emptyTitle')
         self.empty_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         self.empty_subtitle = QLabel(
-            'Connect a WBFS or FAT32 drive, then rescan. '
-            'Wiithon stores its library in your home folder.')
+            self.tr('Connect a WBFS or FAT32 drive, then rescan. '
+                    'Wiithon stores its library in your home folder.'))
         self.empty_subtitle.setObjectName('emptySubtitle')
         self.empty_subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.empty_subtitle.setWordWrap(True)
         self.empty_subtitle.setMaximumWidth(470)
 
-        self.empty_button = QPushButton('Scan again')
+        self.empty_button = QPushButton(self.tr('Scan again'))
         self.empty_button.setObjectName('primary')
         self.empty_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.empty_button.clicked.connect(self._on_empty_action)
@@ -308,6 +301,18 @@ class MainWindow(QMainWindow):
         self.table.selectionModel().selectionChanged.connect(self._on_game_selected)
         return self.table
 
+    def _meta_labels(self):
+        '''Translated label for every row of the details grid.'''
+        return (
+            ('size', self.tr('Size')),
+            ('region', self.tr('Region')),
+            ('developer', self.tr('Developer')),
+            ('publisher', self.tr('Publisher')),
+            ('release', self.tr('Released')),
+            ('genres', self.tr('Genre')),
+            ('players', self.tr('Players')),
+        )
+
     def _build_details(self):
         panel = QWidget()
         panel.setObjectName('details')
@@ -327,7 +332,7 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(20, 20, 20, 18)
         layout.setSpacing(12)
 
-        self.cover = QLabel('No cover')
+        self.cover = QLabel(self.tr('No cover'))
         self.cover.setObjectName('cover')
         self.cover.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.cover.setFixedSize(200, 280)
@@ -337,7 +342,7 @@ class MainWindow(QMainWindow):
         portada.addStretch(1)
         layout.addLayout(portada)
 
-        self.detail_title = QLabel('No game selected')
+        self.detail_title = QLabel(self.tr('No game selected'))
         self.detail_title.setObjectName('detailTitle')
         self.detail_title.setWordWrap(True)
         layout.addWidget(self.detail_title)
@@ -368,7 +373,7 @@ class MainWindow(QMainWindow):
         rejilla.setVerticalSpacing(8)
         rejilla.setColumnStretch(1, 1)
         self.meta_values = {}
-        for fila, (clave, etiqueta) in enumerate(META_ROWS):
+        for fila, (clave, etiqueta) in enumerate(self._meta_labels()):
             nombre = QLabel(etiqueta)
             nombre.setObjectName('metaName')
             valor = QLabel('—')
@@ -382,11 +387,11 @@ class MainWindow(QMainWindow):
 
         layout.addWidget(self._separator())
 
-        etiqueta_sinopsis = QLabel('DESCRIPTION')
+        etiqueta_sinopsis = QLabel(self.tr('DESCRIPTION'))
         etiqueta_sinopsis.setObjectName('sectionTitle')
         layout.addWidget(etiqueta_sinopsis)
 
-        self.synopsis = QLabel('Select a game to see its details.')
+        self.synopsis = QLabel(self.tr('Select a game to see its details.'))
         self.synopsis.setObjectName('synopsis')
         self.synopsis.setWordWrap(True)
         self.synopsis.setAlignment(Qt.AlignmentFlag.AlignTop)
@@ -409,9 +414,9 @@ class MainWindow(QMainWindow):
 
         self.action_buttons = []
         for texto, tooltip in (
-                ('Extract', 'Not available yet (milestone M3)'),
-                ('Rename', 'Not available yet (milestone M3)'),
-                ('Delete', 'Not available yet (milestone M3)')):
+                (self.tr('Extract'), self.tr('Not available yet (milestone M3)')),
+                (self.tr('Rename'), self.tr('Not available yet (milestone M3)')),
+                (self.tr('Delete'), self.tr('Not available yet (milestone M3)'))):
             boton = QPushButton(texto)
             boton.setEnabled(False)
             boton.setToolTip(tooltip)
@@ -428,25 +433,41 @@ class MainWindow(QMainWindow):
         linea.setFixedHeight(1)
         return linea
 
+    def count_text(self, count, kind):
+        '''Translated "N games" / "N partitions" label (kind: game/partition).'''
+        if kind == 'game':
+            plantilla = self.tr('%d game') if count == 1 else self.tr('%d games')
+        else:
+            plantilla = (self.tr('%d partition') if count == 1
+                         else self.tr('%d partitions'))
+        return plantilla % count
+
+    def _counts_text(self, partitions, games):
+        return self.tr('%(partitions)s · %(games)s · DB v%(version)d') % {
+            'partitions': self.count_text(partitions, 'partition'),
+            'games': self.count_text(games, 'game'),
+            'version': config.VERS_BDD[-1],
+        }
+
     def _build_status_bar(self):
-        self.status_busy = QLabel('Scanning drives…')
+        self.status_busy = QLabel(self.tr('Scanning drives…'))
         self.status_busy.setObjectName('statusBadge')
         self.status_busy.setVisible(False)
 
-        self.status_counts = QLabel('0 partitions · 0 games · DB v%d' % config.VERS_BDD[-1])
+        self.status_counts = QLabel(self._counts_text(0, 0))
         self.status_counts.setObjectName('statusBadge')
 
         barra = self.statusBar()
         barra.addPermanentWidget(self.status_busy)
         barra.addPermanentWidget(self.status_counts)
-        barra.showMessage('Ready')
+        barra.showMessage(self.tr('Ready'))
 
     # ------------------------------------------------------------------- data
 
     def refresh_library(self):
         if self._thread is not None:
             return
-        self._set_busy(True, 'Scanning drives…')
+        self._set_busy(True, self.tr('Scanning drives…'))
 
         self._thread = QThread(self)
         self._worker = RefreshWorker()
@@ -476,18 +497,18 @@ class MainWindow(QMainWindow):
         self._populate_sidebar()
         self._update_center()
         self._set_busy(False)
-        self.status_counts.setText('%d partition%s · %d game%s · DB v%d' % (
-            len(self._partitions), '' if len(self._partitions) == 1 else 's',
-            len(self._games), '' if len(self._games) == 1 else 's',
-            config.VERS_BDD[-1]))
+        self.status_counts.setText(
+            self._counts_text(len(self._partitions), len(self._games)))
         if refreshed:
-            self.statusBar().showMessage('Library refreshed', 4000)
+            self.statusBar().showMessage(self.tr('Library refreshed'), 4000)
         else:
-            self.statusBar().showMessage('No WBFS partition detected', 5000)
+            self.statusBar().showMessage(
+                self.tr('No WBFS partition detected'), 5000)
 
     def _on_refresh_failed(self, mensaje):
         self._set_busy(False)
-        self.statusBar().showMessage('Refresh failed: %s' % mensaje, 8000)
+        self.statusBar().showMessage(
+            self.tr('Refresh failed: %s') % mensaje, 8000)
 
     def _set_busy(self, ocupado, mensaje=''):
         self.refresh_action.setEnabled(not ocupado)
@@ -503,9 +524,9 @@ class MainWindow(QMainWindow):
         self.sidebar_list.blockSignals(True)
         self.sidebar_list.clear()
 
-        item = QListWidgetItem('All games')
+        item = QListWidgetItem(self.tr('All games'))
         item.setData(Qt.ItemDataRole.UserRole, '')
-        item.setToolTip('Every game in the library')
+        item.setToolTip(self.tr('Every game in the library'))
         self.sidebar_list.addItem(item)
 
         for particion in self._partitions:
@@ -513,9 +534,10 @@ class MainWindow(QMainWindow):
                 particion.device, particion.used_gb, particion.total_gb)
             item = QListWidgetItem(texto)
             item.setData(Qt.ItemDataRole.UserRole, particion.device)
-            item.setToolTip('%s · %s\n%d games · %.1f GB free' % (
-                particion.device, particion.kind or 'wbfs',
-                particion.games, particion.free_gb))
+            item.setToolTip(
+                self.tr('%s · %s\n%d games · %.1f GB free') % (
+                    particion.device, particion.kind or 'wbfs',
+                    particion.games, particion.free_gb))
             self.sidebar_list.addItem(item)
 
         self.sidebar_list.blockSignals(False)
@@ -551,9 +573,9 @@ class MainWindow(QMainWindow):
         if dispositivo:
             self.view_title.setText(dispositivo)
         else:
-            self.view_title.setText('All games')
-        total = self.model.rowCount()
-        self.view_count.setText('%d game%s' % (total, '' if total == 1 else 's'))
+            self.view_title.setText(self.tr('All games'))
+        self.view_count.setText(
+            self.count_text(self.model.rowCount(), 'game'))
 
     # ------------------------------------------------------------------ center
 
@@ -568,27 +590,28 @@ class MainWindow(QMainWindow):
 
         self.stack.setCurrentIndex(0)
         if not self._partitions:
-            self.empty_title.setText('No WBFS partition found')
+            self.empty_title.setText(self.tr('No WBFS partition found'))
             self.empty_subtitle.setText(
-                'Connect a WBFS or FAT32 drive, then rescan. '
-                'Wiithon stores its library in your home folder.')
-            self.empty_button.setText('Scan again')
+                self.tr('Connect a WBFS or FAT32 drive, then rescan. '
+                        'Wiithon stores its library in your home folder.'))
+            self.empty_button.setText(self.tr('Scan again'))
         elif texto:
-            self.empty_title.setText('No matching games')
-            self.empty_subtitle.setText('Nothing in this view matches “%s”.' % texto)
-            self.empty_button.setText('Clear search')
+            self.empty_title.setText(self.tr('No matching games'))
+            self.empty_subtitle.setText(
+                self.tr('Nothing in this view matches “%s”.') % texto)
+            self.empty_button.setText(self.tr('Clear search'))
         elif self._current_device():
-            self.empty_title.setText('No games on this partition')
+            self.empty_title.setText(self.tr('No games on this partition'))
             self.empty_subtitle.setText(
-                'The partition was detected but no games were listed. '
-                'Rescan to refresh it.')
-            self.empty_button.setText('Scan again')
+                self.tr('The partition was detected but no games were listed. '
+                        'Rescan to refresh it.'))
+            self.empty_button.setText(self.tr('Scan again'))
         else:
-            self.empty_title.setText('Library is empty')
+            self.empty_title.setText(self.tr('Library is empty'))
             self.empty_subtitle.setText(
-                'No games were found on the detected partitions. '
-                'Rescan after adding games.')
-            self.empty_button.setText('Scan again')
+                self.tr('No games were found on the detected partitions. '
+                        'Rescan after adding games.'))
+            self.empty_button.setText(self.tr('Scan again'))
         self.empty_button.setVisible(True)
         self._update_view_header()
 
@@ -619,15 +642,15 @@ class MainWindow(QMainWindow):
     def _show_game(self, juego):
         if juego is None:
             self.cover.clear()
-            self.cover.setText('No cover')
-            self.cover.setToolTip('Select a game to see its cover.')
+            self.cover.setText(self.tr('No cover'))
+            self.cover.setToolTip(self.tr('Select a game to see its cover.'))
             self.detail_notice.setVisible(False)
-            self.detail_title.setText('No game selected')
+            self.detail_title.setText(self.tr('No game selected'))
             self.chip_id.setText('—')
             self.chip_partition.setText('—')
             for valor in self.meta_values.values():
                 valor.setText('—')
-            self.synopsis.setText('Select a game to see its details.')
+            self.synopsis.setText(self.tr('Select a game to see its details.'))
             return
 
         detalles = repository.load_details(juego)
@@ -635,9 +658,10 @@ class MainWindow(QMainWindow):
         pixmap = QPixmap(juego.cover_path) if juego.cover_path else QPixmap()
         if pixmap.isNull():
             self.cover.clear()
-            self.cover.setText('No cover')
+            self.cover.setText(self.tr('No cover'))
             self.cover.setToolTip(
-                'No cover image found for %s.' % (juego.idgame or 'this game'))
+                self.tr('No cover image found for %s.')
+                % (juego.idgame or self.tr('this game')))
         else:
             self.cover.setText('')
             self.cover.setToolTip('')
@@ -654,8 +678,8 @@ class MainWindow(QMainWindow):
             self.detail_notice.setVisible(False)
         else:
             self.detail_notice.setText(
-                'No WIITDB metadata for this game. Only the local library '
-                'entry is shown.')
+                self.tr('No WIITDB metadata for this game. Only the local '
+                        'library entry is shown.'))
             self.detail_notice.setVisible(True)
 
         self.meta_values['size'].setText('%.2f GB' % detalles.game.size_gb)
@@ -667,7 +691,8 @@ class MainWindow(QMainWindow):
         self.meta_values['players'].setText(detalles.players or '—')
 
         self.synopsis.setText(
-            detalles.synopsis or 'No description available for this game yet.')
+            detalles.synopsis
+            or self.tr('No description available for this game yet.'))
 
     # ------------------------------------------------------ column widths
 
@@ -702,16 +727,20 @@ class MainWindow(QMainWindow):
 
     def _show_settings(self):
         dialogo = SettingsDialog(self)
-        if dialogo.exec():
-            self.statusBar().showMessage('Settings saved', 3000)
+        if not dialogo.exec():
+            return
+        if dialogo.language_changed:
+            QMessageBox.information(
+                self, self.tr('Restart required'),
+                self.tr('Language changes take effect after Wiithon is '
+                        'restarted.'))
+        self.statusBar().showMessage(self.tr('Settings saved'), 3000)
 
     def _show_about(self):
         QMessageBox.about(
             self,
-            'About Wiithon',
-            '<b>Wiithon</b> %s %s<br><br>'
-            'Wii backup manager rebuilt with PySide6.<br>'
-            'Database: %s<br>Library folder: %s'
+            self.tr('About Wiithon'),
+            self.tr('<b>Wiithon</b> %s %s<br><br>Wii backup manager rebuilt with PySide6.<br>Database: %s<br>Library folder: %s')
             % (config.VER, config.REV, config.URI_ENGINE.replace('sqlite:///', ''),
                config.HOME_WIITHON))
 

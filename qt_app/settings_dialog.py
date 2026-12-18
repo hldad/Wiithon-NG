@@ -17,9 +17,14 @@ from PySide6.QtWidgets import (
 )
 
 from qt_app import repository
+from qt_app.i18n import SYSTEM_LANGUAGE
 
+# "Follow the desktop locale" plus every language code the legacy front-end
+# already stores.  Only English and Simplified Chinese ship a Qt catalogue;
+# the rest fall back to English instead of being silently rewritten.
 LANGUAGES = (
     ('en', 'English'),
+    ('zh_CN', '简体中文'),
     ('es', 'Spanish'),
     ('it', 'Italian'),
     ('fr', 'French'),
@@ -34,29 +39,26 @@ LANGUAGES = (
     ('da_DK', 'Danish'),
 )
 
-INITIAL_ORDER = (
-    ('F', 'By date'),
-    ('N', 'By name'),
-)
-
 
 class SettingsDialog(QDialog):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle('Settings')
+        self.setWindowTitle(self.tr('Settings'))
         self.setModal(True)
         self.setMinimumWidth(560)
 
         self._fields = {}
+        self.language_changed = False
+        self._initial_language = None
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(18, 16, 18, 14)
         layout.setSpacing(12)
 
         pestañas = QTabWidget()
-        pestañas.addTab(self._build_general(), 'General')
-        pestañas.addTab(self._build_paths(), 'Paths')
+        pestañas.addTab(self._build_general(), self.tr('General'))
+        pestañas.addTab(self._build_paths(), self.tr('Paths'))
         layout.addWidget(pestañas)
 
         botones = QDialogButtonBox(
@@ -74,43 +76,54 @@ class SettingsDialog(QDialog):
         formulario.setContentsMargins(14, 16, 14, 14)
         formulario.setSpacing(10)
 
-        self._add_combo(
-            formulario, 'Language', 'APPLICATION_LANGUAGE',
-            LANGUAGES, 'en')
+        opciones = [(SYSTEM_LANGUAGE, self.tr('Follow system'))]
+        opciones.extend(LANGUAGES)
+        combo = self._add_combo(
+            formulario, self.tr('Language'), 'APPLICATION_LANGUAGE',
+            opciones, 'en')
+        self._initial_language = combo.currentData()
 
         hilos = QSpinBox()
         hilos.setRange(1, 64)
         hilos.setValue(self._int_value('NUM_HILOS', 16))
-        formulario.addRow('Background threads', hilos)
+        formulario.addRow(self.tr('Background threads'), hilos)
         self._fields['NUM_HILOS'] = ('int', hilos)
 
         self._add_combo(
-            formulario, 'Initial order', 'ORDEN_INICIAL',
-            INITIAL_ORDER, 'F')
+            formulario, self.tr('Initial order'), 'ORDEN_INICIAL',
+            self._initial_orders(), 'F')
 
         self._add_line(
-            formulario, 'Open folders command', 'COMANDO_ABRIR_CARPETA',
-            'xdg-open')
+            formulario, self.tr('Open folders command'),
+            'COMANDO_ABRIR_CARPETA', 'xdg-open')
         self._add_line(
-            formulario, 'Open web command', 'COMANDO_ABRIR_WEB',
+            formulario, self.tr('Open web command'), 'COMANDO_ABRIR_WEB',
             'xdg-open')
 
         self._add_check(
-            formulario, 'Warn when no WBFS partition is found',
+            formulario, self.tr('Warn when no WBFS partition is found'),
             'ADVERTENCIA_NO_WBFS', True)
         self._add_check(
-            formulario, 'Warn when a game has no WIITDB information',
+            formulario, self.tr('Warn when a game has no WIITDB information'),
             'ADVERTENCIA_ACTUALIZAR_WIITDB', True)
         self._add_check(
-            formulario, 'Start maximized', 'init_minimize', False)
+            formulario, self.tr('Start maximized'), 'init_minimize', False)
 
         aviso = QLabel(
-            'Language changes apply to translated text once i18n lands; '
-            'the value is stored for the GTK front-end too.')
+            self.tr('Language changes take effect after Wiithon restarts. '
+                    'This interface ships English and Simplified Chinese '
+                    'translations.'))
         aviso.setWordWrap(True)
         aviso.setObjectName('settingsHint')
         formulario.addRow('', aviso)
         return pagina
+
+    def _initial_orders(self):
+        '''Translated choices for the initial sort order (explicit tr calls).'''
+        return (
+            ('F', self.tr('By date')),
+            ('N', self.tr('By name')),
+        )
 
     def _build_paths(self):
         pagina = QWidget()
@@ -119,16 +132,17 @@ class SettingsDialog(QDialog):
         formulario.setSpacing(10)
 
         self._add_line(
-            formulario, 'Add games from', 'ruta_anadir', os.getcwd())
+            formulario, self.tr('Add games from'), 'ruta_anadir', os.getcwd())
         self._add_line(
-            formulario, 'Extract ISO to', 'ruta_extraer_iso', os.getcwd())
-        self._add_line(
-            formulario, 'Extract RAR to', 'ruta_extraer_rar', '/tmp')
-        self._add_line(
-            formulario, 'Copy covers to', 'ruta_copiar_caratulas',
+            formulario, self.tr('Extract ISO to'), 'ruta_extraer_iso',
             os.getcwd())
         self._add_line(
-            formulario, 'Copy disc art to', 'ruta_copiar_discos',
+            formulario, self.tr('Extract RAR to'), 'ruta_extraer_rar', '/tmp')
+        self._add_line(
+            formulario, self.tr('Copy covers to'), 'ruta_copiar_caratulas',
+            os.getcwd())
+        self._add_line(
+            formulario, self.tr('Copy disc art to'), 'ruta_copiar_discos',
             os.getcwd())
         return pagina
 
@@ -171,6 +185,8 @@ class SettingsDialog(QDialog):
     # ---------------------------------------------------------------- persist
 
     def accept(self):
+        combo = self._fields['APPLICATION_LANGUAGE'][1]
+        self.language_changed = combo.currentData() != self._initial_language
         for clave, (tipo, widget) in self._fields.items():
             if tipo == 'bool':
                 valor = 'True' if widget.isChecked() else 'False'

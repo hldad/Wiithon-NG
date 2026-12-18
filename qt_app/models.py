@@ -124,8 +124,18 @@ class GameTableModel(QAbstractTableModel):
         if orientation == Qt.Orientation.Horizontal \
                 and role == Qt.ItemDataRole.DisplayRole \
                 and 0 <= section < len(self.HEADERS):
-            return self.HEADERS[section]
+            return self._header_label(section)
         return None
+
+    def _header_label(self, section):
+        '''Translated column title (explicit tr() calls for lupdate).'''
+        etiquetas = (
+            self.tr('Title'),
+            self.tr('ID'),
+            self.tr('Size'),
+            self.tr('Partition'),
+        )
+        return etiquetas[section]
 
     # ------------------------------------------------------------- cover cache
 

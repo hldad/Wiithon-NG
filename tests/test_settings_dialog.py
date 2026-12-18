@@ -54,6 +54,41 @@ class SettingsDialogTest(unittest.TestCase):
 
         self.assertEqual(repository.get_preference('ruta_anadir'), '')
 
+    # -------------------------------------------------------------- i18n entry
+
+    def test_language_choices_offer_system_english_and_chinese(self):
+        dialogo = SettingsDialog()
+        self.addCleanup(dialogo.reject)
+
+        combo = dialogo._fields['APPLICATION_LANGUAGE'][1]
+        self.assertGreaterEqual(combo.findData('system'), 0)
+        self.assertGreaterEqual(combo.findData('en'), 0)
+        self.assertGreaterEqual(combo.findData('zh_CN'), 0)
+        self.assertEqual(combo.itemText(combo.findData('zh_CN')), '简体中文')
+
+    def test_changing_the_language_is_reported_for_the_restart_prompt(self):
+        repository.set_preference('APPLICATION_LANGUAGE', 'en', 'select')
+        dialogo = SettingsDialog()
+        self.addCleanup(dialogo.reject)
+        self.assertFalse(dialogo.language_changed)
+
+        combo = dialogo._fields['APPLICATION_LANGUAGE'][1]
+        combo.setCurrentIndex(combo.findData('zh_CN'))
+        dialogo.accept()
+
+        self.assertTrue(dialogo.language_changed)
+        self.assertEqual(
+            repository.get_preference('APPLICATION_LANGUAGE'), 'zh_CN')
+
+    def test_keeping_the_language_does_not_ask_for_a_restart(self):
+        repository.set_preference('APPLICATION_LANGUAGE', 'zh_CN', 'select')
+        dialogo = SettingsDialog()
+        self.addCleanup(dialogo.reject)
+
+        dialogo.accept()
+
+        self.assertFalse(dialogo.language_changed)
+
 
 if __name__ == '__main__':
     unittest.main()
