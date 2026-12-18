@@ -93,6 +93,16 @@
       未挂载设备，“格式化为 WBFS”对已挂载 FAT32 启用并保留二次确认、
       进度/取消与成功后刷新切换；`tests/test_fat32_ui.py` 覆盖空盘状态、
       启用规则、确认取消、格式化调用/刷新/切换、只读库与未挂载
+- [x] FAT32 `wbfs/` 库写操作（数据层，界面待接线）：
+      `add_game()` 按 `particion.tipo == 'fat32'` 分派，ISO 经 `wbfs_file`
+      转 `.wbfs`、WBFS 直接校验后复制、WDF 先 `wdf2iso` 再转；统一写入
+      `<mount>/wbfs/<title> [IDGAME]/<IDGAME>.wbfs`（wbfs_file `-l d2`），
+      目录名在转换后取盘内头标题并做 FAT 安全化，写前预检重复/空间/
+      `.wbf1`/4 GiB，失败或取消清理暂存目录；`delete_game()`、
+      `rename_title()`、`rename_idgame()`、`extract_game()` 对 FAT32 改走
+      文件系统并同步数据库，路径用 `realpath` 限制在 `<mount>/wbfs/` 内；
+      `tests/test_fat32_write.py` 用假 `wbfs_file`/`wdf2iso` 覆盖添加、删除、
+      重命名、提取、重复、空间不足、坏文件、目标冲突、取消与越界
 
 ### P1 — 重要（体验与完整性）
 
@@ -344,6 +354,21 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   `QT_QPA_PLATFORM=offscreen python -m pytest -q` 356 项通过、1 项跳过
   （无 `makepkg`）。
 
+- FAT32 `wbfs/` 库写操作数据层（`rewrite/fat32-write`，基线 `main`
+  `855289b`）：`add_game()` 依据 `particion.tipo` 分派到 `_fat32_add_game()`，
+  ISO 用 `wbfs_file -0 -x 0 … convert`、WBFS 校验后复制、WDF 先 `wdf2iso`
+  再转，统一落在 `<mount>/wbfs/<title> [IDGAME]/<IDGAME>.wbfs`；目录标题在
+  转换后取盘内头并做 FAT 安全化（非法字符与 `_` → 空格，保证重扫稳定），
+  写前预检重复 IDGAME（数据库与磁盘）、目标目录冲突、空间、`.wbf1` 分卷与
+  4 GiB；失败或取消会清理暂存目录并回滚数据库。`delete_game()`、
+  `rename_title()`、`rename_idgame()`、`extract_game()` 对 FAT32 改走文件系统
+  （删除含 `.wbf1` 兄弟文件与空目录、重命名目录/文件并同步数据库、ISO 经
+  `wbfs_file` 提取、WBFS 复制），所有路径用 `realpath` 限制在
+  `<mount>/wbfs/` 内；深于一级的目录、共享目录、歧义匹配与 `.wbf1` 都明确
+  报错。新增 `tests/test_fat32_write.py`（33 项），全量 488 项通过、1 项跳过
+  （无 `makepkg`）。`qt_app/main_window.py` 未改动，界面仍把 FAT32 库当只读，
+  接线是下一步。
+
 - 封面接线（`rewrite/covers-ui`）：`qt_app/covers.py` 增加 3D 封面与自定义
   光盘图两种 kind、`CoverCache.store()`（本地替换复用同一套签名校验与原子
   写入），并保持旧的 front/back/disc 自定义 provider 映射兼容。新增
@@ -414,8 +439,8 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   但读不到”当成“无分区”。
 - FAT32 分区的 `wbfs/` 目录布局（`<挂载点>/wbfs/<游戏>/*.wbfs`，USB Loader
   风格）由 `repository.detect_wbfs_folders()` 走挂载表识别并扫描目录入库，不经过
-  shell，空格/中文/单引号/括号都安全；该布局目前只读（增删改仍走 WBFS wrapper，
-  不可用）。
+  shell，空格/中文/单引号/括号都安全；数据层写操作已支持该布局（添加/删除/
+  重命名/提取），但 Qt 界面尚未接线，仍把 FAT32 库当只读。
 - 空 FAT32 识别只覆盖 FAT12/16/32（Linux 的 `vfat`/`msdos`/`fat`）；exFAT、NTFS
   不算 FAT32，不会作为格式化目标列出。`wiithon_autodetectar_fat32.sh` 只按
   `/proc/partitions` 枚举，容器/无 `/proc/partitions` 时依赖挂载表回退；未挂载且
