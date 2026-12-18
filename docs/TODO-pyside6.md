@@ -120,6 +120,10 @@ PY
 - 并行开发用 `git worktree add ../wiithon-<task> rewrite-qt`，一个 worktree 一个任务，
   合并前 rebase 到 `rewrite-qt` 最新；禁止 force-push 主分支。
 - 删除 Rust 脚手架与 `.bzr` 的提交独立保存；`.git`、`baseline-py3-gtk3` tag 与历史保留。
+- 旧 Bazaar 元数据已备份为 `/tmp/wiithon-bzr-backup-20261218-094031.tar.gz`
+  （24 MB，含 `.bzr/repository` pack 与 `.bzrignore`，已解包校验与原件一致）。
+  **`.bzr` / `.bzrignore` 的删除尚未执行，等待维护者明确确认**；`/tmp` 非持久，
+  需要留存请先复制到长期存储。不计划做 bzr→git 历史转换。
 
 ## 8. 当前已完成状态
 
