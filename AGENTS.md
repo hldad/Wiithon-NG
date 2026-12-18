@@ -165,7 +165,7 @@ done
   2. Update the revision mapping in `doc/VERSION` and bump `doc/REVISION`.
   3. Commit with `chore(release): bump version to X`.
   4. Create an annotated tag: `git tag -a vX -m "Wiithon-NG X"` (for example
-     `v0.3`). Push `main` first, then push the tag.
+     `v0.4`). Push `main` first, then push the tag.
   5. Never move or reuse an existing tag.
 - The `build-packages.yml` workflow extracts the GitHub Release body from the
   matching `## [X]` section of `CHANGELOG.md`; update the changelog before

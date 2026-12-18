@@ -221,3 +221,30 @@
   `python3 doc/VERSION 3` → `0.4`；`git diff --check` 通过；
   完整 `pytest`/`compileall`/无头冒烟结果见上一节与提交说明。
 - **未解决：** 未按发布流程创建 `v0.4` tag 与推送（任务要求不推送、不改 `main`）。
+
+### `docs: finish the 0.4 release notes` 审查
+
+- **范围：** 合并目录整理第一阶段后的发布文档收尾：`README.md` /
+  `README_CN.md` 的版本号、安装布局说明与打包示例，`AGENTS.md` 的 tag 示例，
+  `docs/ACCEPTANCE-hardware.md` 的原生 helper 构建说明。仅文档变更。
+- **结果：** 发现并修正 `README.md:10`、`README.md:191`、`README_CN.md:9`、
+  `README_CN.md:169` 仍写 `0.3`/revision `2`（实际为 `0.4`/revision `3`）；
+  `README.md:108`、`README_CN.md:97` 的安装布局补充 `legacy/`、`scripts/`
+  （`/usr/share/wiithon-ng/scripts/`）与根目录 `wiithon_extract.sh`；
+  `AGENTS.md:168` 的示例 tag 改为 `v0.4`；`docs/ACCEPTANCE-hardware.md:22`、
+  `docs/ACCEPTANCE-hardware.md:185` 不再推荐含 `.bzr`/gettext 步骤的
+  `make compile`，改为引用 README 的显式 `make` 目标集。核对 CHANGELOG
+  0.4 英/中段落、`docs/TODO-pyside6.md` §10 阶段状态、`docs/REFACTOR-PLAN.md`
+  阶段 1-3 完成标记与 `docs/TESTING.md` 的 `552 passed, 1 skipped` 均一致；
+  文档中无根目录 `test.py`/`publish.sh`/`wiithon_autodetectar*.sh` 的可执行旧路径。
+- **验证：** `QT_QPA_PLATFORM=offscreen pytest -q` → **552 passed, 1 skipped**
+  （skip 为无 `makepkg`）；`compileall` 退出码 0；无头启动冒烟输出
+  `No WBFS partition found | 0 partitions · 0 games · DB v7` / `smoke ok`；
+  `packaging/arch/make-srcinfo.py --check` 通过；`bash -n scripts/*.sh
+  wiithon_extract.sh packaging/debian/build-deb.sh` 通过；PKGBUILD 与
+  `build-deb.sh` 安装布局模拟确认 `legacy/`（19 文件，`loading.py` 755）、
+  `scripts/`（4 个 755 脚本）与根目录 `wiithon_ng_gtk.py`/`wiithon_extract.sh`
+  路径及权限正确；文档相对链接 10 个文件全部可解析；`git diff --check` 通过。
+- **未解决：** GTK 主机人工启动与真机 WBFS/FAT32 验收仍未执行（本沙箱无
+  PyGObject/libxml2 与硬件）；待确认删除项（`wiithon_extract.sh`、`debian/`、
+  `doc/`、`po/`、`python2_pkgs/`、`recursos/glade/`、C 源码目录）保持未动。

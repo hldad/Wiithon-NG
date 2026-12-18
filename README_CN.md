@@ -6,7 +6,7 @@ Wiithon-NG 是 GNU/Linux 上的 Wii 备份管理工具：把 ISO/WBFS/WDF 镜像
 FAT32 分区的 `wbfs/` 目录，并管理其中的游戏（重命名、删除、提取、克隆、封面与
 元数据）。
 
-当前版本 **0.3**。界面层从 GTK3 迁移到 **PySide6**：
+当前版本 **0.4**。界面层从 GTK3 迁移到 **PySide6**：
 
 - `wiithon_ng.py` — PySide6 界面，默认入口，主流程不依赖 GTK；
 - `wiithon_ng_gtk.py` — 旧 GTK3 界面与命令行，保留作行为参考，功能逐步对齐后退役。
@@ -95,9 +95,11 @@ makepkg -si
 ```
 
 包会安装 `/usr/bin/wiithon-ng`、`/usr/bin/wiithon-ng-gtk`，以及
-`/usr/share/wiithon-ng/` 下的 Python 代码、`wiithon_ng/`、翻译目录与原生工具。
-PKGBUILD 里的 `pkgver` 是静态占位值，CI 会按 tag 覆盖；本地打包需要时先手动改
-`pkgver`/`pkgrel`。`.SRCINFO` 需与 PKGBUILD 保持同步：
+`/usr/share/wiithon-ng/` 下的 Python 代码、共享模块、`wiithon_ng/`、`legacy/`
+（旧 GTK 模块）、`scripts/`（检测/调试脚本，位于
+`/usr/share/wiithon-ng/scripts/`）、翻译目录与原生工具；`wiithon_extract.sh`
+仍安装在安装根目录。PKGBUILD 里的 `pkgver` 是静态占位值，CI 会按 tag 覆盖；
+本地打包需要时先手动改 `pkgver`/`pkgrel`。`.SRCINFO` 需与 PKGBUILD 保持同步：
 
 ```bash
 makepkg --printsrcinfo > .SRCINFO          # Arch 上
@@ -114,7 +116,7 @@ make libwbfs_binding/wiithon_wrapper unrar-nonfree/wiithon_unrar \
      wiimms-wbfs-tool/wdf2iso wiimms-wbfs-tool/iso2wdf
 
 bash packaging/debian/build-deb.sh \
-  --distro debian --suite trixie --version 0.3 --output dist
+  --distro debian --suite trixie --version 0.4 --output dist
 ```
 
 ## 数据目录
@@ -166,7 +168,7 @@ XDG 目录（config/data/cache/state/runtime），不读写真实用户目录或
 ## 版本与发布
 
 - 版本号由 `doc/VERSION`（按 `doc/REVISION` 的修订号映射到版本）与
-  `doc/REVISION` 共同决定，当前为 `0.3`（revision `2`）。
+  `doc/REVISION` 共同决定，当前为 `0.4`（revision `3`）。
 - 版本变更记录在 [CHANGELOG.md](CHANGELOG.md)，格式为 Added / Changed / Fixed /
   Removed，最新版本在最上面。
 - 发版步骤：
@@ -177,7 +179,7 @@ XDG 目录（config/data/cache/state/runtime），不读写真实用户目录或
      先推 `main` 再推 tag；
   5. tag 触发 `build-packages.yml` 构建并发布，Release 正文自动取
      `CHANGELOG.md` 的 `## [X]` 段落。
-- tag 命名统一为 `vX`（如 `v0.3`）。已有 tag 不要复用或移动。
+- tag 命名统一为 `vX`（如 `v0.4`）。已有 tag 不要复用或移动。
 - 仓库 Actions 需要 Read and write 权限，`release` job 依赖
   `permissions: contents: write`。
 

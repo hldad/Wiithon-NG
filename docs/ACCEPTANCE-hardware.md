@@ -19,8 +19,9 @@ layout of `wiithon_ng/translations/*.qm` is regression-checked by
 - Candidate version (tag/commit): `________________`
 - Installation method: run from source with `python3 wiithon_ng.py` / install the
   Arch package — cover at least the real shipping method
-- Dependencies: PySide6, SQLAlchemy, native helpers (run `make compile` before
-  running from source; the package ships them), system graphics libraries
+- Dependencies: PySide6, SQLAlchemy, native helpers (build them from source
+  before running with the explicit `make` target set listed in
+  `README.md` §Installation; the package ships them), system graphics libraries
   `libegl1`, `libgl1`
 - Record: tester, date, distribution and kernel, PySide6/SQLAlchemy versions,
   USB device model
@@ -181,8 +182,9 @@ detector/wrapper，只能证明逻辑与界面接线正确，**不能替代本�
 
 - 候选版本（tag/commit）：`________________`
 - 安装方式：源码运行 `python3 wiithon_ng.py` / Arch 包安装，至少覆盖实际发布方式
-- 依赖：PySide6、SQLAlchemy、原生 helper（源码运行前执行 `make compile`；包安装
-  由包自带）、系统图形库 `libegl1`、`libgl1`
+- 依赖：PySide6、SQLAlchemy、原生 helper（源码运行前按 `README_CN.md`
+  “安装与运行”中的显式 `make` 目标集合构建；包安装由包自带）、
+  系统图形库 `libegl1`、`libgl1`
 - 记录：执行人、日期、发行版与内核、PySide6/SQLAlchemy 版本、USB 设备型号
 - 终端中保留完整启动日志，出现 Python traceback、`QThread: Destroyed while
   thread is still running` 等警告即记为缺陷

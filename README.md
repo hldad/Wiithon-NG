@@ -7,7 +7,7 @@ to a WBFS partition or to the `wbfs/` directory of a FAT32 partition, and
 manages the games stored there (rename, delete, extract, clone, covers and
 metadata).
 
-Current version **0.3**. The UI layer has moved from GTK3 to **PySide6**:
+Current version **0.4**. The UI layer has moved from GTK3 to **PySide6**:
 
 - `wiithon_ng.py` — PySide6 interface, the default entry point; the main flow
   does not depend on GTK;
@@ -106,10 +106,12 @@ makepkg -si
 ```
 
 The package installs `/usr/bin/wiithon-ng`, `/usr/bin/wiithon-ng-gtk`, and the
-Python code, `wiithon_ng/`, translation directory and native tools under
-`/usr/share/wiithon-ng/`. `pkgver` in the PKGBUILD is a static placeholder that
-CI overrides from the tag; for local packaging adjust `pkgver`/`pkgrel`
-manually. `.SRCINFO` must stay in sync with the PKGBUILD:
+Python code, shared modules, `wiithon_ng/`, `legacy/` (the legacy GTK modules),
+`scripts/` (the detection/debug scripts, `/usr/share/wiithon-ng/scripts/`),
+translation directory and native tools under `/usr/share/wiithon-ng/`;
+`wiithon_extract.sh` stays in the install root. `pkgver` in the PKGBUILD is a
+static placeholder that CI overrides from the tag; for local packaging adjust
+`pkgver`/`pkgrel` manually. `.SRCINFO` must stay in sync with the PKGBUILD:
 
 ```bash
 makepkg --printsrcinfo > .SRCINFO          # on Arch
@@ -127,7 +129,7 @@ make libwbfs_binding/wiithon_wrapper unrar-nonfree/wiithon_unrar \
      wiimms-wbfs-tool/wdf2iso wiimms-wbfs-tool/iso2wdf
 
 bash packaging/debian/build-deb.sh \
-  --distro debian --suite trixie --version 0.3 --output dist
+  --distro debian --suite trixie --version 0.4 --output dist
 ```
 
 ## Data directories
@@ -188,7 +190,7 @@ verified manually according to
 
 - The version is derived from `doc/VERSION` (which maps the revision number in
   `doc/REVISION` to a version) together with `doc/REVISION`; the current one is
-  `0.3` (revision `2`).
+  `0.4` (revision `3`).
 - Version changes are recorded in [CHANGELOG.md](CHANGELOG.md) with Added /
   Changed / Fixed / Removed sections, newest version first.
 - Release steps:
@@ -200,7 +202,7 @@ verified manually according to
   5. the tag triggers `build-packages.yml`, which builds and publishes the
      packages; the release body is taken automatically from the `## [X]`
      section of `CHANGELOG.md`.
-- Tags are always named `vX` (for example `v0.3`). Never reuse or move an
+- Tags are always named `vX` (for example `v0.4`). Never reuse or move an
   existing tag.
 - The repository Actions need Read and write permissions; the `release` job
   depends on `permissions: contents: write`.
