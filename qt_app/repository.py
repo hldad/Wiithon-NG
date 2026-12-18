@@ -46,6 +46,14 @@ _IDGAME_RE = re.compile(r'^[A-Z0-9]{6}$')
 _MEDIA_ROOTS = ('/run/media/', '/media/', '/mnt/')
 _WBFS_DIR_FILESYSTEMS = frozenset(
     ('vfat', 'msdos', 'fat', 'exfat', 'ntfs', 'ntfs3', 'fuseblk'))
+# Filesystems a FAT32 drive can be mounted as (Linux reports FAT12/16/32 as
+# `vfat`; `msdos`/`fat` cover older mounts).
+_FAT32_FILESYSTEMS = frozenset(('vfat', 'msdos', 'fat', 'fat32'))
+# Mount points that belong to the running system: they are never offered as a
+# Wiithon drive.  `/boot/efi` matters because the EFI partition is FAT32 and
+# would otherwise look like an empty FAT32 drive.
+_SYSTEM_MOUNTS = frozenset(
+    ('/', '/boot', '/boot/efi', '/boot/firmware', '/efi'))
 _WBFS_FILENAME_ID = re.compile(r'\[([A-Za-z0-9]{6})\]')
 _WBFS_FILENAME_START = re.compile(r'^([A-Za-z0-9]{6})(?![A-Za-z0-9])')
 
@@ -231,6 +239,14 @@ class PartitionInfo:
     # Set for FAT-style mounts whose games live in `<mount>/wbfs`; those are
     # listed by scanning the folder, not through the WBFS wrapper.
     library_path: str = ''
+    # Where the partition is mounted (empty for an unmounted drive).  FAT32
+    # targets, including empty ones, are reported with it so the UI can offer
+    # them for formatting without a second mount-table lookup.
+    mount_point: str = ''
+    # True when `<mount>/wbfs` already holds a `.wbfs` game, i.e. the drive
+    # already is a FAT32 game library and must not be mistaken for an empty
+    # (formatable) drive.
+    has_wbfs_library: bool = False
 
     @property
     def title(self):
@@ -389,7 +405,18 @@ def _game_info(juego):
     )
 
 
-def _partition_info(session, particion):
+def _partition_info(session, particion, mounts=None):
+    '''Dataclass for one row, refreshing FAT32 mount/library status.
+
+    The mount point and `has_wbfs_library` are not stored in the legacy
+    `particion` table, so they are rebuilt from the mount table; WBFS
+    partitions have no mount point at all.
+    '''
+    punto = ''
+    biblioteca = False
+    if (particion.tipo or '').lower() == 'fat32':
+        punto = _mount_point_for(particion.device, mounts)
+        biblioteca = bool(punto and _wbfs_folder(punto))
     return PartitionInfo(
         device=particion.device,
         kind=particion.tipo or '',
@@ -399,6 +426,8 @@ def _partition_info(session, particion):
         vendor=particion.fabricante or '',
         games=session.query(Juego).filter(
             Juego.idParticion == particion.idParticion).count(),
+        mount_point=punto,
+        has_wbfs_library=biblioteca,
     )
 
 
@@ -950,6 +979,85 @@ def _round_gb(cantidad):
     return round(float(cantidad) / (1024 ** 3), 2)
 
 
+def _is_system_mount(mount_point):
+    '''True for the root and boot mounts of the running system.'''
+    limpio = (mount_point or '').rstrip('/') or '/'
+    return limpio in _SYSTEM_MOUNTS or limpio.startswith('/boot/')
+
+
+def _in_media_root(mount_point):
+    '''True when *mount_point* is one of the removable-media locations.'''
+    return bool(mount_point) and mount_point.startswith(_MEDIA_ROOTS)
+
+
+def _mount_point_for(device, mounts=None):
+    '''Best mount point to show for *device*, ``''`` when it is not mounted.'''
+    puntos = [punto for dev, punto, _sistema
+              in (mounts if mounts is not None else _mount_table())
+              if dev == device and not _is_system_mount(punto)]
+    for punto in puntos:
+        if _in_media_root(punto):
+            return punto
+    return sorted(puntos, key=len)[0] if puntos else ''
+
+
+def _disk_name(device):
+    '''Block device backing *device*: `/dev/sdb1` and `/dev/nvme0n1p1`.'''
+    nombre = os.path.basename(device.rstrip('/'))
+    if re.match(r'^(sd|vd|hd)[a-z]+\d+$', nombre):
+        return re.sub(r'\d+$', '', nombre)
+    if re.match(r'^(nvme\d+n\d+|mmcblk\d+|loop\d+)p\d+$', nombre):
+        return re.sub(r'p\d+$', '', nombre)
+    return nombre
+
+
+def _is_removable(device, sysfs='/sys/block'):
+    '''Removable flag from sysfs: True, False, or None when it is unknown.
+
+    None is returned for devices sysfs does not describe (tests, containers),
+    which is why the mount point is used as the primary removable signal.
+    '''
+    if not device.startswith('/dev/'):
+        return None
+    try:
+        with open(os.path.join(sysfs, _disk_name(device), 'removable')) as fichero:
+            valor = fichero.read().strip()
+    except OSError:
+        return None
+    if valor == '1':
+        return True
+    if valor == '0':
+        return False
+    return None
+
+
+def _fat32_mount_point(device, mounts=None):
+    '''Mount point to report for a FAT32 drive, or None to leave it out.
+
+    Filtering rules, in order:
+
+    * a device backing `/` or `/boot*` is never listed (the EFI partition is
+      FAT32 and would otherwise look like an empty drive);
+    * a mount under `/run/media`, `/media` or `/mnt` is a removable drive and
+      is listed even when a USB-SATA bridge reports `removable=0`;
+    * outside those roots only a device sysfs marks as removable is listed,
+      so an internal disk mounted at `/data` is not offered for formatting;
+    * an unmounted device is listed only when sysfs says it is removable
+      (mount point ``''``; a real USB stick keeps its sysfs flag).
+    '''
+    puntos = [punto for dev, punto, _sistema
+              in (mounts if mounts is not None else _mount_table())
+              if dev == device]
+    if any(_is_system_mount(punto) for punto in puntos):
+        return None
+    for punto in puntos:
+        if _in_media_root(punto):
+            return punto
+    if _is_removable(device) is True:
+        return sorted(puntos, key=len)[0] if puntos else ''
+    return None
+
+
 def detect_wbfs_folders(mounts=None):
     '''Find mounted FAT-style drives that keep games in a `wbfs` folder.
 
@@ -979,6 +1087,8 @@ def detect_wbfs_folders(mounts=None):
             total_gb=_round_gb(uso.total),
             vendor=os.path.basename(punto.rstrip('/')),
             library_path=carpeta,
+            mount_point=punto,
+            has_wbfs_library=True,
         ))
     return detectadas
 
@@ -1048,14 +1158,101 @@ def _partition_from_detector(linea):
     )
 
 
+_FAT32_KINDS = frozenset(('fat', 'fat32', 'vfat', 'msdos'))
+
+
+def _fat32_from_detector(linea):
+    '''Parse one record of `wiithon_autodetectar_fat32.sh`, FAT kinds only.'''
+    info = _partition_from_detector(linea)
+    if info is None:
+        return None
+    if info.kind and info.kind.lower() not in _FAT32_KINDS:
+        return None
+    return PartitionInfo(
+        device=info.device,
+        kind='fat32',
+        used_gb=info.used_gb,
+        free_gb=info.free_gb,
+        total_gb=info.total_gb,
+        vendor=info.vendor,
+    )
+
+
+def detect_fat32_partitions(mounts=None):
+    '''List removable FAT32 partitions, empty ones included.
+
+    `detect_wbfs_folders` only reports FAT drives that already keep games in
+    `<mount>/wbfs`; an empty FAT32 drive is the normal target of
+    `format_partition` and has to be listed too.  Two sources are merged:
+
+    * `wiithon_autodetectar_fat32.sh`, which knows the devices (and the udev
+      vendor name) but not where they are mounted;
+    * the mount table, which maps device to mount point and filesystem and is
+      also the fallback when the script or `blkid`/`file`/`df` are missing: a
+      detector that fails must never be read as "no FAT32 partitions".
+
+    `has_wbfs_library` is True when `<mount>/wbfs` already holds a `.wbfs`
+    game, and `library_path` then points at that folder, exactly as in
+    `detect_wbfs_folders`; callers merge both lists by device, so a drive with
+    a library is never listed twice.  Mounted drives are measured with
+    `shutil.disk_usage`, unmounted ones keep the detector values (zeros when
+    `df` could not read them).
+    '''
+    tabla = mounts if mounts is not None else _mount_table()
+
+    detector = {}
+    for linea in _run([config.DETECTOR_WBFS_FAT32], timeout=12)[1]:
+        info = _fat32_from_detector(linea)
+        if info is not None and info.device not in detector:
+            detector[info.device] = info
+
+    montados = set()
+    for device, _punto, sistema in tabla:
+        if device.startswith('/dev/') and sistema in _FAT32_FILESYSTEMS:
+            montados.add(device)
+
+    detectadas = []
+    for device in list(detector) + sorted(montados - set(detector)):
+        punto = _fat32_mount_point(device, tabla)
+        if punto is None:
+            continue
+        info = detector.get(device)
+        usado, libre, total = ((info.used_gb, info.free_gb, info.total_gb)
+                               if info is not None else (0.0, 0.0, 0.0))
+        if punto:
+            try:
+                uso = shutil.disk_usage(punto)
+            except OSError:
+                pass
+            else:
+                usado = _round_gb(uso.used)
+                libre = _round_gb(uso.free)
+                total = _round_gb(uso.total)
+        carpeta = _wbfs_folder(punto) if punto else ''
+        detectadas.append(PartitionInfo(
+            device=device,
+            kind='fat32',
+            used_gb=usado,
+            free_gb=libre,
+            total_gb=total,
+            vendor=(info.vendor if info is not None else '')
+                   or (os.path.basename(punto.rstrip('/')) if punto else ''),
+            library_path=carpeta,
+            mount_point=punto,
+            has_wbfs_library=bool(carpeta),
+        ))
+    return detectadas
+
+
 def detect_partitions():
-    '''Ask the bundled detector and the mount table which partitions exist.'''
+    '''Ask the bundled detectors and the mount table which partitions exist.'''
     entorno = dict(os.environ)
     # The detector must use the wrapper of this checkout/installation, not a
     # hard-coded /usr/share/wiithon path.
     entorno['WIITHON_WRAPPER'] = config.WBFS_APP
     _, lineas = _run([config.DETECTOR_WBFS], timeout=12, env=entorno)
 
+    tabla = _mount_table()
     detectadas = []
     vistos = set()
     for linea in lineas:
@@ -1064,7 +1261,10 @@ def detect_partitions():
             continue
         vistos.add(info.device)
         detectadas.append(info)
-    for info in detect_wbfs_folders():
+    # FAT32 drives with a wbfs/ library first (they carry `library_path`), then
+    # the remaining FAT32 drives including empty ones, so one device is only
+    # listed once.
+    for info in detect_wbfs_folders(tabla) + detect_fat32_partitions(tabla):
         if info.device not in vistos:
             vistos.add(info.device)
             detectadas.append(info)
@@ -1072,9 +1272,11 @@ def detect_partitions():
 
 
 def load_partitions():
+    tabla = _mount_table()
     with _session() as session:
         particiones = session.query(Particion).order_by(Particion.device).all()
-        return [_partition_info(session, particion) for particion in particiones]
+        return [_partition_info(session, particion, tabla)
+                for particion in particiones]
 
 
 def load_games(device=None):
