@@ -147,7 +147,8 @@ class RepositoryWriteTest(unittest.TestCase):
         with open(self.state, 'w') as fichero:
             json.dump(estado, fichero)
 
-    def _iso(self, contenido=b'RABC12' + b'\0' * 26):
+    def _iso(self, contenido=b'RABC12' + b'\0' * 18 + b'\x5d\x1c\x9e\xa3'
+             + b'\0' * 4):
         ruta = os.path.join(self.tmp, 'game.iso')
         with open(ruta, 'wb') as fichero:
             fichero.write(contenido)

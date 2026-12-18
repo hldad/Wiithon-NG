@@ -51,6 +51,15 @@ COVER_DIRS = (
     config.HOME_WIITHON_CARATULAS_TOTAL,
 )
 
+# A Wii disc starts with the six-byte IDGAME and repeats it in the disc header
+# at 0x00; the magic word lives at 0x18 of that header.  wbfs_file checks the
+# same value before extracting, so an image without it is not a Wii disc.
+WII_MAGIC = 0x5D1C9EA3
+_WII_HEADER_SIZE = 0x20
+_WBFS_HEADER_SIZE = 12
+_WDF_MAGIC = b'WII\x01DISC'
+_WDF_ID_OFFSET = 0x38
+
 
 class RepositoryError(RuntimeError):
     '''A write operation was rejected or failed.
@@ -59,6 +68,68 @@ class RepositoryError(RuntimeError):
     inspect the bundled tool output directly.
     '''
 
+
+@dataclass(frozen=True)
+class ImageProbe:
+    '''What a format probe could read from an image.
+
+    Probes never raise: an unreadable or malformed image is reported through
+    `errors`, while `warnings` covers values that could not be read without
+    invalidating the image (the WDF game ID, for instance).
+    '''
+    idgame: str = ''
+    errors: tuple = ()
+    warnings: tuple = ()
+
+
+@dataclass(frozen=True)
+class ImageCheck:
+    '''Reusable result of validating an image before it is added.
+
+    `duplicate`/`duplicate_kind` keep the reason structured for the UI, and
+    `errors` always carries the full message list (duplicates included) so a
+    caller can show it verbatim or raise `RepositoryError`.
+    '''
+    image_path: str
+    format: str = ''
+    idgame: str = ''
+    size_bytes: int = 0
+    errors: tuple = ()
+    warnings: tuple = ()
+    duplicate: bool = False
+    duplicate_kind: str = ''
+    duplicate_detail: str = ''
+
+    @property
+    def ok(self):
+        return not self.errors
+
+    @property
+    def message(self):
+        return '\n'.join(self.errors)
+
+
+@dataclass(frozen=True)
+class ExtractTarget:
+    '''Predicted destination of an extraction plus its validation errors.'''
+    path: str
+    format: str
+    predictable: bool = True
+    existing: bool = False
+    overwrite: bool = False
+    filesystem: str = ''
+    free_bytes: int = -1
+    required_bytes: int = 0
+    errors: tuple = ()
+    warnings: tuple = ()
+
+    @property
+    def ok(self):
+        return not self.errors
+
+    @property
+    def message(self):
+        return '\n'.join(self.errors)
 
 
 @dataclass(frozen=True)
@@ -252,6 +323,199 @@ def detect_format(path):
     return extension if extension in ('iso', 'wbfs', 'wdf') else None
 
 
+# ------------------------------------------------------------------ image probes
+#
+# ISO and WBFS keep the Wii disc header at a known offset, so both the IDGAME
+# and the 0x5D1C9EA3 magic word can be checked before handing the file to the
+# bundled tools.  WDF stores the header inside its first data chunk, so only
+# its own magic and a best-effort ID read are validated.  `IMAGE_PROBES` is the
+# extension point: a new container format only needs a function returning an
+# `ImageProbe` registered under its extension.
+
+def _read_at(path, offset, size):
+    with open(path, 'rb') as fichero:
+        fichero.seek(offset)
+        return fichero.read(size)
+
+
+def _probe_idgame(cabecera):
+    codigo = cabecera[:6].decode('ascii', 'replace')
+    if _IDGAME_RE.match(codigo):
+        return codigo, ''
+    return '', 'Invalid game ID %r in the image header' % codigo
+
+
+def _magic_error(nombre, magic):
+    return '%s is not a Wii image (bad magic 0x%08X)' % (nombre, magic)
+
+
+def _probe_iso(path):
+    nombre = os.path.basename(path)
+    try:
+        cabecera = _read_at(path, 0, _WII_HEADER_SIZE)
+    except OSError as error:
+        return ImageProbe(errors=('Could not read %s: %s' % (nombre, error),))
+    if len(cabecera) < _WII_HEADER_SIZE:
+        return ImageProbe(errors=('%s is too small to be a Wii ISO' % nombre,))
+    idgame, error = _probe_idgame(cabecera)
+    magic = int.from_bytes(cabecera[0x18:0x1C], 'big')
+    if magic != WII_MAGIC:
+        return ImageProbe(idgame=idgame,
+                          errors=(_magic_error(nombre, magic),))
+    return ImageProbe(idgame=idgame, errors=(error,) if error else ())
+
+
+def _probe_wbfs(path):
+    nombre = os.path.basename(path)
+    try:
+        cabecera = _read_at(path, 0, _WBFS_HEADER_SIZE)
+    except OSError as error:
+        return ImageProbe(errors=('Could not read %s: %s' % (nombre, error),))
+    if len(cabecera) < _WBFS_HEADER_SIZE or cabecera[:4] != b'WBFS':
+        return ImageProbe(
+            errors=('%s is not a WBFS image (bad magic)' % nombre,))
+    # hd_sec_sz_s holds log2 of the header sector size; disc_info follows the
+    # WBFS header (0x200 for files written by the bundled wbfs_file).
+    try:
+        disco = _read_at(path, 1 << cabecera[8], _WII_HEADER_SIZE)
+    except OSError as error:
+        return ImageProbe(errors=('Could not read %s: %s' % (nombre, error),))
+    if len(disco) < _WII_HEADER_SIZE:
+        return ImageProbe(errors=('%s is too small to be a WBFS image' % nombre,))
+    idgame, error = _probe_idgame(disco)
+    magic = int.from_bytes(disco[0x18:0x1C], 'big')
+    if magic != WII_MAGIC:
+        return ImageProbe(idgame=idgame,
+                          errors=(_magic_error(nombre, magic),))
+    return ImageProbe(idgame=idgame, errors=(error,) if error else ())
+
+
+def _probe_wdf(path):
+    nombre = os.path.basename(path)
+    try:
+        cabecera = _read_at(path, 0, _WDF_ID_OFFSET + 6)
+    except OSError as error:
+        return ImageProbe(errors=('Could not read %s: %s' % (nombre, error),))
+    if cabecera[:len(_WDF_MAGIC)] != _WDF_MAGIC:
+        return ImageProbe(
+            errors=('%s is not a WDF image (bad magic)' % nombre,))
+    codigo = cabecera[_WDF_ID_OFFSET:_WDF_ID_OFFSET + 6]\
+        .decode('ascii', 'replace')
+    if _IDGAME_RE.match(codigo):
+        return ImageProbe(idgame=codigo)
+    return ImageProbe(
+        warnings=('Could not read the game ID from %s' % nombre,))
+
+
+IMAGE_PROBES = {
+    'iso': _probe_iso,
+    'wbfs': _probe_wbfs,
+    'wdf': _probe_wdf,
+}
+
+
+def probe_image(path):
+    '''Inspect an image with the probe registered for its extension.
+
+    Returns an `ImageProbe`; the file is never modified.  Unknown extensions
+    and unreadable files come back as errors instead of exceptions.
+    '''
+    formato = detect_format(path)
+    if formato is None:
+        return ImageProbe(errors=('Unsupported image format: %s' % path,))
+    return IMAGE_PROBES[formato](os.path.abspath(path))
+
+
+def _file_identity(path):
+    try:
+        info = os.stat(path)
+    except OSError:
+        return None
+    return (info.st_dev, info.st_ino)
+
+
+def _same_image_file(left, right):
+    '''True when both paths point at the same file (real path or inode).'''
+    if not left or not right:
+        return False
+    if os.path.realpath(left) == os.path.realpath(right):
+        return True
+    identidad = _file_identity(left)
+    return identidad is not None and identidad == _file_identity(right)
+
+
+def check_add_image(device, image_path, seen_paths=None):
+    '''Validate an image before adding it to *device*.
+
+    Extends the extension check with the two expensive mistakes the UI must
+    catch first: a game that already exists in the target partition (same
+    IDGAME) and a file that was already queued in the same batch (same real
+    path or inode, matched against `seen_paths`).  Passing an empty *device*
+    skips the library checks, which lets a caller validate a file before a
+    partition is selected.
+
+    Returns an `ImageCheck`; all problems are reported in `errors` so the
+    caller can show them or raise `RepositoryError`.
+    '''
+    ruta = os.path.abspath(image_path or '')
+    formato = detect_format(ruta)
+    if formato is None:
+        return ImageCheck(ruta, errors=(
+            'Unsupported image format: %s' % image_path,))
+    if not os.path.isfile(ruta):
+        return ImageCheck(ruta, format=formato, errors=(
+            'Image not found: %s' % image_path,))
+
+    try:
+        tamano = os.path.getsize(ruta)
+    except OSError:
+        tamano = 0
+
+    sonda = probe_image(ruta)
+    errores = list(sonda.errors)
+    duplicado = False
+    motivo = ''
+    detalle = ''
+
+    for otro in seen_paths or ():
+        if _same_image_file(ruta, str(otro)):
+            duplicado = True
+            motivo = 'file'
+            detalle = 'The file %s is already queued in this batch' % ruta
+            errores.append(detalle)
+            break
+
+    if device and not duplicado:
+        with _session() as session:
+            try:
+                particion = _require_partition(session, device)
+            except RepositoryError as error:
+                errores.append(str(error))
+            else:
+                if sonda.idgame:
+                    existente = session.query(Juego).filter(
+                        Juego.idParticion == particion.idParticion,
+                        Juego.idgame == sonda.idgame).first()
+                    if existente is not None:
+                        duplicado = True
+                        motivo = 'idgame'
+                        detalle = 'Game %s is already in %s' % (
+                            sonda.idgame, device)
+                        errores.append(detalle)
+
+    return ImageCheck(
+        image_path=ruta,
+        format=formato,
+        idgame=sonda.idgame,
+        size_bytes=tamano,
+        errors=tuple(errores),
+        warnings=sonda.warnings,
+        duplicate=duplicado,
+        duplicate_kind=motivo,
+        duplicate_detail=detalle,
+    )
+
+
 def _reload_partition_games(session, particion, library_path=''):
     '''Replace the stored game list of one partition with the hardware one.
 
@@ -293,17 +557,227 @@ def _refresh_partition_usage(session, particion):
         particion.total = _to_gb(valores[2])
 
 
-def extracted_path(game, destination, formato='iso'):
-    '''Name the file the bundled tool writes for *game* (no existence check).'''
+# ------------------------------------------------------------ extract targets
+#
+# Filename rules are reproduced from the bundled tools so the caller learns the
+# destination before the extraction starts:
+#
+#   ISO   wiithon_wrapper  header title with ' ', '/' and ':' -> '_' + '.iso'
+#   WBFS  wbfs_file -l X   f0 ID.wbfs | f1 ID_TITLE.wbfs | f2 TITLE [ID].wbfs
+#                          d0 ID/ID.wbfs | d1 ID_TITLE/ID.wbfs
+#                          d2 TITLE [ID]/ID.wbfs (also the tool default)
+#   WDF   wwt -oW          normalized title + ' [ID].wdf'
+#
+# wbfs_file sanitizes the header title (invalid path characters and control
+# bytes become '_') and wwt collapses separators while normalizing the name, so
+# both rules are reproduced here instead of guessing with the raw DB title.
+
+_WBFS_LAYOUTS = ('f0', 'f1', 'f2', 'd0', 'd1', 'd2')
+_WBFS_INVALID_TITLE = frozenset('/\\:|<>?*"\'')
+_WWT_SAFE_PUNCTUATION = frozenset("_+-=%'\"$&,.!()[]{}<>")
+_FAT_FILESYSTEMS = frozenset(('vfat', 'msdos', 'fat'))
+_FAT_MAX_FILE_BYTES = 4 * 1024 ** 3 - 1
+_ISO_REQUIRED_BYTES = 4693504 * 1024
+
+
+def _wrapper_iso_title(title):
+    '''Reproduce wiithon_wrapper's ISO name (space, '/', ':' become '_').'''
+    return (title or '').replace(' ', '_').replace('/', '_').replace(':', '_')
+
+
+def _wbfs_file_title(title):
+    '''Reproduce wbfs_file get_id_title() for the 64-byte header title.'''
+    texto = title or ''
+    inicio = 0
+    while inicio < 64 and inicio < len(texto) and texto[inicio] == ' ':
+        inicio += 1
+    texto = texto[inicio:inicio + 64].rstrip(' ')
+    return ''.join(
+        '_' if caracter in _WBFS_INVALID_TITLE or ord(caracter) < 0x20
+        else caracter for caracter in texto)
+
+
+def _wwt_file_title(title):
+    '''Reproduce wwt NormalizeFileName() for printable ASCII titles.'''
+    salida = []
+    espacio_pendiente = True
+    for caracter in title or '':
+        if caracter == ':':
+            if not espacio_pendiente:
+                salida.append(' ')
+            salida.extend(('-', ' '))
+            espacio_pendiente = True
+        elif (caracter.isascii() and caracter.isalnum()) \
+                or caracter in _WWT_SAFE_PUNCTUATION:
+            salida.append(caracter)
+            espacio_pendiente = False
+        elif not espacio_pendiente:
+            salida.append(' ')
+            espacio_pendiente = True
+    resultado = ''.join(salida)
+    return resultado[:-1] if resultado.endswith(' ') else resultado
+
+
+def wbfs_output_layout(wbfs_format=DEFAULT_WBFS_OUTPUT):
+    '''Return the wbfs_file layout code (f0..d2) selected by *wbfs_format*.
+
+    Accepts the `FORMATO_WBFS_SALIDA` preference (`-l f1` by default) plus the
+    `-b`/`-d` aliases.  Raising here is the "cannot predict the file name"
+    path: an unknown layout is reported before any file is written.
+    '''
+    tokens = shlex.split(wbfs_format or '')
+    layout = 'd2'  # wbfs_file's built-in default when no -l/-b/-d is given
+    indice = 0
+    while indice < len(tokens):
+        token = tokens[indice]
+        if token == '-l':
+            if indice + 1 >= len(tokens):
+                raise RepositoryError(
+                    'Cannot predict the WBFS file name: -l needs a layout')
+            layout = tokens[indice + 1]
+            indice += 2
+            continue
+        if token.startswith('-l') and len(token) > 2:
+            layout = token[2:]
+        elif token == '-b':
+            layout = 'f0'
+        elif token == '-d':
+            layout = 'd1'
+        indice += 1
+    if layout not in _WBFS_LAYOUTS:
+        raise RepositoryError(
+            'Cannot predict the WBFS file name: unsupported output layout %r '
+            '(expected one of %s)' % (layout, ', '.join(_WBFS_LAYOUTS)))
+    return layout
+
+
+def extract_relative_path(game, formato='iso', wbfs_format=DEFAULT_WBFS_OUTPUT):
+    '''Return the path the bundled tool writes, relative to the destination.'''
     if formato == 'iso':
-        nombre = '%s.iso' % game.title.replace(' ', '_').replace('/', '_').replace(':', '_')
-    elif formato == 'wbfs':
-        nombre = '%s.wbfs' % game.idgame
-    elif formato == 'wdf':
-        nombre = '%s [%s].wdf' % (game.title, game.idgame)
+        if not (game.title or '').strip():
+            raise RepositoryError(
+                'Cannot predict the ISO file name: the game has no title')
+        return '%s.iso' % _wrapper_iso_title(game.title)
+    if formato == 'wdf':
+        return '%s [%s].wdf' % (_wwt_file_title(game.title), game.idgame)
+    if formato == 'wbfs':
+        layout = wbfs_output_layout(wbfs_format)
+        idgame = game.idgame
+        titulo = _wbfs_file_title(game.title)
+        if layout == 'f0':
+            return '%s.wbfs' % idgame
+        if layout == 'f1':
+            return '%s_%s.wbfs' % (idgame, titulo)
+        if layout == 'f2':
+            return '%s [%s].wbfs' % (titulo, idgame)
+        carpeta = {
+            'd0': idgame,
+            'd1': '%s_%s' % (idgame, titulo),
+            'd2': '%s [%s]' % (titulo, idgame),
+        }[layout]
+        return os.path.join(carpeta, '%s.wbfs' % idgame)
+    raise RepositoryError('Unsupported extract format: %s' % formato)
+
+
+def extracted_path(game, destination, formato='iso',
+                   wbfs_format=DEFAULT_WBFS_OUTPUT):
+    '''Name the file the bundled tool writes for *game* (no existence check).'''
+    return os.path.join(
+        os.path.abspath(destination or '.'),
+        extract_relative_path(game, formato, wbfs_format))
+
+
+def _filesystem_of(path):
+    '''Filesystem type of *path*, from the longest matching mount point.'''
+    ruta = os.path.abspath(path)
+    resultado = ''
+    punto_mas_largo = ''
+    for _device, punto, sistema in _mount_table():
+        limpio = punto.rstrip('/') or '/'
+        if ruta == punto or ruta.startswith(limpio + '/'):
+            if len(punto) > len(punto_mas_largo):
+                punto_mas_largo = punto
+                resultado = sistema
+    return resultado
+
+
+def _free_bytes(path):
+    try:
+        return shutil.disk_usage(path).free
+    except OSError:
+        return -1
+
+
+def extract_target(game, destination, formato='iso',
+                   wbfs_format=DEFAULT_WBFS_OUTPUT, overwrite=False):
+    '''Validate one extraction without writing anything.
+
+    Returns an `ExtractTarget` with the predicted path and every problem found:
+    an unsupported/unpredictable name, a missing or read-only folder, an
+    existing file (unless *overwrite*), the FAT 4 GiB per-file limit and the
+    free-space check.  `path` is empty when the name cannot be predicted.
+    '''
+    if formato not in ('iso', 'wbfs', 'wdf'):
+        return ExtractTarget('', formato, predictable=False,
+                             overwrite=overwrite,
+                             errors=('Unsupported extract format: %s' % formato,))
+
+    destino = os.path.abspath(destination or '.')
+    try:
+        salida = extracted_path(game, destino, formato, wbfs_format)
+    except RepositoryError as error:
+        return ExtractTarget('', formato, predictable=False,
+                             overwrite=overwrite, errors=(str(error),))
+
+    if not os.path.isdir(destino):
+        return ExtractTarget(
+            salida, formato, overwrite=overwrite,
+            errors=('Destination folder does not exist: %s' % destination,))
+
+    errores = []
+    avisos = []
+    sistema = _filesystem_of(destino)
+    libre = _free_bytes(destino)
+    existente = os.path.exists(salida)
+
+    if not os.access(destino, os.W_OK):
+        errores.append('Destination folder is not writable: %s' % destino)
+    if existente and not overwrite:
+        errores.append('%s already exists' % salida)
+    if existente and os.path.isdir(salida):
+        errores.append('%s is a directory, not an extractable file' % salida)
+
+    if formato == 'iso':
+        requerido = _ISO_REQUIRED_BYTES
     else:
-        raise RepositoryError('Unsupported extract format: %s' % formato)
-    return os.path.join(destination, nombre)
+        requerido = int((game.size_gb or 0) * 1024 ** 3)
+        if requerido <= 0:
+            avisos.append(
+                'The size of %s is unknown; free space was not verified'
+                % (game.idgame or game.title))
+
+    if requerido > 0 and sistema in _FAT_FILESYSTEMS \
+            and requerido > _FAT_MAX_FILE_BYTES:
+        errores.append(
+            '%s cannot store a %s file larger than 4 GiB; use NTFS/ext4 or '
+            'extract the game as WBFS/WDF' % (sistema, formato.upper()))
+    if requerido > 0 and libre >= 0 and libre < requerido:
+        errores.append(
+            'Not enough free space to extract the %s: %.2f GiB required, '
+            '%.2f GiB available'
+            % (formato.upper(), requerido / 1024 ** 3, libre / 1024 ** 3))
+
+    return ExtractTarget(
+        path=salida,
+        format=formato,
+        existing=existente,
+        overwrite=overwrite,
+        filesystem=sistema,
+        free_bytes=libre,
+        required_bytes=requerido,
+        errors=tuple(errores),
+        warnings=tuple(avisos),
+    )
 
 
 def _unescape_mount(campo):
@@ -626,22 +1100,20 @@ def delete_game(game):
 def add_game(device, image_path):
     '''Add an ISO/WBFS/WDF image to *device*.
 
-    Returns the stored GameInfo, or None when the bundled tool does not expose
-    the IDGAME of the new image (WBFS/WDF without hexdump support).
+    The image goes through `check_add_image()` first, so unsupported formats,
+    non-Wii images, duplicate IDGAMEs and already-queued files are rejected
+    before the bundled tool runs.  Returns the stored GameInfo, or None when
+    the IDGAME of the new image could not be read (WDF without a readable ID).
     '''
-    ruta = os.path.abspath(image_path or '')
-    formato = detect_format(ruta)
-    if formato is None:
-        raise RepositoryError('Unsupported image format: %s' % image_path)
-    if not os.path.isfile(ruta):
-        raise RepositoryError('Image not found: %s' % image_path)
     if not device:
         raise RepositoryError('A target partition is required')
+    comprobacion = check_add_image(device, image_path)
+    if not comprobacion.ok:
+        raise RepositoryError(comprobacion.message)
 
-    idgame = util.getMagicISO(ruta, formato)
-    if formato == 'iso' and idgame is None:
-        raise RepositoryError(
-            '%s is not a Wii image' % os.path.basename(ruta))
+    ruta = comprobacion.image_path
+    formato = comprobacion.format
+    idgame = comprobacion.idgame or None
 
     with _write_lock, _session() as session:
         particion = _require_partition(session, device)
@@ -678,26 +1150,68 @@ def add_game(device, image_path):
         return _game_info(juego)
 
 
+def _extraction_outputs(destination, parent, extension):
+    '''Files with *extension* in *parent* (and one level below *destination*).
+
+    Used to recover the real output name when the header title differs from
+    the stored title; the scan stays bounded (no recursive walk of the whole
+    destination tree).
+    '''
+    encontrados = set()
+    try:
+        encontrados.update(
+            os.path.join(parent, nombre)
+            for nombre in os.listdir(parent)
+            if nombre.lower().endswith(extension))
+    except OSError:
+        pass
+    if parent != destination:
+        try:
+            for entrada in os.scandir(destination):
+                if not entrada.is_dir():
+                    continue
+                try:
+                    encontrados.update(
+                        os.path.join(entrada.path, nombre)
+                        for nombre in os.listdir(entrada.path)
+                        if nombre.lower().endswith(extension))
+                except OSError:
+                    continue
+        except OSError:
+            pass
+    return encontrados
+
+
 def extract_game(game, destination, formato='iso',
                  wbfs_format=DEFAULT_WBFS_OUTPUT, overwrite=False):
-    '''Extract a game as ISO/WBFS/WDF; returns the created file path.'''
-    if formato not in ('iso', 'wbfs', 'wdf'):
-        raise RepositoryError('Unsupported extract format: %s' % formato)
+    '''Extract a game as ISO/WBFS/WDF; returns the created file path.
 
+    The destination is validated with `extract_target()` first.  For WBFS/WDF
+    the tool names the file from the on-disc title, which may differ from the
+    stored one; when the predicted path is missing and exactly one new file
+    with the right extension appeared, that file is returned instead.  No new
+    file (or several candidates) is reported as a `RepositoryError`.
+    '''
     destino = os.path.abspath(destination or '.')
-    if not os.path.isdir(destino):
-        raise RepositoryError('Destination folder does not exist: %s' % destination)
+    objetivo = extract_target(game, destino, formato, wbfs_format,
+                              overwrite=overwrite)
+    if not objetivo.ok:
+        raise RepositoryError(objetivo.message)
 
-    salida = extracted_path(game, destino, formato)
-    if os.path.exists(salida):
-        if not overwrite:
-            raise RepositoryError('%s already exists' % salida)
-        os.remove(salida)
+    salida = objetivo.path
+    if objetivo.existing:
+        try:
+            os.remove(salida)
+        except OSError as error:
+            raise RepositoryError('Could not remove %s: %s' % (salida, error))
+
+    padre = os.path.dirname(salida)
+    extension = os.path.splitext(salida)[1].lower()
+    antes = _extraction_outputs(destino, padre, extension)
 
     if formato == 'iso':
-        if not util.space_for_dvd_iso_wii(destino):
-            raise RepositoryError('Not enough free space to extract the ISO')
-        comando = _cmd(config.WBFS_APP, '-p', game.device, 'extract', game.idgame)
+        comando = _cmd(config.WBFS_APP, '-p', game.device, 'extract',
+                       game.idgame)
     elif formato == 'wbfs':
         comando = _cmd(config.WBFS_FILE, game.device, 'extract_wbfs',
                        game.idgame, '.', *shlex.split(wbfs_format))
@@ -708,8 +1222,17 @@ def extract_game(game, destination, formato='iso',
     with _write_lock:
         _run_checked(comando, timeout=3600, cwd=destino)
         if not os.path.exists(salida):
-            raise RepositoryError(
-                'Extraction finished but %s was not created' % salida)
+            creados = sorted(_extraction_outputs(destino, padre, extension)
+                             - antes)
+            if len(creados) == 1:
+                salida = creados[0]
+            elif not creados:
+                raise RepositoryError(
+                    'Extraction finished but %s was not created' % salida)
+            else:
+                raise RepositoryError(
+                    'Extraction finished but the output file is ambiguous: %s'
+                    % ', '.join(creados))
     return salida
 
 
