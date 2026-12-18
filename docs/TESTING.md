@@ -45,7 +45,7 @@ make qt-check    # compileall + 无头冒烟
 本集成分支的预期结果：
 
 ```text
-441 passed, 1 skipped
+455 passed, 1 skipped
 ```
 
 - `tests/conftest.py` 会把 `HOME` 重定向到临时目录，避免污染 `~/.wiithon`
