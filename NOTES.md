@@ -77,3 +77,21 @@
   `git diff --check`、应用覆盖与纯 XDG 两种无头启动冒烟均通过；
   Python `-S` 下 purge 路径清理验证通过。禁止修改的
   README/README_CN/CHANGELOG/AGENTS 与版本文件未变化。
+
+### docs: add the directory refactor plan
+
+- **范围：** 新增 `docs/REFACTOR-PLAN.md`（根目录 Python/脚本/Makefile 盘点与分阶段重构方案，英文 + 中文），并在本文件补记审查。
+- **结果：** 仅文档变更，未修改代码、打包脚本、`docs/TODO-pyside6.md`、`README.md`、`CHANGELOG.md`、`AGENTS.md` 与版本号。审查发现并在提交前修正的文档缺陷：
+  - 初稿把 `Makefile` 的 `python2_pkgs` 行号写成 78-82，实际为 63-67（`Makefile:63-67`，复制规则在 `Makefile:170`）；
+  - `wiithon_ng/__init__.py` 的 `AUTOINIT` 关闭逻辑实际位于第 15-19 行，初稿写 12-17；
+  - `config`/`util`/`wiitdb_schema` 的引用计数混用了"旧模块"与"根模块"口径，改为标明 15/13/7 个根模块（含阶段 1 将删除的 `test.py`）；
+  - 目录锚点一节补充了 `config.WIITHON_FILES`（`config.py:26`）对 `recursos/`、`doc/`、原生工具与检测脚本的影响，避免读者按"直接移动文件"执行；
+  - 删除清单原先写"每个 `legacy/` 模块都被 `gui.py` 导入"，实际只有 12 个控件/辅助模块由 `gui.py` 导入，其余经 `wiithon_ng_gtk.py` 到达，已改写。
+- **未解决：** 无。方案本身列出 10 项风险与待决问题（`docs/REFACTOR-PLAN.md` §9），需维护者确认。
+- **验证：**
+  - `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` → **488 passed, 1 skipped**（跳过项：无 `makepkg`）；
+  - `python3 -m compileall -q wiithon_ng wiithon_ng.py`、`python3 -m compileall -q .` → 退出码 0；
+  - `python3 packaging/arch/make-srcinfo.py --check` → 退出码 0；
+  - 6 个根目录 `.sh` 全部 `bash -n` 通过；
+  - 文档链接检查脚本（`docs/REFACTOR-PLAN.md` §8）→ `doc links ok`；
+  - `git diff --cached --check` 通过。

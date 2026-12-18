@@ -1,0 +1,936 @@
+# Root directory refactor plan (Python modules, shell scripts, Makefile)
+
+> Status: **proposal only**. This file is the deliverable; it changes no code,
+> no packaging file and no other document. Baseline: `main`
+> `5e055a693bcae9ad2e37d5e4a83fcf166d834842` (`v0.2`).
+> Chinese translation follows the English part: see [§11](#11-中文版).
+
+**Part I — English**
+
+Contents
+
+1. [Why the root is a problem](#1-why-the-root-is-a-problem)
+2. [Verified baseline](#2-verified-baseline)
+3. [File-by-file inventory](#3-file-by-file-inventory)
+4. [Classification: keep / move / delete / needs confirmation](#4-classification)
+5. [Target layouts](#5-target-layouts)
+6. [Phased migration](#6-phased-migration)
+7. [Redundancy removal list with evidence](#7-redundancy-removal-list)
+8. [Verification matrix](#8-verification-matrix)
+9. [Risks and open questions](#9-risks-and-open-questions)
+10. [Draft TODO entry (not applied)](#10-draft-todo-entry)
+11. [中文版](#11-中文版)
+
+## 1. Why the root is a problem
+
+The repository root holds 24 Python modules (8,652 lines), 6 shell scripts (5 of
+them shipped) and a 500-line `Makefile`. Only three of those modules are
+consumed by the PySide6 shell (`config`, `util`, `wiitdb_schema`); of the
+remaining 20, nineteen form a closed GTK/CLI cluster that only
+`wiithon_ng_gtk.py` reaches and one (`test.py`) is reached by nothing. Nothing
+in the tree records which files are shared, which are legacy and which are dead,
+and the file lists are duplicated in three packagers (`Makefile`
+`copy_archives`, `packaging/arch/PKGBUILD` `package()`,
+`packaging/debian/build-deb.sh`), so any move silently changes what users get
+while the test suite stays green.
+
+## 2. Verified baseline
+
+Measured in a throw-away venv (Python 3.13.5, PySide6 + SQLAlchemy + pytest);
+the sandbox image lacks `libEGL.so.1`, so `libegl1` was unpacked locally and
+exposed through `LD_LIBRARY_PATH`.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Full suite | `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` | **488 passed, 1 skipped** (skip: `makepkg` not installed), 107 s |
+| Byte-compile (CI set) | `python3 -m compileall -q wiithon_ng wiithon_ng.py` | exit 0 |
+| Byte-compile (all root modules) | `python3 -m compileall -q .` | exit 0; one `SyntaxWarning` at `test.py:180` |
+| PKGBUILD/.SRCINFO sync | `python3 packaging/arch/make-srcinfo.py --check` | exit 0 |
+| Shell syntax | `bash -n` on all 6 `.sh` | all exit 0 |
+| Ruff (pyflakes rules) | `ruff check --select F,E9 *.py` | 606 findings, dominated by `_` from `gettext.install()`; real ones in [§7](#7-redundancy-removal-list) |
+| Vulture, whole tree, 80 % | `vulture --min-confidence 80 *.py wiithon_ng tests` | **no** unused function/class/method |
+
+Consequence used throughout this plan: the legacy cluster cannot be executed in
+CI at all. This sandbox has no PyGObject (`import gi` → `ModuleNotFoundError`)
+and no Python `libxml2` binding (`import libxml2` → `ModuleNotFoundError`), so
+`gui.py`, `core.py`, `preferencias.py` and `trabajo.py`/`wiitdb_xml.py` are
+verifiable only by importing them on a GTK host.
+
+## 3. File-by-file inventory
+
+"Shipped by" = which packager installs the file: **M** = `Makefile`
+(`copy_archives`), **A** = `packaging/arch/PKGBUILD`, **D** =
+`packaging/debian/build-deb.sh`.
+
+### 3.1 Root Python modules
+
+| File | LOC | Responsibility | Referenced by | Shipped by | Still needed? |
+| --- | --- | --- | --- | --- | --- |
+| `wiithon_ng.py` | 12 | Qt entry, calls `wiithon_ng.app.main()` | `Makefile` (`run-qt`, `qt-compile`), PKGBUILD/deb launchers, `tests/test_no_gtk_in_qt.py`, README | M A D | Yes — primary entry |
+| `config.py` | 186 | Profile paths (`~/.wiithon-ng`), DB URI, helper/script paths, import-time `AUTOINIT` side effects | `wiithon_ng/{__init__,models,main_window,repository,covers,cover_ui,tasks,archive}.py`, `util.py`, 16 test modules, 15 root modules | M A D | Yes — shared layer |
+| `util.py` | 833 | Lazy GTK proxy, SQLAlchemy sessions, HTTP/download helpers, wrapper glue, `getVersionRevision()` | `wiithon_ng/repository.py`, `config.py`, 13 root modules | M A D | Yes — shared layer |
+| `wiitdb_schema.py` | 454 | SQLAlchemy models (`Juego`, `Particion`, `Preferencia`, `JuegoWIITDB`, …) | `repository.py`, `wiitdb_import.py`, 20 test modules, 7 root modules | M A D | Yes — shared layer |
+| `core.py` | 482 | `WiithonCORE`: legacy business facade (unpack, sync, jobs) | `wiithon_ng_gtk.py` only | M A D | Legacy only; `from gi_compat import gtk` (l.12) is unused (ruff F401), so the module is behaviourally GTK-free |
+| `trabajo.py` | 718 | Threaded job pool + WIITDB jobs; imports `wiitdb_xml` | `gui.py`, `extraer.py` | M A D | Legacy only |
+| `gui.py` | 2,775 | GTK3 main window (`WiithonGUI`) | `wiithon_ng_gtk.py` | M A D | Legacy only |
+| `preferencias.py` | 491 | GTK settings dialog; reads/writes `Preferencia` rows | `core.py`, `wiithon_ng_gtk.py` | M A D | Legacy only (Qt uses `wiithon_ng/settings_dialog.py`, which does **not** import it) |
+| `wiitdb_xml.py` | 450 | WIITDB importer built on the `libxml2` binding | `trabajo.py` | M A D | Legacy only (Qt uses `wiithon_ng/wiitdb_import.py`) |
+| `cli.py` | 521 | `WiithonCLI` (list/add/extract/format/…) | `wiithon_ng_gtk.py` | M A D | Yes for now — the only CLI; retirable only after the Qt CLI (TODO §8 P2) |
+| `test.py` | 186 | Scratchpad: four `if False:` blocks plus string blobs | nothing | M A D (via `./*.py`) | **No** |
+| `wiithon_ng_gtk.py` | 141 | Legacy entry: GTK UI or CLI depending on arguments | `wiithon-ng-gtk` launchers (M A D), README | M A D | Yes while GTK is shipped |
+| `animar.py` | 55 | Busy-icon animation driver | `gui.py` | M A D | GTK only |
+| `builder_wrapper.py` | 57 | `GtkBuilder` wrapper | `gui.py` | M A D | GTK only |
+| `conversor.py` | 111 | ISO↔WBFS/WDF conversion action | `gui.py` | M A D | GTK only |
+| `extraer.py` | 85 | Extract action | `gui.py` | M A D | GTK only |
+| `estadistica.py` | 218 | Combinatorics helpers + `MuestraEstadistica` for the stats view | `gui.py` | M A D | GTK UI only (no GTK import itself) |
+| `fila_treeview.py` | 26 | `FilaTreeview`: selected-row wrapper for `GtkTreeView` | `gui.py` | M A D | GTK only |
+| `informacion_gui.py` | 103 | Details-panel markup builder | `gui.py` | M A D | GTK only |
+| `loading.py` | 63 | GTK splash window; computes its own `recursos/imagenes` path | spawned from `wiithon_ng_gtk.py:121` via `config.LOADING_APP`; `chmod 755` in M A D | M A D | GTK only; **path change is packaging-visible** |
+| `pool.py` | 73 | Generic worker-thread pool | `trabajo.py`, `test.py` | M A D | Legacy only |
+| `selector_ficheros.py` | 57 | GTK file chooser | `gui.py` | M A D | GTK only |
+| `textview_custom.py` | 227 | `GtkTextView` markup/tag helpers; imports `libxml2` | `gui.py` | M A D | GTK only |
+| `gi_compat.py` | 328 | GTK2→GTK3 compatibility shims (`gtk`, `gobject`, `pango`, glade) | 12 legacy modules, `util.py` (lazily) | M A D | Legacy only |
+
+### 3.2 Root shell scripts
+
+| Script | Size | Responsibility | Referenced by | Shipped by | Still needed? |
+| --- | --- | --- | --- | --- | --- |
+| `wiithon_autodetectar.sh` | 1,943 B | Enumerates WBFS partitions, prints `;@;` records | `config.DETECTOR_WBFS` (`config.py:146`), `repository.py:1351-1352`, `wiithon_debug.sh:9` | M A D | Yes |
+| `wiithon_autodetectar_lector.sh` | 951 B | Detects optical reader devices | `config.DETECTOR_WBFS_LECTOR` (`config.py:147`) → only `cli.py:411` | M A D | Only for the legacy CLI |
+| `wiithon_autodetectar_fat32.sh` | 2,706 B | Enumerates FAT32 partitions with a `wbfs/` library | `config.DETECTOR_WBFS_FAT32` (`config.py:148`), `repository.py:1303`, `tests/test_fat32_detect.py:35` | M A D | Yes |
+| `wiithon_debug.sh` | 485 B | Collects a bug-report log | no code reference; hardcodes `/usr/share/wiithon-ng/wiithon_autodetectar.sh` (l.9) and `/usr/bin/wiithon-ng` (l.5) | M A D | Yes (support tool) |
+| `wiithon_extract.sh` | 2,963 B | Batch extraction through the installed CLI | no code reference; README/man page do not mention it | M A D | Needs confirmation |
+| `publish.sh` | 55 B | `vim COMMIT; make commit; bzr push lp:wiithon` | nothing; `.bzr` does not exist | not shipped | **No** |
+
+### 3.3 Makefile targets
+
+| Target(s) | Role | Status |
+| --- | --- | --- |
+| `help`/`ayuda`, `run-qt`, `qt-compile`, `qt-smoke`, `qt-check`, `test` | developer entry points | keep |
+| `compile`, `all` | aggregate build: `gen_rev_now` + `lang` + 6 native tools | keep the native part; drop `gen_rev_now` (Bazaar) and decouple gettext |
+| `wbfs_file_2.9/wiithon_wbfs_file`, `libwbfs_binding/wiithon_wrapper`, `unrar-nonfree/wiithon_unrar`, `wiimms-wbfs-tool/{wwt,wdf2iso,iso2wdf}` | native helpers, required by all packagers and by CI | keep |
+| `making_directories`, `preinst`, `copy_archives`, `set_permisses`, `postinst`, `install`, `install4ppa`, `install_auto`, `permisos`, `uninstall`, `delete_archives_installation`, `postrm`, `purge` | system install layout for `DESTDIR` builds | keep — **must be updated by every layout phase** |
+| `clean`, `clean_*` | per-tool clean-up | keep |
+| `po/plantilla.pot`, `recursos/glade/%.ui.h`, `po/%.po`, `po/locale/%/…mo`, `lang`, `lang_enable`, `lang_disable`, `fuzzyies`, `clean_gettext` | GTK gettext pipeline; the pot rule depends on `*.py` and `recursos/glade/*.ui` | keep until GTK retires; **breaks if `legacy/` or `recursos/glade/` move without the rule** |
+| `dependencies`, `dependencies_extra` | apt packages + `dpkg -i python2_pkgs/*.deb` (Makefile:63-67) | needs confirmation (Py2 GTK2 debs) |
+| `deb`, `deb_sign`, `deb_and_install`, `deb_only_install`, `generate_changelog`, `inc-ppa`, `ppa-upload-inc`, `new-ppa`, `ppa-upload-new` | debhelper / PPA / Launchpad, not used by CI | needs confirmation (`build-deb.sh` does not use `debian/`) |
+| `commit`, `log`, `gen_rev_now`, `gen_rev_next` | Bazaar commits and revision bump | delete (no `.bzr`) |
+| `runEN` | `LANGUAGE=en wiithon-ng` on an installed system | needs confirmation |
+
+### 3.4 Other root entries (context, not moved by this plan)
+
+`pytest.ini` (`testpaths = tests` — root `test.py` is therefore not collected),
+`wiithon-ng.desktop` (`Exec=/usr/bin/wiithon-ng`, unaffected by module moves),
+`AGENTS.md`, `NOTES.md`, `CHANGELOG.md`, `LICENSE`, `.gitignore`, `.bzrignore`
+(keep: TODO §7 states it is deliberately retained), `TODO` (Spanish scratch
+list), `doc/` (historical Spanish docs + `VERSION`/`REVISION` read at runtime),
+`po/` (GTK gettext + man pages), `recursos/` (glade UI, images, icons),
+`debian/` (legacy debhelper tree), `python2_pkgs/` (868 KB of Py2 `.deb`s),
+`packaging/`, `docs/`, `tests/`.
+
+## 4. Classification
+
+**keep at the root (all phases)**
+`wiithon_ng.py`, `wiithon_ng_gtk.py` (thin legacy launcher), `pytest.ini`,
+`Makefile`, `LICENSE`, `CHANGELOG.md`, `AGENTS.md`, `NOTES.md`,
+`.gitignore`, `.bzrignore`, `wiithon-ng.desktop`.
+
+**keep, then `move` to `wiithon_ng/core/` (phase 4)**
+`config.py`, `util.py`, `wiitdb_schema.py` (file name kept — it is referenced by
+tests, docs and `from wiitdb_schema import *` in `trabajo.py`).
+
+**move to `legacy/` (phase 2), delete with the GTK UI (phase 5)**
+`gui.py`, `cli.py`, `core.py`, `trabajo.py`, `preferencias.py`, `wiitdb_xml.py`,
+`gi_compat.py`, `animar.py`, `builder_wrapper.py`, `conversor.py`, `extraer.py`,
+`estadistica.py`, `fila_treeview.py`, `informacion_gui.py`, `loading.py`,
+`pool.py`, `selector_ficheros.py`, `textview_custom.py`.
+
+**move to `scripts/` (phase 3)**
+`wiithon_autodetectar.sh`, `wiithon_autodetectar_lector.sh`,
+`wiithon_autodetectar_fat32.sh`, `wiithon_debug.sh`; `wiithon_extract.sh` only
+with maintainer approval.
+
+**delete**
+`test.py` (phase 1), `publish.sh` (phase 1),
+`recursos/bazaar-plugins/gnulog.py` (phase 1), root `TODO` (phase 1);
+`gi_compat.py`, `recursos/glade/`, `debian/`, `python2_pkgs/` and the Bazaar/deb
+Makefile targets after phase 5.
+
+**needs confirmation**
+`cli.py` + `wiithon_autodetectar_lector.sh` (when does the CLI retire?),
+`wiithon_extract.sh`, `wiithon_debug.sh`, `python2_pkgs/*.deb`,
+`debian/` + `make deb`/PPA targets, `recursos/nautilus-wiithon-ng-extension/`,
+`doc/` Spanish documents, `po/` GTK catalogues, `.bzrignore`,
+and the `util.py` per-file vulture candidates (used only by `gui.py`).
+
+## 5. Target layouts
+
+Two options: the first is low risk and recommended for 0.3, the second is the
+thorough end state.
+
+### 5.1 Option A — low risk (recommended for 0.3)
+
+```
+wiithon_ng.py            Qt entry (unchanged)
+wiithon_ng_gtk.py        legacy entry, kept as a thin launcher
+config.py                shared layer stays at the root
+util.py
+wiitdb_schema.py
+legacy/                  __init__.py + the 18 GTK/CLI/demo modules
+scripts/                 wiithon_autodetectar*.sh, wiithon_debug.sh(, wiithon_extract.sh)
+recursos/ po/ doc/ docs/ packaging/ tests/ Makefile …   unchanged
+```
+
+Why this is the low-risk option: `python3 wiithon_ng_gtk.py` puts the repository
+root on `sys.path[0]`, so `import config` / `import util` inside `legacy/*.py`
+keep resolving without a shim. The only functional edits are (a) the sibling
+imports inside `legacy/`, (b) `config.LOADING_APP` → `legacy/loading.py`, and
+(c) the three packaging file lists. Entry points, launchers and the desktop
+file do not change.
+
+### 5.2 Option B — thorough (0.4, or 0.3 if the team accepts more churn)
+
+```
+wiithon_ng.py                 # 3-line bootstrap: main()
+wiithon_ng/
+    core/                     # shared, GTK-free layer
+        __init__.py
+        config.py
+        util.py
+        wiitdb_schema.py
+        paths.py              # NEW: install-root / data-dir / scripts resolution
+    app.py … (existing Qt modules)
+legacy/                       # until GTK parity
+scripts/
+recursos/                     # keep the name: it is referenced by config, gui, loading, packaging
+doc/ docs/ packaging/ tests/ po/ Makefile
+```
+
+The root then contains only the entry point plus build/meta files.
+
+Three prerequisites come from the code itself:
+
+1. **`config.WIITHON_FILES` is the anchor of everything.** It is
+   `os.path.dirname(config.py)` (`config.py:26`) and is used to derive
+   `recursos/` (`models.py:20`, `gui.py`, `animar.py`), `doc/` (`util.py:626`),
+   the native helpers (`WBFS_APP`, `WBFS_FILE`, `WDF_TO_ISO`, `ISO_TO_WDF`,
+   `WWT`, `config.py:36-37,149-152`), the detection scripts and `LOADING_APP`.
+   Moving `config.py` into `wiithon_ng/core/` silently repoints all of them to
+   `/usr/share/wiithon-ng/wiithon_ng/core/…`. A `paths.py` that resolves the
+   install root independently (env override → installed root → source root) is
+   mandatory, not optional.
+2. **`config` has import-time side effects** (`config.py:140-144`), and
+   `wiithon_ng/__init__.py:15-19` switches them off with
+   `WIITHON_NG_CONFIG_AUTOINIT=0` *before* importing `config`. As soon as the
+   GTK entry imports `wiithon_ng.core.config`, the package `__init__` runs
+   first and the GTK behaviour (delete old DBs, copy bundled covers) changes.
+   The clean fix is to delete the import-time block and call
+   `config.inicializar_almacenamiento(...)` explicitly from both entries; the
+   GTK entry must then request the legacy defaults (`migrar_bdd=True,
+   copiar_elementos=True`).
+3. **`config` ↔ `util` circular import** (`config.py:14` imports `util`;
+   `util.py:34` imports `config`). Inside a package the cycle stays legal, but
+   it is the reason both modules must move together in one commit.
+
+Recommended shim for one release: root `config.py`, `util.py` and
+`wiitdb_schema.py` that re-export the package module with a
+`DeprecationWarning`, so user scripts that do `python3 -c "import config"`
+keep working; delete the shims in the next release.
+
+### 5.3 `scripts/` feasibility and packaging impact
+
+Feasible, with a bounded blast radius — the complete reference set is:
+
+- code: three constants (`config.py:146-148`);
+- tests: one path (`tests/test_fat32_detect.py:35`);
+- packagers: `Makefile` (`copy_archives` l.141-145, `set_permisses` l.180-182),
+  `PKGBUILD` (`package()`, l.106-108), `build-deb.sh` (l.139-142);
+- scripts themselves: `wiithon_debug.sh:9`.
+
+Installed path changes from `/usr/share/wiithon-ng/<script>` to
+`/usr/share/wiithon-ng/scripts/<script>`. No man page or README references the
+old path (checked `po/man`, `doc/MANUAL`, `README.md`). Because tests
+monkeypatch `config.DETECTOR_*` with fake scripts, **the suite cannot detect a
+wrong install path** — all three packagers must move in the same commit as
+`config.py`, and §8 adds an explicit layout assertion.
+
+## 6. Phased migration
+
+Global rule: each phase is its own branch/commit series; a phase may not start
+before the previous phase's row in [§8](#8-verification-matrix) is green on
+`main`. Phases must not be mixed with feature work, and every phase ships a
+`NOTES.md` review entry.
+
+### Phase 1 — remove proven-dead files (0.3)
+
+- Scope: delete `test.py`, `publish.sh`, `recursos/bazaar-plugins/`, root
+  `TODO`. No build edit is required: none of them is referenced by code, tests,
+  `Makefile` or the release workflows (they are only swept into packages by
+  `./*.py` and `cp -a recursos`).
+- Imports: none.
+- Tests/packaging/desktop: no change; `test.py` simply stops being installed.
+- Rollback: `git revert`.
+- Exit criteria: suite 488/1;
+  `git grep -nE 'test\.py|publish\.sh|bazaar-plugins' -- '*.py' Makefile packaging`
+  prints nothing; `make-srcinfo.py --check` still exit 0.
+
+### Phase 2 — `legacy/` for the GTK cluster (0.3)
+
+- Scope: add `legacy/__init__.py`, move the 18 modules listed in §4. Keep
+  `wiithon_ng_gtk.py` at the root as the launcher contract
+  (`/usr/bin/wiithon-ng-gtk`).
+- Import changes: 15 sibling import lines inside `legacy/*.py`
+  (`from legacy.animar import Animador`, …); `wiithon_ng_gtk.py` imports
+  `legacy.{preferencias,cli,gui,core}`; `config.LOADING_APP` →
+  `<root>/legacy/loading.py`. Imports of `config`/`util`/`wiitdb_schema` stay
+  unchanged (root remains on `sys.path`).
+- Shims: none.
+- Packaging: add `legacy/` to `copy_archives`, `PKGBUILD` and `build-deb.sh`;
+  move the `chmod 755` of `loading.py` to the new path; add `legacy/*.py` to the
+  `po/plantilla.pot` prerequisites (otherwise GTK translations lose strings).
+- Desktop entry: unchanged.
+- Rollback: revert the single commit; no user data is touched.
+- Exit criteria: suite green; `compileall` covers `legacy/`;
+  `bash -n` unchanged; layout tests green; **manual** check on a GTK host that
+  `python3 wiithon_ng_gtk.py -h` and the GTK window still start (CI cannot).
+
+### Phase 3 — `scripts/` + explicit path resolution (0.3)
+
+- Scope: create `scripts/`, move the four detection/debug scripts (and
+  `wiithon_extract.sh` if approved). Add script-directory resolution to
+  `config.py` (`WIITHON_NG_SCRIPTS_DIR` → `<root>/scripts` → `<root>` fallback)
+  and point `DETECTOR_*` at it; fix `wiithon_debug.sh:9`.
+- Import changes: none.
+- Shims: the fallback order above keeps an un-repackaged checkout working.
+- Tests/packaging/desktop: `tests/test_fat32_detect.py:35`; `Makefile`
+  (`copy_archives`, `set_permisses`), `PKGBUILD`, `build-deb.sh`; desktop entry
+  unchanged.
+- Rollback: revert; the fallback makes the old and new layouts coexist during
+  the transition.
+- Exit criteria: §8 row 3, including a real run of
+  `bash scripts/wiithon_autodetectar_fat32.sh` and an assertion that the
+  installed script path in each packager matches `config.DETECTOR_WBFS`.
+
+### Phase 4 — shared layer into `wiithon_ng/core/` (0.4)
+
+- Scope: move `config.py`, `util.py`, `wiitdb_schema.py`; add `paths.py`;
+  remove the `AUTOINIT` import-time block and call
+  `inicializar_almacenamiento()` explicitly from `wiithon_ng.py`/`app.py` and
+  from the GTK entry (with the legacy defaults).
+- Import changes: 8 Qt modules (`config`), 1 (`util`), 2 (`wiitdb_schema`);
+  16 test modules (`config`) and 20 (`wiitdb_schema`); 15 root modules (`config`),
+  13 (`util`) and 7 (`wiitdb_schema`) — the root counts include `test.py`, which
+  is gone after phase 1.
+- Shims: the three root re-export modules (§5.2) for one release.
+- Tests/packaging/desktop: packagers must stop copying `./*.py` blindly and
+  list the real set; `tests/test_no_gtk_in_qt.py` gains the new package path;
+  desktop entry unchanged.
+- Rollback: revert; the shims keep the previous commit importable during the
+  transition, and the data layout (`~/.wiithon-ng`) is untouched.
+- Exit criteria: suite 488/1; `pytest tests/test_no_gtk_in_qt.py` proves
+  `wiithon_ng.core` imports without `gi`; packaging layout tests; a manual GTK
+  run confirming that old-DB migration still happens on the GTK path.
+
+### Phase 5 — retire the GTK front-end (0.4+, after parity)
+
+- Scope: delete `legacy/`, `wiithon_ng_gtk.py`, `recursos/glade/`, `debian/`,
+  `python2_pkgs/`, the `wiithon-ng-gtk` launchers, the Bazaar/deb/PPA/py2
+  Makefile targets and the gettext pipeline rules; decide `po/` and
+  `wiithon_extract.sh`.
+- Import changes: none.
+- Shims: none.
+- Tests/packaging/desktop: remove the GTK launcher from both packagers,
+  `depends` (`python-gobject`, `gtk3`, `python-cairo`, `libxml2`) and the README
+  GTK section.
+- Rollback: revert; this is the only phase that removes a user-visible feature,
+  so it needs the acceptance sign-off recorded in
+  `docs/ACCEPTANCE-hardware.md`.
+- Exit criteria: suite green after the removals, packages build, desktop entry
+  still launches the Qt UI.
+
+### Phase 6 — root hygiene (optional)
+
+Root contains only `wiithon_ng.py`, `Makefile`, `pytest.ini`, `LICENSE`,
+`CHANGELOG.md`, `AGENTS.md`, `NOTES.md`, `.gitignore`, `.bzrignore`,
+`wiithon-ng.desktop` and the resource/packaging directories. Adding a
+`pyproject.toml` is *out of scope* here and `needs confirmation`.
+
+## 7. Redundancy removal list
+
+Every item below was re-verified in this workspace; the `doc/LICENCIA`, the GPL
+texts, `LICENSE`, `doc/CHANGELOG` and the historical `doc/` documents are
+**explicitly excluded** from deletion.
+
+### 7.1 Safe to delete now
+
+| Item | Evidence |
+| --- | --- |
+| `test.py` (186 lines) | AST dump: four `if False:` blocks + three string expressions; no executable module-level code; `grep -rn "import test\b"` → nothing; `pytest.ini` has `testpaths = tests` and the default `python_files = test_*.py`, so it is not collected; it shadows the stdlib `test` package when the root is on `sys.path`; `compileall` emits a `SyntaxWarning` at `test.py:180` |
+| `publish.sh` (55 B) | Content is `vim COMMIT; make commit; bzr push lp:wiithon`; `.bzr` does not exist; not referenced by any workflow, packager or test |
+| `recursos/bazaar-plugins/gnulog.py` (10.6 KB) | Bazaar log plug-in; no reference in `*.py`, `Makefile`, `PKGBUILD`, `build-deb.sh` or `tests/`; only reaches the package through `cp -a recursos` |
+| Root `TODO` (837 B) | Spanish scratch list; not referenced by code, `Makefile` or packaging; not installed by any packager (all three copy only `*.py`, the scripts, `recursos/`, `doc/`, `po/`, `LICENSE`, icons and the desktop file) |
+
+### 7.2 Delete after the migration
+
+| Item | Blocking dependency |
+| --- | --- |
+| 18 `legacy/` modules + `wiithon_ng_gtk.py` | all of them are reachable from `wiithon_ng_gtk.py`; the 12 widget/support modules are imported by `gui.py` (usage counts: `FilaTreeview` 4, `TextViewCustom` 4, `SelectorFicheros` 7, `InformacionGuiPresentacion` 2, `ActionConversor`/`ActionExtraer`/`Animador` 2 each, `PoolTrabajo` 3, `MuestraEstadistica` used at `gui.py:1628`) |
+| `recursos/glade/` (`wiithon-ng.ui`, `.ui.h`) | loaded by `builder_wrapper.py` → `gui.py:43`; also an input of the `po/plantilla.pot` rule |
+| `debian/` | only `make deb`/PPA targets; `build-deb.sh:4-6` states the directory is not used by the maintained path |
+| `python2_pkgs/*.deb` (868 KB) | `Makefile:63-67` (`dependencies`) and `copy_archives` |
+| Makefile: `commit`, `log`, `gen_rev_now`, `gen_rev_next`, `deb*`, `*-ppa*`, `generate_changelog`, `runEN`, `dependencies*`, gettext rules | Bazaar, debhelper/PPA and Py2 deps; drop with the files above |
+| `po/` GTK catalogues | only the GTK UI and the man pages use them; Qt ships `.qm` |
+
+### 7.3 Needs maintainer confirmation
+
+| Item | Question / evidence |
+| --- | --- |
+| `cli.py` (+ `wiithon_autodetectar_lector.sh`) | The only CLI; `DETECTOR_WBFS_LECTOR` is referenced solely by `cli.py:411`, so retiring the CLI retires that script too. TODO §8 P2 says the Qt CLI is not implemented yet |
+| `wiithon_extract.sh` | No code reference; no README/man mention; shipped by all three packagers |
+| `wiithon_debug.sh` | No code reference, but it is the only bug-report helper |
+| `core.py`, `trabajo.py`, `wiitdb_xml.py`, `preferencias.py` | Duplicated by `wiithon_ng/repository.py`, `wiitdb_import.py` and `settings_dialog.py`; deleting them early removes the only reference implementation |
+| `recursos/nautilus-wiithon-ng-extension/` | Nautilus extension, self-contained `Makefile` + `nautilus.py`; not imported by the application and not a dead-code finding in the usual sense |
+| `doc/*` (Spanish legacy docs) and `po/` | historical/licence material: keep, do not list as redundant |
+| `.bzrignore` | TODO §7 records an explicit decision to keep it |
+| `util.py` candidates from a per-file vulture run (`SesionWiiTDB` 103 lines, `descargarImagen`, `configurarLenguaje`, `getMagicISO`, …) | whole-tree vulture at 80 % reports **none** of them as unused: they are used by `gui.py`/`core.py`/`trabajo.py` (e.g. `trabajo.py:14` imports `SesionWiiTDB`). Removing them is only justified together with the GTK UI |
+
+Incidental dead code worth a later cleanup (not a file removal):
+`core.py` unused `import gi_compat.gtk` (ruff F401 at `core.py:12`),
+`estadistica.py` unused `import math`, `trabajo.py` unused
+`threading`/`subprocess`/`Semaphore`, `pool.py` unused `sys`/`subprocess`/
+`threading`, `cli.py:65` unreachable code after `raise`, `textview_custom.py`
+`a(...)` calls in `cargar_otros_tags` referring to an undefined local
+(ruff F821, 29 hits).
+
+## 8. Verification matrix
+
+`QT = QT_QPA_PLATFORM=offscreen`. "Suite" = `$QT python3 -m pytest -q`
+(expect **488 passed, 1 skipped** until a phase legitimately changes the count,
+in which case the new number must be recorded in `docs/TESTING.md`).
+
+| Phase | Required checks |
+| --- | --- |
+| 0 (baseline, before any change) | Suite; `python3 -m compileall -q wiithon_ng wiithon_ng.py`; `python3 -m compileall -q .`; `python3 packaging/arch/make-srcinfo.py --check`; `bash -n` on every `.sh`; `$QT python3 -m pytest -q tests/test_smoke_offscreen.py` |
+| 1 (deletions) | Suite; `compileall`; `git grep -nE 'test\.py\|publish\.sh\|bazaar-plugins'`; `make-srcinfo.py --check`; `bash -n` on the 5 remaining scripts; packaging file lists unchanged |
+| 2 (`legacy/`) | Suite; `compileall` (root + `legacy/` + `wiithon_ng/`); `make-srcinfo.py --check`; `bash -n`; `tests/test_packaging_layout.py` and `tests/test_srcinfo.py`; layout assertion that each packager copies `legacy/` and chmods `legacy/loading.py`; manual GTK start on a GTK host |
+| 3 (`scripts/`) | Suite; `compileall`; `make-srcinfo.py --check`; `bash -n scripts/*.sh`; `bash scripts/wiithon_autodetectar_fat32.sh` runs and prints `;@;` records; `tests/test_fat32_detect.py`; PKGBUILD/deb layout simulation (§ below); manual GTK start |
+| 4 (`wiithon_ng/core/`) | Suite; `compileall`; `$QT python3 -m pytest -q tests/test_no_gtk_in_qt.py`; `make-srcinfo.py --check`; packaging layout simulation; `python3 wiithon_ng.py` offscreen smoke; manual GTK start incl. old-DB migration |
+| 5 (retire GTK) | Suite after removal; `compileall`; `make-srcinfo.py --check`; both package builds (`makepkg` on Arch, `build-deb.sh` on Debian); desktop entry launches the Qt UI; `docs/ACCEPTANCE-hardware.md` sign-off |
+| Every phase | Documentation link check: every Markdown link in `README.md` and `docs/*.md` whose target ends in `.md` must resolve to an existing file; `docs/TODO-pyside6.md` phase status must be updated by the integrator |
+
+Additional commands used above:
+
+```bash
+# package layout simulation (no makepkg needed)
+python3 - <<'PY'
+import re, pathlib
+pkg = pathlib.Path('packaging/arch/PKGBUILD').read_text()
+for needle in ('legacy', 'scripts', 'wiithon_ng/translations'):
+    assert needle in pkg, needle
+print('PKGBUILD layout ok')
+PY
+
+# documentation links
+python3 - <<'PY'
+import pathlib, re
+root = pathlib.Path('.')
+for doc in [root/'README.md', *sorted((root/'docs').glob('*.md'))]:
+    for target in re.findall(r'\]\(([^)#]+\.md)\)', doc.read_text(encoding='utf-8')):
+        assert (doc.parent / target).exists(), (doc, target)
+print('doc links ok')
+PY
+```
+
+## 9. Risks and open questions
+
+1. **`config.WIITHON_FILES` is a global anchor** (`config.py:26`). Any code move
+   without `paths.py` repoints `recursos/`, `doc/`, the native helpers and the
+   detection scripts. This is the single largest hazard of Option B.
+2. **`AUTOINIT` coupling** (`config.py:140-144` vs
+   `wiithon_ng/__init__.py:15-19`): moving `config` into the package flips the
+   GTK entry to the "no side effects" behaviour unless the entry is made
+   explicit.
+3. **`config` ↔ `util` circular import**: both must move in one commit.
+4. **Duplicated packaging lists**: `Makefile` (`cp *.py`), `PKGBUILD`
+   (`install -m644 ./*.py`), `build-deb.sh` (`cp -a *.py`). A new root module is
+   shipped automatically; a moved module disappears silently. Every layout
+   phase must edit all three plus `.SRCINFO` when `depends`/`install` change.
+5. **The legacy cluster is not testable in CI** (no PyGObject, no `libxml2`
+   binding here; `PKGBUILD` declares the C `libxml2`, not a Python binding). A
+   move can "pass CI" and still break GTK; phases 2–5 therefore need a manual
+   GTK checklist step.
+6. **`po/` gettext pipeline** depends on `*.py` and `recursos/glade/*.ui`
+   (`Makefile` `po/plantilla.pot`). Moving `legacy/` or `recursos/glade/`
+   without updating the prerequisites silently drops GTK strings.
+7. **Installed script path change** (phase 3) can break external users' habits
+   and `wiithon_debug.sh:9`; tests monkeypatch the detectors, so only a layout
+   assertion catches it.
+8. **`loading.py` mode**: it is `chmod 755`-ed in three packagers; moving it
+   means three edits plus `config.LOADING_APP`.
+9. **Desktop entry / launchers** stay valid only while `wiithon_ng.py` and
+   `wiithon_ng_gtk.py` remain at the root — that is the reason both are
+   `keep`.
+10. **Timing**: the team decided that `docs/TODO-pyside6.md` changes are merged
+    by the integrator after 0.3 to avoid a bilingual-document conflict, so this
+    plan's TODO entry (§10) is a draft only.
+
+## 10. Draft TODO entry
+
+> Do **not** apply this to `docs/TODO-pyside6.md` yet. It is written to be
+> inserted as the next numbered section (after §9 of that file) once 0.3 is
+> merged, and it is intentionally self-contained and bilingual.
+
+```markdown
+## 10. 目录重构 / Directory refactor (after 0.3)
+
+**EN —** The root-level Python modules, shell scripts and Makefile targets are
+inventoried and staged in [REFACTOR-PLAN.md](REFACTOR-PLAN.md). The shared
+layer (`config`, `util`, `wiitdb_schema`) stays at the root for 0.3; the
+GTK/CLI/demo modules move to `legacy/`, the detector/debug scripts to
+`scripts/`, and the shared layer later to `wiithon_ng/core/`. Phases:
+1. remove proven-dead files (`test.py`, `publish.sh`,
+   `recursos/bazaar-plugins/`, root `TODO`);
+2. move the GTK/CLI modules to `legacy/` (entry stays `wiithon_ng_gtk.py`);
+3. move the detector/debug scripts to `scripts/` and resolve install paths
+   explicitly (no more `dirname(config.py)` guessing);
+4. move `config`/`util`/`wiitdb_schema` to `wiithon_ng/core/`, add `paths.py`
+   and drop `config`'s import-time side effects;
+5. retire `legacy/` + `wiithon_ng_gtk.py` once the GTK front-end is dropped.
+Each phase must keep `QT_QPA_PLATFORM=offscreen pytest -q`, `compileall`,
+`make-srcinfo.py --check`, `bash -n` and the headless smoke green; see
+REFACTOR-PLAN.md §6-§8 for the gates and rollback per phase.
+
+**中文 —** 根目录 Python 模块、Shell 脚本与 Makefile 目标的盘点与分阶段方案见
+[REFACTOR-PLAN.md](REFACTOR-PLAN.md)。0.3 内共享层（`config`、`util`、
+`wiitdb_schema`）暂留根目录；GTK/CLI/演示模块迁入 `legacy/`，检测与调试脚本迁入
+`scripts/`，共享层随后收进 `wiithon_ng/core/`。阶段划分：
+1. 删除已有证据的死文件（`test.py`、`publish.sh`、`recursos/bazaar-plugins/`、根 `TODO`）；
+2. GTK/CLI 模块迁入 `legacy/`（入口仍为 `wiithon_ng_gtk.py`）；
+3. 检测/调试脚本迁入 `scripts/`，安装路径改为显式解析（不再靠 `dirname(config.py)` 推断）；
+4. `config`/`util`/`wiitdb_schema` 迁入 `wiithon_ng/core/`，新增 `paths.py`，
+   去掉 `config` 的导入期副作用；
+5. GTK 前端退役后删除 `legacy/` 与 `wiithon_ng_gtk.py`。
+每阶段都必须保持 `QT_QPA_PLATFORM=offscreen pytest -q`、`compileall`、
+`make-srcinfo.py --check`、`bash -n` 与无头冒烟为绿；各阶段的验收门槛与回滚方式见
+REFACTOR-PLAN.md §6-§8。
+```
+
+## 11. 中文版
+
+**Part II — 中文**
+
+### 11.1 为什么需要重构
+
+仓库根目录现有 24 个 Python 模块（8,652 行）、6 个 Shell 脚本（其中 5 个随包安装）
+和一个约 500 行的 `Makefile`。其中只有 3 个模块被 PySide6 界面使用（`config`、
+`util`、`wiitdb_schema`）；其余 20 个里，19 个构成一个只由 `wiithon_ng_gtk.py`
+触达的 GTK/CLI 封闭簇，另 1 个（`test.py`）无人引用。仓库里没有任何地方记录
+"哪些是共享层、哪些是旧界面、哪些已经死了"，而文件清单在三个打包入口
+（`Makefile` 的 `copy_archives`、`packaging/arch/PKGBUILD` 的 `package()`、
+`packaging/debian/build-deb.sh`）里各写一遍，导致任何一次移动都会静默改变用户
+实际拿到的内容，而测试仍然是绿的。
+
+### 11.2 已核实的基线
+
+在临时 venv 中实测（Python 3.13.5，PySide6 + SQLAlchemy + pytest；沙箱镜像缺
+`libEGL.so.1`，因此本地解包 `libegl1` 并用 `LD_LIBRARY_PATH` 指向）：
+
+| 检查 | 命令 | 结果 |
+| --- | --- | --- |
+| 全量测试 | `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` | **488 passed, 1 skipped**（跳过项：无 `makepkg`），107 秒 |
+| 字节编译（CI 口径） | `python3 -m compileall -q wiithon_ng wiithon_ng.py` | 退出码 0 |
+| 字节编译（全部根模块） | `python3 -m compileall -q .` | 退出码 0；`test.py:180` 一条 `SyntaxWarning` |
+| PKGBUILD/.SRCINFO 同步 | `python3 packaging/arch/make-srcinfo.py --check` | 退出码 0 |
+| Shell 语法 | 6 个 `.sh` 全跑 `bash -n` | 全部 0 |
+| Ruff（pyflakes 规则） | `ruff check --select F,E9 *.py` | 606 条，绝大多数是 `gettext.install()` 注入的 `_`；真实项见 §11.7 |
+| Vulture 全树 80% | `vulture --min-confidence 80 *.py wiithon_ng tests` | **没有**未使用的函数/类/方法 |
+
+贯穿全文的结论：旧 GTK 簇在 CI 里根本跑不起来。本沙箱既没有 PyGObject
+（`import gi` 失败）也没有 Python 的 `libxml2` 绑定（`import libxml2` 失败），
+所以 `gui.py`、`core.py`、`preferencias.py`、`trabajo.py`/`wiitdb_xml.py` 只能在
+装有 GTK 的主机上人工验证。
+
+### 11.3 逐文件盘点
+
+"打包"列：**M** = `Makefile`（`copy_archives`），**A** =
+`packaging/arch/PKGBUILD`，**D** = `packaging/debian/build-deb.sh`。
+
+#### 11.3.1 根目录 Python 模块
+
+| 文件 | 行数 | 职责 | 被谁引用 | 打包 | 是否仍需要 |
+| --- | --- | --- | --- | --- | --- |
+| `wiithon_ng.py` | 12 | Qt 入口，调用 `wiithon_ng.app.main()` | `Makefile`（`run-qt`、`qt-compile`）、PKGBUILD/deb 启动器、`tests/test_no_gtk_in_qt.py`、README | M A D | 需要，主入口 |
+| `config.py` | 186 | 用户目录（`~/.wiithon-ng`）、数据库 URI、工具/脚本路径、导入期 `AUTOINIT` 副作用 | `wiithon_ng/{__init__,models,main_window,repository,covers,cover_ui,tasks,archive}.py`、`util.py`、16 个测试模块、15 个根模块 | M A D | 需要，共享层 |
+| `util.py` | 833 | GTK 懒加载代理、SQLAlchemy 会话、下载、wrapper 调用、`getVersionRevision()` | `wiithon_ng/repository.py`、`config.py`、13 个根模块 | M A D | 需要，共享层 |
+| `wiitdb_schema.py` | 454 | SQLAlchemy 模型（`Juego`、`Particion`、`Preferencia`、`JuegoWIITDB`…） | `repository.py`、`wiitdb_import.py`、20 个测试模块、7 个根模块 | M A D | 需要，共享层 |
+| `core.py` | 482 | `WiithonCORE`：旧业务门面（解包、同步、任务） | 仅 `wiithon_ng_gtk.py` | M A D | 仅旧界面；第 12 行的 `from gi_compat import gtk` 未被使用（ruff F401），实际不依赖 GTK |
+| `trabajo.py` | 718 | 线程任务池与 WIITDB 任务，导入 `wiitdb_xml` | `gui.py`、`extraer.py` | M A D | 仅旧界面 |
+| `gui.py` | 2,775 | GTK3 主窗口（`WiithonGUI`） | `wiithon_ng_gtk.py` | M A D | 仅旧界面 |
+| `preferencias.py` | 491 | GTK 设置对话框，读写 `Preferencia` 表 | `core.py`、`wiithon_ng_gtk.py` | M A D | 仅旧界面（Qt 用 `settings_dialog.py`，**不**导入它） |
+| `wiitdb_xml.py` | 450 | 基于 `libxml2` 的 WIITDB 导入 | `trabajo.py` | M A D | 仅旧界面（Qt 用 `wiitdb_import.py`） |
+| `cli.py` | 521 | `WiithonCLI`（列出/添加/提取/格式化等） | `wiithon_ng_gtk.py` | M A D | 暂时需要：唯一 CLI，Qt 侧 CLI（TODO §8 P2）完成前不能删 |
+| `test.py` | 186 | 草稿：4 个 `if False:` 块 + 字符串片段 | 无 | M A D（`./*.py`） | **不需要** |
+| `wiithon_ng_gtk.py` | 141 | 旧入口：按参数选择 GTK 界面或 CLI | M A D 的 `wiithon-ng-gtk` 启动器、README | M A D | GTK 仍随包发布时需要 |
+| `animar.py` | 55 | 忙图标动画 | `gui.py` | M A D | 仅 GTK |
+| `builder_wrapper.py` | 57 | `GtkBuilder` 封装 | `gui.py` | M A D | 仅 GTK |
+| `conversor.py` | 111 | ISO↔WBFS/WDF 转换动作 | `gui.py` | M A D | 仅 GTK |
+| `extraer.py` | 85 | 提取动作 | `gui.py` | M A D | 仅 GTK |
+| `estadistica.py` | 218 | 组合数学函数与 `MuestraEstadistica` | `gui.py` | M A D | 仅 GTK 界面（本身不 import GTK） |
+| `fila_treeview.py` | 26 | `GtkTreeView` 当前行封装 | `gui.py` | M A D | 仅 GTK |
+| `informacion_gui.py` | 103 | 详情面板标记构建 | `gui.py` | M A D | 仅 GTK |
+| `loading.py` | 63 | GTK 启动动画窗口，自带 `recursos/imagenes` 路径 | `wiithon_ng_gtk.py:121` 通过 `config.LOADING_APP` 启动；M A D 各自 `chmod 755` | M A D | 仅 GTK；**路径变动对打包可见** |
+| `pool.py` | 73 | 通用线程池 | `trabajo.py`、`test.py` | M A D | 仅旧界面 |
+| `selector_ficheros.py` | 57 | GTK 文件选择器 | `gui.py` | M A D | 仅 GTK |
+| `textview_custom.py` | 227 | `GtkTextView` 标记/标签辅助，导入 `libxml2` | `gui.py` | M A D | 仅 GTK |
+| `gi_compat.py` | 328 | GTK2→GTK3 兼容层（`gtk`、`gobject`、`pango`、glade） | 12 个旧模块、`util.py`（懒加载） | M A D | 仅旧界面 |
+
+#### 11.3.2 根目录 Shell 脚本
+
+| 脚本 | 大小 | 职责 | 被谁引用 | 打包 | 是否仍需要 |
+| --- | --- | --- | --- | --- | --- |
+| `wiithon_autodetectar.sh` | 1,943 B | 枚举 WBFS 分区，输出 `;@;` 记录 | `config.DETECTOR_WBFS`（`config.py:146`）、`repository.py:1351-1352`、`wiithon_debug.sh:9` | M A D | 需要 |
+| `wiithon_autodetectar_lector.sh` | 951 B | 光驱设备检测 | `config.DETECTOR_WBFS_LECTOR`（`config.py:147`），只有 `cli.py:411` 使用 | M A D | 只服务旧 CLI |
+| `wiithon_autodetectar_fat32.sh` | 2,706 B | 枚举带 `wbfs/` 库的 FAT32 分区 | `config.DETECTOR_WBFS_FAT32`（`config.py:148`）、`repository.py:1303`、`tests/test_fat32_detect.py:35` | M A D | 需要 |
+| `wiithon_debug.sh` | 485 B | 收集缺陷报告日志 | 无代码引用；硬编码 `/usr/share/wiithon-ng/wiithon_autodetectar.sh`（第 9 行）与 `/usr/bin/wiithon-ng`（第 5 行） | M A D | 需要（支持工具） |
+| `wiithon_extract.sh` | 2,963 B | 通过已安装 CLI 批量提取 | 无代码引用；README/man 均未提及 | M A D | 需确认 |
+| `publish.sh` | 55 B | `vim COMMIT; make commit; bzr push lp:wiithon` | 无；`.bzr` 已不存在 | 不打包 | **不需要** |
+
+#### 11.3.3 Makefile 目标
+
+| 目标 | 作用 | 结论 |
+| --- | --- | --- |
+| `help`/`ayuda`、`run-qt`、`qt-compile`、`qt-smoke`、`qt-check`、`test` | 开发入口 | 保留 |
+| `compile`、`all` | 聚合构建：`gen_rev_now` + `lang` + 6 个原生工具 | 保留原生部分；去掉 `gen_rev_now`（Bazaar）、把 gettext 解耦 |
+| 6 个原生工具规则（`wiithon_wbfs_file`、`wiithon_wrapper`、`wiithon_unrar`、`wwt`、`wdf2iso`、`iso2wdf`） | 打包与 CI 都需要 | 保留 |
+| `making_directories`、`preinst`、`copy_archives`、`set_permisses`、`postinst`、`install`、`install4ppa`、`install_auto`、`permisos`、`uninstall`、`delete_archives_installation`、`postrm`、`purge` | `DESTDIR` 系统安装布局 | 保留，但**每个布局阶段都必须同步修改** |
+| `clean`、`clean_*` | 各工具清理 | 保留 |
+| `po/plantilla.pot`、`recursos/glade/%.ui.h`、`po/%.po`、`po/locale/%/…mo`、`lang*`、`fuzzyies`、`clean_gettext` | GTK gettext 流水线；pot 规则依赖 `*.py` 与 `recursos/glade/*.ui` | GTK 退役前保留；**`legacy/` 或 `recursos/glade/` 移动后不同步修改会漏字符串** |
+| `dependencies`、`dependencies_extra` | apt 安装 + `dpkg -i python2_pkgs/*.deb`（Makefile:63-67） | 需确认（Py2 GTK2 依赖） |
+| `deb`、`deb_sign`、`deb_and_install`、`deb_only_install`、`generate_changelog`、`inc-ppa`、`ppa-upload-inc`、`new-ppa`、`ppa-upload-new` | debhelper / PPA / Launchpad，CI 未使用 | 需确认（`build-deb.sh` 不使用 `debian/`） |
+| `commit`、`log`、`gen_rev_now`、`gen_rev_next` | Bazaar 提交与修订号 | 删除（无 `.bzr`） |
+| `runEN` | 已安装系统上 `LANGUAGE=en wiithon-ng` | 需确认 |
+
+#### 11.3.4 其余根目录条目（背景信息，本方案不移动）
+
+`pytest.ini`（`testpaths = tests`，因此根 `test.py` 不会被收集）、
+`wiithon-ng.desktop`（`Exec=/usr/bin/wiithon-ng`，模块移动不影响它）、
+`AGENTS.md`、`NOTES.md`、`CHANGELOG.md`、`LICENSE`、`.gitignore`、
+`.bzrignore`（保留：TODO §7 已明确不删）、`TODO`（西语草稿清单）、`doc/`
+（历史西语文档 + 运行时读取的 `VERSION`/`REVISION`）、`po/`（GTK gettext 与
+man 手册）、`recursos/`（glade 界面、图片、图标）、`debian/`（旧 debhelper
+树）、`python2_pkgs/`（868 KB 的 Py2 `.deb`）、`packaging/`、`docs/`、`tests/`。
+
+### 11.4 分类结论
+
+**始终留在根目录**
+`wiithon_ng.py`、`wiithon_ng_gtk.py`（薄启动器）、`pytest.ini`、`Makefile`、
+`LICENSE`、`CHANGELOG.md`、`AGENTS.md`、`NOTES.md`、`.gitignore`、
+`.bzrignore`、`wiithon-ng.desktop`。
+
+**保留，但在阶段 4 `move` 到 `wiithon_ng/core/`**
+`config.py`、`util.py`、`wiitdb_schema.py`（文件名保持不变：测试、文档以及
+`trabajo.py` 的 `from wiitdb_schema import *` 都依赖这个名字）。
+
+**阶段 2 `move` 到 `legacy/`，阶段 5 随 GTK 一起删除**
+`gui.py`、`cli.py`、`core.py`、`trabajo.py`、`preferencias.py`、
+`wiitdb_xml.py`、`gi_compat.py`、`animar.py`、`builder_wrapper.py`、
+`conversor.py`、`extraer.py`、`estadistica.py`、`fila_treeview.py`、
+`informacion_gui.py`、`loading.py`、`pool.py`、`selector_ficheros.py`、
+`textview_custom.py`。
+
+**阶段 3 `move` 到 `scripts/`**
+`wiithon_autodetectar.sh`、`wiithon_autodetectar_lector.sh`、
+`wiithon_autodetectar_fat32.sh`、`wiithon_debug.sh`；`wiithon_extract.sh` 需维护者
+同意后再迁。
+
+**`delete`**
+`test.py`（阶段 1）、`publish.sh`（阶段 1）、
+`recursos/bazaar-plugins/gnulog.py`（阶段 1）、根 `TODO`（阶段 1）；阶段 5 之后
+再删 `gi_compat.py`、`recursos/glade/`、`debian/`、`python2_pkgs/` 以及
+Bazaar/deb 相关的 Makefile 目标。
+
+**`needs confirmation`**
+`cli.py` + `wiithon_autodetectar_lector.sh`（CLI 何时退役）、
+`wiithon_extract.sh`、`wiithon_debug.sh`、`python2_pkgs/*.deb`、`debian/` 与
+`make deb`/PPA 目标、`recursos/nautilus-wiithon-ng-extension/`、`doc/` 西语文档、
+`po/` GTK 目录、`.bzrignore`，以及 `util.py` 中仅被 `gui.py` 使用的候选项。
+
+### 11.5 目标目录结构
+
+#### 11.5.1 低风险方案（建议 0.3 采用）
+
+```
+wiithon_ng.py            Qt 入口（不变）
+wiithon_ng_gtk.py        旧入口，保留为薄启动器
+config.py                共享层暂留根目录
+util.py
+wiitdb_schema.py
+legacy/                  __init__.py + 18 个 GTK/CLI/演示模块
+scripts/                 wiithon_autodetectar*.sh、wiithon_debug.sh（可选 wiithon_extract.sh）
+recursos/ po/ doc/ docs/ packaging/ tests/ Makefile …   不变
+```
+
+低风险的原因：`python3 wiithon_ng_gtk.py` 会把仓库根目录放进 `sys.path[0]`，
+`legacy/*.py` 里的 `import config` / `import util` 不需要任何 shim 就能继续解析。
+真正要改的只有三处：(a) `legacy/` 内部 15 行同级导入；(b) `config.LOADING_APP`
+指向 `legacy/loading.py`；(c) 三个打包入口的文件清单。入口、启动器、桌面文件都
+不动。
+
+#### 11.5.2 彻底方案（0.4，或团队接受更大改动时放在 0.3）
+
+```
+wiithon_ng.py                 # 3 行 bootstrap：main()
+wiithon_ng/
+    core/                     # 共享、无 GTK 依赖层
+        __init__.py
+        config.py
+        util.py
+        wiitdb_schema.py
+        paths.py              # 新增：安装根目录 / 数据目录 / 脚本目录解析
+    app.py …（现有 Qt 模块）
+legacy/                       # 到 GTK 功能对齐为止
+scripts/
+recursos/                     # 保留原名：config、gui、loading 与打包都引用它
+doc/ docs/ packaging/ tests/ po/ Makefile
+```
+
+根目录此后只剩入口与构建/元数据文件。代码本身给出了三个前置条件：
+
+1. **`config.WIITHON_FILES` 是全局锚点。** 它等于 `os.path.dirname(config.py)`
+   （`config.py:26`），并用它派生 `recursos/`（`models.py:20`、`gui.py`、
+   `animar.py`）、`doc/`（`util.py:626`）、原生工具（`WBFS_APP`、`WBFS_FILE`、
+   `WDF_TO_ISO`、`ISO_TO_WDF`、`WWT`，`config.py:36-37,149-152`）、检测脚本与
+   `LOADING_APP`。把 `config.py` 移进 `wiithon_ng/core/` 会让它们全部静默指向
+   `/usr/share/wiithon-ng/wiithon_ng/core/…`。因此 `paths.py`（env 覆盖 → 安装
+   根 → 源码根）是**必需项**，不是可选项。
+2. **`config` 有导入期副作用**（`config.py:140-144`），而
+   `wiithon_ng/__init__.py:15-19` 在导入 `config` **之前** 把
+   `WIITHON_NG_CONFIG_AUTOINIT` 设为 `0`。一旦 GTK 入口导入
+   `wiithon_ng.core.config`，包 `__init__` 会先执行，旧行为（删除旧库、复制随包
+   封面）就被悄悄改变。正确做法是删掉导入期代码块，由两个入口显式调用
+   `config.inicializar_almacenamiento(...)`，GTK 入口传旧默认值
+   （`migrar_bdd=True, copiar_elementos=True`）。
+3. **`config` ↔ `util` 循环导入**（`config.py:14` 导入 `util`，`util.py:34` 导入
+   `config`）。放进包后语法上仍然成立，但这正是两者必须在同一次提交里一起移动的
+   原因。
+
+建议保留一个版本的 shim：根目录 `config.py`/`util.py`/`wiitdb_schema.py` 转发到包
+内模块并抛 `DeprecationWarning`，让 `python3 -c "import config"` 之类的用户脚本
+继续可用；下个版本删除。
+
+#### 11.5.3 `scripts/` 可行性与打包影响
+
+可行，且影响面可枚举——完整引用集只有：
+
+- 代码：三个常量（`config.py:146-148`）；
+- 测试：一个路径（`tests/test_fat32_detect.py:35`）；
+- 打包：`Makefile`（`copy_archives` 141-145 行、`set_permisses` 180-182 行）、
+  `PKGBUILD`（`package()` 106-108 行）、`build-deb.sh`（139-142 行）；
+- 脚本自身：`wiithon_debug.sh:9`。
+
+安装路径会从 `/usr/share/wiithon-ng/<脚本>` 变成
+`/usr/share/wiithon-ng/scripts/<脚本>`。已确认 man 手册、`doc/MANUAL` 与
+`README.md` 都没有引用旧路径。由于测试用假脚本 monkeypatch 了
+`config.DETECTOR_*`，**测试套件发现不了安装路径写错**，所以三个打包入口必须与
+`config.py` 同一次提交一起改，并在 §11.8 增加布局断言。
+
+### 11.6 分阶段迁移
+
+总规则：每个阶段独立分支/提交，上一阶段在 `main` 上把 §11.8 对应的整行检查跑绿
+之后才允许开始下一阶段；阶段之间不得混入功能开发；每个阶段都要在 `NOTES.md` 留
+审查记录。
+
+**阶段 1 — 删除已证实死文件（0.3）**
+- 范围：删除 `test.py`、`publish.sh`、`recursos/bazaar-plugins/`、根 `TODO`。
+  不需要改构建：它们没有被代码、测试、`Makefile` 或发布工作流引用，只是通过
+  `./*.py` 与 `cp -a recursos` 被顺手打进包里。
+- 导入调整：无。
+- shim：无。
+- 测试/打包/桌面入口：无改动；`test.py` 不再被打包。
+- 回滚：`git revert`。
+- 门槛：488/1 全绿；
+  `git grep -nE 'test\.py|publish\.sh|bazaar-plugins' -- '*.py' Makefile packaging`
+  无输出；`make-srcinfo.py --check` 仍为 0。
+
+**阶段 2 — 旧 GTK 簇迁入 `legacy/`（0.3）**
+- 范围：新增 `legacy/__init__.py`，移动 §11.4 的 18 个模块；`wiithon_ng_gtk.py`
+  留在根目录作为启动器契约（`/usr/bin/wiithon-ng-gtk`）。
+- 导入调整：`legacy/*.py` 内 15 行同级导入（如
+  `from legacy.animar import Animador`）；`wiithon_ng_gtk.py` 改为
+  `from legacy.{preferencias,cli,gui,core} import …`；`config.LOADING_APP` →
+  `<root>/legacy/loading.py`。对 `config`/`util`/`wiitdb_schema` 的导入保持不变
+  （根目录仍在 `sys.path`）。
+- shim：无。
+- 打包：`copy_archives`、`PKGBUILD`、`build-deb.sh` 都要新增 `legacy/`；
+  `loading.py` 的 `chmod 755` 改到新路径；`po/plantilla.pot` 的依赖补上
+  `legacy/*.py`（否则 GTK 翻译会漏字符串）。
+- 桌面入口：不变。
+- 回滚：revert 单次提交；不涉及用户数据。
+- 门槛：测试全绿；`compileall` 覆盖 `legacy/`；`bash -n` 不变；布局测试通过；
+  **人工**在 GTK 主机上确认 `python3 wiithon_ng_gtk.py -h` 与 GTK 窗口仍能启动
+  （CI 做不到）。
+
+**阶段 3 — `scripts/` 与显式路径解析（0.3）**
+- 范围：新建 `scripts/`，移动 4 个检测/调试脚本（`wiithon_extract.sh` 视批准
+  情况）；在 `config.py` 增加脚本目录解析
+  （`WIITHON_NG_SCRIPTS_DIR` → `<root>/scripts` → `<root>` 兜底）并让
+  `DETECTOR_*` 指向它；修正 `wiithon_debug.sh:9`。
+- 导入调整：无。
+- shim：上述兜底顺序让未重新打包的工作副本继续可用。
+- 测试/打包/桌面入口：`tests/test_fat32_detect.py:35`；`Makefile`
+  （`copy_archives`、`set_permisses`）、`PKGBUILD`、`build-deb.sh`；桌面入口不变。
+- 回滚：revert；兜底顺序让新旧布局在过渡期共存。
+- 门槛：§11.8 第 3 行，包含实际执行
+  `bash scripts/wiithon_autodetectar_fat32.sh` 并输出 `;@;` 记录，以及断言三个
+  打包入口安装的脚本路径与 `config.DETECTOR_WBFS` 一致。
+
+**阶段 4 — 共享层收进 `wiithon_ng/core/`（0.4）**
+- 范围：移动 `config.py`、`util.py`、`wiitdb_schema.py`；新增 `paths.py`；删除
+  `AUTOINIT` 导入期代码块，改由 `wiithon_ng.py`/`app.py` 与 GTK 入口显式调用
+  `inicializar_almacenamiento()`（GTK 传旧默认值）。
+- 导入调整：Qt 侧 8 个模块（`config`）、1 个（`util`）、2 个（`wiitdb_schema`）；
+  测试 16 个（`config`）、20 个（`wiitdb_schema`）；根模块 15 个（`config`）、
+  13 个（`util`）、7 个（`wiitdb_schema`）——根模块计数包含 `test.py`，阶段 1
+  之后已删除。
+- shim：根目录三个转发模块（§11.5.2），保留一个版本。
+- 测试/打包/桌面入口：打包入口不再盲目 `cp ./*.py`，改为显式清单；
+  `tests/test_no_gtk_in_qt.py` 增加新包路径；桌面入口不变。
+- 回滚：revert；shim 让上一提交在过渡期仍可导入，数据目录 `~/.wiithon-ng`
+  不受影响。
+- 门槛：488/1；`pytest tests/test_no_gtk_in_qt.py` 证明 `wiithon_ng.core` 在没有
+  `gi` 的环境下可导入；打包布局测试；人工 GTK 运行确认旧库迁移仍然发生。
+
+**阶段 5 — 旧 GTK 前端退役（0.4+，功能对齐之后）**
+- 范围：删除 `legacy/`、`wiithon_ng_gtk.py`、`recursos/glade/`、`debian/`、
+  `python2_pkgs/`、`wiithon-ng-gtk` 启动器、Bazaar/deb/PPA/py2 相关 Makefile
+  目标与 gettext 规则；同时决定 `po/` 与 `wiithon_extract.sh` 的去留。
+- 导入调整：无。
+- shim：无。
+- 测试/打包/桌面入口：两个打包入口去掉 GTK 启动器与 `depends`
+  （`python-gobject`、`gtk3`、`python-cairo`、`libxml2`）；README 删除 GTK 段落。
+- 回滚：revert；这是唯一删除用户可见功能的阶段，因此需要
+  `docs/ACCEPTANCE-hardware.md` 的验收签字。
+- 门槛：删除后测试全绿，两个包都能构建，桌面入口仍启动 Qt 界面。
+
+**阶段 6 — 根目录收尾（可选）**
+根目录只剩 `wiithon_ng.py`、`Makefile`、`pytest.ini`、`LICENSE`、
+`CHANGELOG.md`、`AGENTS.md`、`NOTES.md`、`.gitignore`、`.bzrignore`、
+`wiithon-ng.desktop` 与资源/打包目录。新增 `pyproject.toml` **不在本方案范围内**，
+列入 `needs confirmation`。
+
+### 11.7 冗余代码删除清单
+
+以下每一项都在本工作区重新核实过；`doc/LICENCIA`、GPL 声明、`LICENSE`、
+`doc/CHANGELOG` 与历史 `doc/` 文档**明确不在删除范围**。
+
+**可安全删除（现在）**
+
+| 项目 | 证据 |
+| --- | --- |
+| `test.py`（186 行） | AST 显示仅 4 个 `if False:` 块 + 3 个字符串表达式，没有可执行模块级代码；`grep -rn "import test\b"` 无结果；`pytest.ini` 为 `testpaths = tests`，默认 `python_files = test_*.py`，不会被收集；根目录在 `sys.path` 时会遮蔽标准库 `test` 包；`compileall` 在 `test.py:180` 报警告 |
+| `publish.sh`（55 B） | 内容为 `vim COMMIT; make commit; bzr push lp:wiithon`；`.bzr` 不存在；任何工作流、打包入口、测试都未引用 |
+| `recursos/bazaar-plugins/gnulog.py`（10.6 KB） | Bazaar 日志插件；`*.py`、`Makefile`、`PKGBUILD`、`build-deb.sh`、`tests/` 均无引用；只因 `cp -a recursos` 进入包 |
+| 根 `TODO`（837 B） | 西语草稿清单；代码/Makefile/打包均未引用；三个打包入口都只复制 `*.py`、脚本、`recursos/`、`doc/`、`po/`、`LICENSE`、图标与桌面文件，不会安装它 |
+
+**迁移后删除**
+
+| 项目 | 阻塞依赖 |
+| --- | --- |
+| 18 个 `legacy/` 模块 + `wiithon_ng_gtk.py` | 它们都能从 `wiithon_ng_gtk.py` 到达；其中 12 个控件/辅助模块被 `gui.py` 导入（使用次数：`FilaTreeview` 4、`TextViewCustom` 4、`SelectorFicheros` 7、`InformacionGuiPresentacion` 2、`ActionConversor`/`ActionExtraer`/`Animador` 各 2、`PoolTrabajo` 3、`MuestraEstadistica` 在 `gui.py:1628`） |
+| `recursos/glade/`（`wiithon-ng.ui`、`.ui.h`） | `builder_wrapper.py` → `gui.py:43` 加载；同时是 `po/plantilla.pot` 规则的输入 |
+| `debian/` | 只被 `make deb`/PPA 目标使用；`build-deb.sh:4-6` 明确说明维护中的构建不使用该目录 |
+| `python2_pkgs/*.deb`（868 KB） | `Makefile:63-67`（`dependencies`）与 `copy_archives` |
+| Makefile 的 `commit`、`log`、`gen_rev_now`、`gen_rev_next`、`deb*`、`*-ppa*`、`generate_changelog`、`runEN`、`dependencies*`、gettext 规则 | Bazaar、debhelper/PPA 与 Py2 依赖，随上面的文件一起移除 |
+| `po/` GTK 目录 | 只有 GTK 界面与 man 手册使用；Qt 侧用 `.qm` |
+
+**需维护者确认**
+
+| 项目 | 问题/证据 |
+| --- | --- |
+| `cli.py`（+ `wiithon_autodetectar_lector.sh`） | 唯一 CLI；`DETECTOR_WBFS_LECTOR` 只被 `cli.py:411` 使用，CLI 退役则该脚本一并退役。TODO §8 P2 指出 Qt 侧尚无 CLI |
+| `wiithon_extract.sh` | 无代码引用，README/man 未提及，但三个打包入口都会安装 |
+| `wiithon_debug.sh` | 无代码引用，但它是唯一的缺陷报告工具 |
+| `core.py`、`trabajo.py`、`wiitdb_xml.py`、`preferencias.py` | 逻辑已被 `wiithon_ng/repository.py`、`wiitdb_import.py`、`settings_dialog.py` 复写；过早删除会失去唯一的参考实现 |
+| `recursos/nautilus-wiithon-ng-extension/` | Nautilus 扩展，自带 `Makefile` 与 `nautilus.py`；不被应用导入，属于用户可见功能而非典型死代码 |
+| `doc/*`（西语旧文档）与 `po/` | 历史/授权材料，保留，不列入冗余 |
+| `.bzrignore` | TODO §7 有明确保留决定 |
+| `util.py` 单文件 vulture 候选（`SesionWiiTDB` 103 行、`descargarImagen`、`configurarLenguaje`、`getMagicISO` 等） | 全树 80% 置信度下**没有**一个被判为未使用：它们被 `gui.py`/`core.py`/`trabajo.py` 使用（例如 `trabajo.py:14` 导入 `SesionWiiTDB`）。只有随 GTK 一起删除才成立 |
+
+顺带记录、留待后续清理的零散死代码（不是整文件删除）：
+`core.py:12` 未使用的 `gi_compat.gtk`（ruff F401）、`estadistica.py` 未使用的
+`import math`、`trabajo.py` 未使用的 `threading`/`subprocess`/`Semaphore`、
+`pool.py` 未使用的 `sys`/`subprocess`/`threading`、`cli.py:65` `raise` 之后的
+不可达代码、`textview_custom.py` 中 `cargar_otros_tags` 调用未定义局部变量 `a`
+（ruff F821，29 处）。
+
+### 11.8 验证矩阵
+
+`QT = QT_QPA_PLATFORM=offscreen`。"测试"指 `$QT python3 -m pytest -q`
+（预期 **488 passed, 1 skipped**；若某阶段合理地改变了用例数量，必须把新数字写进
+`docs/TESTING.md`）。
+
+| 阶段 | 必跑检查 |
+| --- | --- |
+| 0（基线，改动前） | 测试；`python3 -m compileall -q wiithon_ng wiithon_ng.py`；`python3 -m compileall -q .`；`python3 packaging/arch/make-srcinfo.py --check`；所有 `.sh` 的 `bash -n`；`$QT python3 -m pytest -q tests/test_smoke_offscreen.py` |
+| 1（删文件） | 测试；`compileall`；`git grep -nE 'test\.py\|publish\.sh\|bazaar-plugins'`；`make-srcinfo.py --check`；剩余 5 个脚本 `bash -n`；三个打包入口文件清单不变 |
+| 2（`legacy/`） | 测试；`compileall`（根 + `legacy/` + `wiithon_ng/`）；`make-srcinfo.py --check`；`bash -n`；`tests/test_packaging_layout.py` 与 `tests/test_srcinfo.py`；断言三个打包入口都复制 `legacy/` 并 `chmod` `legacy/loading.py`；GTK 主机人工启动 |
+| 3（`scripts/`） | 测试；`compileall`；`make-srcinfo.py --check`；`bash -n scripts/*.sh`；实际执行 `bash scripts/wiithon_autodetectar_fat32.sh` 并输出 `;@;`；`tests/test_fat32_detect.py`；PKGBUILD/deb 布局模拟（见下）；GTK 主机人工启动 |
+| 4（`wiithon_ng/core/`） | 测试；`compileall`；`$QT python3 -m pytest -q tests/test_no_gtk_in_qt.py`；`make-srcinfo.py --check`；打包布局模拟；`python3 wiithon_ng.py` 无头冒烟；GTK 主机人工启动（含旧库迁移） |
+| 5（退役 GTK） | 删除后测试；`compileall`；`make-srcinfo.py --check`；两个包实体构建（Arch `makepkg`、Debian `build-deb.sh`）；桌面入口启动 Qt 界面；`docs/ACCEPTANCE-hardware.md` 签字 |
+| 每阶段 | 文档链接检查：`README.md` 与 `docs/*.md` 中所有指向 `.md` 的 Markdown 链接都必须指向存在的文件；`docs/TODO-pyside6.md` 的阶段状态由集成负责人更新 |
+
+上表用到的补充命令（不需要 `makepkg`）：
+
+```bash
+# 打包布局模拟
+python3 - <<'PY'
+import pathlib
+pkg = pathlib.Path('packaging/arch/PKGBUILD').read_text()
+for needle in ('legacy', 'scripts', 'wiithon_ng/translations'):
+    assert needle in pkg, needle
+print('PKGBUILD layout ok')
+PY
+
+# 文档链接检查
+python3 - <<'PY'
+import pathlib, re
+root = pathlib.Path('.')
+for doc in [root/'README.md', *sorted((root/'docs').glob('*.md'))]:
+    for target in re.findall(r'\]\(([^)#]+\.md)\)', doc.read_text(encoding='utf-8')):
+        assert (doc.parent / target).exists(), (doc, target)
+print('doc links ok')
+PY
+```
+
+### 11.9 风险与待决问题
+
+1. **`config.WIITHON_FILES` 是全局锚点**（`config.py:26`）。没有 `paths.py` 的
+   任何代码移动都会让 `recursos/`、`doc/`、原生工具与检测脚本错位——这是彻底方案
+   最大的风险。
+2. **`AUTOINIT` 耦合**（`config.py:140-144` 与 `wiithon_ng/__init__.py:15-19`）：
+   把 `config` 收进包内会让 GTK 入口自动切到"无副作用"行为，除非入口显式化。
+3. **`config` ↔ `util` 循环导入**：两者必须同一提交移动。
+4. **打包清单重复三份**：`Makefile`（`cp *.py`）、`PKGBUILD`
+   （`install -m644 ./*.py`）、`build-deb.sh`（`cp -a *.py`）。新增根模块会被
+   自动打进包，被移动的模块则静默消失。每个布局阶段都必须同时改三处，`depends`/
+   `install` 变化时还要重新生成 `.SRCINFO`。
+5. **旧 GTK 簇在 CI 里不可测**（本沙箱无 PyGObject、无 `libxml2` 绑定；PKGBUILD
+   声明的是 C 版 `libxml2` 而非 Python 绑定）。一次移动可能"CI 全绿"却弄坏 GTK，
+   因此阶段 2–5 都需要人工 GTK 检查项。
+6. **`po/` gettext 流水线**依赖 `*.py` 与 `recursos/glade/*.ui`（`Makefile`
+   `po/plantilla.pot`）。移动 `legacy/` 或 `recursos/glade/` 而不同步依赖，会静默
+   丢 GTK 字符串。
+7. **脚本安装路径变化**（阶段 3）可能影响用户习惯与 `wiithon_debug.sh:9`；测试
+   用假 detector，只有布局断言能发现。
+8. **`loading.py` 权限**：三个打包入口都对它 `chmod 755`，移动意味着三处修改加
+   `config.LOADING_APP` 调整。
+9. **桌面入口与启动器**只有在 `wiithon_ng.py`、`wiithon_ng_gtk.py` 留在根目录时
+   才继续有效——这也是两者被标为 `keep` 的原因。
+10. **时机**：团队已决定 `docs/TODO-pyside6.md` 的改动在 0.3 合并后由集成负责人
+    统一加入，以避免双语文档补丁冲突，因此本文 §10 的 TODO 段落只是草稿。
+
+### 11.10 补充说明
+
+本文件不修改任何代码、打包脚本、`docs/TODO-pyside6.md`、`README.md`、
+`CHANGELOG.md`、`AGENTS.md`，也不改版本号；它只提供可执行的方案与证据。评审记录
+写入 `NOTES.md`（仓库 `AGENTS.md` 要求）。
