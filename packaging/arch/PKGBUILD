@@ -1,15 +1,14 @@
 # Maintainer: Wiithon-NG packaging
 pkgname=wiithon-ng
-pkgver=0.4
+pkgver=0.5
 pkgrel=1
 pkgdesc="Gestor de particiones WBFS y copias de seguridad de Wii (Wiithon-NG, PySide6)"
 arch=('x86_64')
 url="https://github.com/hldad/Wiithon-NG"
 license=('GPL3')
-depends=('python' 'pyside6' 'python-gobject' 'gtk3' 'python-cairo'
-         'python-sqlalchemy' 'libxml2' 'imagemagick' 'wget' 'unzip' 'file'
-         'util-linux' 'xdg-utils' 'systemd')
-makedepends=('gcc' 'make' 'gettext')
+depends=('python' 'pyside6' 'python-sqlalchemy' 'imagemagick' 'wget' 'unzip'
+         'file' 'util-linux' 'xdg-utils' 'systemd')
+makedepends=('gcc' 'make')
 install="${pkgname}.install"
 options=('!debug')
 source=()
@@ -25,12 +24,11 @@ prepare() {
 	mkdir -p "${src}"
 	tar -C "${srcroot}" --exclude=./.bzr --exclude=./.git --exclude=./.github \
 		--exclude=./.trae --exclude=./.venv --exclude=./.pytest_cache \
-		--exclude=./python2_pkgs --exclude=./packaging -cf - . | tar -C "${src}" -xf -
+		--exclude=./packaging -cf - . | tar -C "${src}" -xf -
 
 	# metadatos y material que no forma parte del paquete
 	rm -rf "${src}/.bzr" "${src}/.git" "${src}/.github" "${src}/.trae" \
-		"${src}/.venv" "${src}/.pytest_cache" \
-		"${src}/packaging" "${src}/python2_pkgs"
+		"${src}/.venv" "${src}/.pytest_cache" "${src}/packaging"
 	find "${src}" -name '__pycache__' -type d -prune -exec rm -rf {} +
 
 	# binarios y objetos de compilaciones anteriores
@@ -62,32 +60,17 @@ package() {
 	install -dm755 "${pkgdir}/usr/share/pixmaps"
 	install -dm755 "${pkgdir}/usr/share/licenses/${pkgname}"
 	install -dm755 "${pkgdir}/usr/share/doc/${pkgname}"
-	install -dm755 "${pkgdir}/usr/share/man/man1"
 
-	# lanzadores: la interfaz PySide6 es la entrada principal, la GTK sigue
-	# disponible hasta alcanzar la paridad funcional
+	# lanzador: la interfaz PySide6 es la unica entrada
 	cat > "${pkgdir}/usr/bin/${pkgname}" <<'EOF'
 #!/bin/sh
 exec python3 /usr/share/wiithon-ng/wiithon_ng.py "$@"
 EOF
 	chmod 755 "${pkgdir}/usr/bin/${pkgname}"
 
-	# entrada GTK
-	cat > "${pkgdir}/usr/bin/${pkgname}-gtk" <<'EOF'
-#!/bin/sh
-exec python3 /usr/share/wiithon-ng/wiithon_ng_gtk.py "$@"
-EOF
-	chmod 755 "${pkgdir}/usr/bin/${pkgname}-gtk"
-
-	# codigo python
+	# codigo python (entrada Qt + capa compartida)
 	install -m644 ./*.py "${pkgdir}/usr/share/${pkgname}/"
-	chmod 755 "${pkgdir}/usr/share/${pkgname}/wiithon_ng_gtk.py"
 	chmod 755 "${pkgdir}/usr/share/${pkgname}/wiithon_ng.py"
-
-	# interfaz GTK antigua (solo referencia); wiithon_ng_gtk.py la importa
-	install -dm755 "${pkgdir}/usr/share/${pkgname}/legacy"
-	install -m644 legacy/*.py "${pkgdir}/usr/share/${pkgname}/legacy/"
-	chmod 755 "${pkgdir}/usr/share/${pkgname}/legacy/loading.py"
 
 	# interfaz PySide6 (wiithon_ng.py importa este paquete)
 	install -dm755 "${pkgdir}/usr/share/${pkgname}/wiithon_ng"
@@ -111,9 +94,8 @@ EOF
 	install -m755 scripts/wiithon_autodetectar.sh scripts/wiithon_autodetectar_lector.sh \
 		scripts/wiithon_autodetectar_fat32.sh scripts/wiithon_debug.sh \
 		"${pkgdir}/usr/share/${pkgname}/scripts/"
-	install -m755 wiithon_extract.sh "${pkgdir}/usr/share/${pkgname}/"
 
-	# recursos (interfaz glade, imagenes, iconos)
+	# recursos (imagenes, iconos)
 	cp -a recursos "${pkgdir}/usr/share/${pkgname}/"
 	find "${pkgdir}/usr/share/${pkgname}/recursos" -type d -exec chmod 755 {} +
 	find "${pkgdir}/usr/share/${pkgname}/recursos" -type f -exec chmod 644 {} +
@@ -130,20 +112,4 @@ EOF
 	install -m644 recursos/icons/wiithon-ng.svg "${pkgdir}/usr/share/pixmaps/wiithon-ng.svg"
 	install -m644 recursos/icons/wiithon-ng.xpm "${pkgdir}/usr/share/pixmaps/wiithon-ng.xpm"
 	install -m644 wiithon-ng.desktop "${pkgdir}/usr/share/applications/wiithon-ng.desktop"
-
-	# traducciones
-	local po lang
-	for po in po/*.po; do
-		[ -e "${po}" ] || continue
-		lang="$(basename "${po}" .po)"
-		install -dm755 "${pkgdir}/usr/share/locale/${lang}/LC_MESSAGES"
-		msgfmt -o "${pkgdir}/usr/share/locale/${lang}/LC_MESSAGES/wiithon-ng.mo" "${po}"
-	done
-
-	# paginas man
-	install -m644 po/man/man1/wiithon-ng.1.gz "${pkgdir}/usr/share/man/man1/wiithon-ng.1.gz"
-	if [ -e po/man/es/man1/wiithon-ng.1.gz ]; then
-		install -Dm644 po/man/es/man1/wiithon-ng.1.gz \
-			"${pkgdir}/usr/share/man/es/man1/wiithon-ng.1.gz"
-	fi
 }

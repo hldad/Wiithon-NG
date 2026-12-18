@@ -1,12 +1,12 @@
 #!/usr/bin/python3
 # -*- coding: utf-8 -*-
 
-'''打包布局回归：Arch 包必须把 Qt 翻译目录装到 ``wiithon_ng`` 旁边。
+'''打包布局回归：纯 Qt 布局（0.5 起不再有 GTK/CLI 文件）。
 
 源码树里有 ``.qm`` 并不代表用户装好的程序能加载它；这里解析
 ``packaging/arch/PKGBUILD`` 的安装规则，并按同样的目录结构做一次模拟安装。
-另外校验 0.4 目录整理后的 ``legacy/`` 与 ``scripts/`` 布局：三个打包入口必须
-把两者装到 ``config`` 声明的相对位置。
+另外校验三个打包入口（``Makefile``、``PKGBUILD``、``build-deb.sh``）都只安装
+Qt 应用、``scripts/``、共享层与原生工具，且与 ``config`` 声明的路径一致。
 '''
 
 import os
@@ -17,6 +17,7 @@ import config
 
 ROOT = Path(__file__).resolve().parents[1]
 PKGBUILD = ROOT / 'packaging' / 'arch' / 'PKGBUILD'
+SRCINFO = ROOT / 'packaging' / 'arch' / '.SRCINFO'
 MAKEFILE = ROOT / 'Makefile'
 DEB_SCRIPT = ROOT / 'packaging' / 'debian' / 'build-deb.sh'
 TRANSLATIONS = ROOT / 'wiithon_ng' / 'translations'
@@ -63,32 +64,53 @@ def test_package_layout_keeps_catalogues_below_wiithon_ng(tmp_path):
     assert destination.parent.parent.name == 'wiithon-ng'
 
 
-def test_pkgbuild_installs_the_legacy_package_and_the_scripts():
+def test_pkgbuild_ships_the_qt_entry_point_and_the_scripts():
     source = PKGBUILD.read_text(encoding='utf-8')
-    assert 'install -dm755 "${pkgdir}/usr/share/${pkgname}/legacy"' in source
-    assert 'install -m644 legacy/*.py' in source
-    assert 'chmod 755 "${pkgdir}/usr/share/${pkgname}/legacy/loading.py"' in source
+    assert 'exec python3 /usr/share/wiithon-ng/wiithon_ng.py' in source
+    assert 'chmod 755 "${pkgdir}/usr/share/${pkgname}/wiithon_ng.py"' in source
     assert 'install -dm755 "${pkgdir}/usr/share/${pkgname}/scripts"' in source
     assert 'scripts/wiithon_autodetectar.sh' in source
-    assert 'install -m755 wiithon_extract.sh' in source
+    for retired in ('legacy', 'wiithon_ng_gtk', 'wiithon_extract.sh',
+                    'python2_pkgs', 'po/', 'python-gobject', 'gtk3'):
+        assert retired not in source, 'PKGBUILD still ships %s' % retired
+    assert 'wiithon-ng-gtk' not in source
+
+
+def test_pkgbuild_metadata_matches_the_qt_only_layout():
+    srcinfo = SRCINFO.read_text(encoding='utf-8')
+    pkgbuild = PKGBUILD.read_text(encoding='utf-8')
+    for retired in ('python-gobject', 'gtk3', 'python-cairo', 'libxml2',
+                    'gettext'):
+        assert retired not in srcinfo, '.SRCINFO still depends on %s' % retired
+        assert retired not in pkgbuild.split('build()')[0], (
+            'PKGBUILD still declares %s' % retired)
+    assert 'pyside6' in srcinfo
+    assert 'python-sqlalchemy' in srcinfo
 
 
 def test_makefile_and_deb_layout_match_the_pkgbuild():
     makefile = MAKEFILE.read_text(encoding='utf-8')
-    assert 'cp -a legacy $(DESTDIR)$(PREFIX)/share/wiithon-ng/' in makefile
+    assert 'cp -a wiithon_ng $(DESTDIR)$(PREFIX)/share/wiithon-ng/' in makefile
     assert 'cp -a scripts $(DESTDIR)$(PREFIX)/share/wiithon-ng/' in makefile
-    assert 'legacy/loading.py' in makefile
     assert 'scripts/wiithon_autodetectar*.sh' in makefile
+    assert '$(PYTHON) wiithon_ng.py' in makefile
+    for retired in ('legacy', 'wiithon_ng_gtk', 'wiithon_extract.sh',
+                    'python2_pkgs', 'recursos/glade', 'po/locale', 'po/man'):
+        assert retired not in makefile, 'Makefile still ships %s' % retired
 
     deb = DEB_SCRIPT.read_text(encoding='utf-8')
-    assert 'cp -a "$REPO_ROOT/legacy" "$ROOT/usr/share/wiithon-ng/"' in deb
+    assert 'cp -a "$REPO_ROOT/wiithon_ng" "$ROOT/usr/share/wiithon-ng/"' in deb
     assert '"$REPO_ROOT"/scripts/wiithon_autodetectar*.sh' in deb
-    assert '"$ROOT/usr/share/wiithon-ng/legacy/loading.py"' in deb
+    assert 'exec python3 /usr/share/wiithon-ng/wiithon_ng.py' in deb
+    for retired in ('legacy', 'wiithon_ng_gtk', 'wiithon-ng-gtk',
+                    'wiithon_extract.sh', 'python3-gi', 'gir1.2-gtk-3.0'):
+        assert retired not in deb, 'build-deb.sh still ships %s' % retired
 
 
-def test_config_resolves_the_moved_directories():
-    '''``config`` 必须指向 legacy/loading.py 与 scripts/ 下的检测脚本。'''
-    assert config.LOADING_APP == str(ROOT / 'legacy' / 'loading.py')
+def test_config_resolves_the_detector_scripts():
+    '''``config`` 必须把检测脚本解析到 ``scripts/`` 目录。'''
+    assert not hasattr(config, 'LOADING_APP'), (
+        'config.LOADING_APP belonged to the retired GTK splash window')
     for name in ('DETECTOR_WBFS', 'DETECTOR_WBFS_LECTOR',
                  'DETECTOR_WBFS_FAT32'):
         path = Path(getattr(config, name))

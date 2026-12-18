@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Build a Debian binary package for the PySide6 build of Wiithon-NG.
+# Build a Debian binary package of the Qt (PySide6) build of Wiithon-NG.
 #
-# The legacy debian/ directory is a debhelper 9 / GTK / Python 2 tree kept only
-# as a historical reference and is not used here. CI builds the package with
-# dpkg-deb directly so the same staging logic runs on Debian, Ubuntu and UOS
-# containers without pulling a modern debhelper stack into old releases.
+# CI builds the package with dpkg-deb directly so the same staging logic runs on
+# Debian, Ubuntu and UOS containers without pulling a modern debhelper stack
+# into old releases.
 #
 # The native helpers (wiithon_wrapper, wiithon_wbfs_file, wiithon_unrar, wwt,
 # wdf2iso, iso2wdf) must be built beforehand, for example with:
@@ -62,22 +61,21 @@ if [[ -z "$VERSION" ]]; then
 fi
 [[ -n "$VERSION" ]] || die "cannot determine the package version"
 
-# Per-distribution runtime metadata. python3-gi and gir1.2-gtk-3.0 are needed
-# because util.py still imports gi_compat at module level; drop them once the
-# business layer no longer imports GTK.
+# Per-distribution runtime metadata. The Qt UI is the only front-end, so no GTK
+# or PyGObject dependency is needed any more.
 # UOS 20 (Debian 10 base) ships neither PySide6 nor SQLAlchemy >= 1.4, so the
 # Qt binding is a Recommends there and the SQLAlchemy constraint is relaxed.
 case "$DISTRO" in
 	debian)
-		DEPENDS="python3, python3-sqlalchemy (>= 1.4), python3-pyside6.qtwidgets, python3-gi, gir1.2-gtk-3.0, unzip, wget, file, util-linux, xdg-utils"
+		DEPENDS="python3, python3-sqlalchemy (>= 1.4), python3-pyside6.qtwidgets, unzip, wget, file, util-linux, xdg-utils"
 		RECOMMENDS=""
 		;;
 	ubuntu)
-		DEPENDS="python3, python3-sqlalchemy (>= 1.4), python3-pyside6.qtwidgets, python3-gi, gir1.2-gtk-3.0, unzip, wget, file, util-linux, xdg-utils"
+		DEPENDS="python3, python3-sqlalchemy (>= 1.4), python3-pyside6.qtwidgets, unzip, wget, file, util-linux, xdg-utils"
 		RECOMMENDS=""
 		;;
 	uos)
-		DEPENDS="python3, python3-sqlalchemy, python3-gi, gir1.2-gtk-3.0, unzip, wget, file, util-linux, xdg-utils"
+		DEPENDS="python3, python3-sqlalchemy, unzip, wget, file, util-linux, xdg-utils"
 		RECOMMENDS="python3-pyside6"
 		;;
 	*)
@@ -98,20 +96,16 @@ install -d "$ROOT/DEBIAN" \
 	"$ROOT/usr/share/wiithon-ng" \
 	"$ROOT/usr/share/applications" \
 	"$ROOT/usr/share/pixmaps" \
-	"$ROOT/usr/share/doc/wiithon-ng" \
-	"$ROOT/usr/share/man/man1"
+	"$ROOT/usr/share/doc/wiithon-ng"
 
-# Python application: Qt entry point plus the business modules and the legacy
-# GTK modules needed by the wiithon-ng-gtk launcher.
+# Python application: the Qt entry point plus the shared business modules and
+# the wiithon_ng package it imports.
 cp -a "$REPO_ROOT"/*.py "$ROOT/usr/share/wiithon-ng/"
 cp -a "$REPO_ROOT/wiithon_ng" "$ROOT/usr/share/wiithon-ng/"
-cp -a "$REPO_ROOT/legacy" "$ROOT/usr/share/wiithon-ng/"
 find "$ROOT/usr/share/wiithon-ng" -name '__pycache__' -type d -prune -exec rm -rf {} +
 find "$ROOT/usr/share/wiithon-ng" -type d -exec chmod 755 {} +
 find "$ROOT/usr/share/wiithon-ng" -type f -exec chmod 644 {} +
-chmod 755 "$ROOT/usr/share/wiithon-ng/wiithon_ng_gtk.py" \
-	"$ROOT/usr/share/wiithon-ng/wiithon_ng.py" \
-	"$ROOT/usr/share/wiithon-ng/legacy/loading.py"
+chmod 755 "$ROOT/usr/share/wiithon-ng/wiithon_ng.py"
 
 # Native helpers built from the bundled C/C++ sources.
 NATIVE=(
@@ -142,7 +136,6 @@ install -d "$ROOT/usr/share/wiithon-ng/scripts"
 install -m755 "$REPO_ROOT"/scripts/wiithon_autodetectar*.sh \
 	"$REPO_ROOT/scripts/wiithon_debug.sh" \
 	"$ROOT/usr/share/wiithon-ng/scripts/"
-install -m755 "$REPO_ROOT/wiithon_extract.sh" "$ROOT/usr/share/wiithon-ng/"
 
 # Resources, documentation and version files read by config/util.
 cp -a "$REPO_ROOT/recursos" "$ROOT/usr/share/wiithon-ng/"
@@ -164,38 +157,15 @@ install -m644 "$REPO_ROOT/recursos/icons/wiithon-ng.png" \
 	"$REPO_ROOT/recursos/icons/wiithon-ng.xpm" \
 	"$ROOT/usr/share/pixmaps/"
 
-# Launchers: the Qt UI is the default entry point, the GTK UI stays available
-# next to it until feature parity is reached.
+# Launcher: the Qt UI is the only entry point.
 cat > "$ROOT/usr/bin/wiithon-ng" <<'EOF'
 #!/bin/sh
 exec python3 /usr/share/wiithon-ng/wiithon_ng.py "$@"
 EOF
 chmod 755 "$ROOT/usr/bin/wiithon-ng"
-cat > "$ROOT/usr/bin/wiithon-ng-gtk" <<'EOF'
-#!/bin/sh
-exec python3 /usr/share/wiithon-ng/wiithon_ng_gtk.py "$@"
-EOF
-chmod 755 "$ROOT/usr/bin/wiithon-ng-gtk"
 
-# Translations.
-if command -v msgfmt >/dev/null 2>&1; then
-	for po in "$REPO_ROOT"/po/*.po; do
-		[[ -e "$po" ]] || continue
-		lang="$(basename "$po" .po)"
-		install -d "$ROOT/usr/share/locale/$lang/LC_MESSAGES"
-		msgfmt -o "$ROOT/usr/share/locale/$lang/LC_MESSAGES/wiithon-ng.mo" "$po"
-	done
-else
-	echo "build-deb.sh: msgfmt not found, translations skipped" >&2
-fi
-
-# Man pages.
-install -Dm644 "$REPO_ROOT/po/man/man1/wiithon-ng.1.gz" \
-	"$ROOT/usr/share/man/man1/wiithon-ng.1.gz"
-if [[ -e "$REPO_ROOT/po/man/es/man1/wiithon-ng.1.gz" ]]; then
-	install -Dm644 "$REPO_ROOT/po/man/es/man1/wiithon-ng.1.gz" \
-		"$ROOT/usr/share/man/es/man1/wiithon-ng.1.gz"
-fi
+# Translations: the Qt catalogues ship inside wiithon_ng/translations above; the
+# retired gettext catalogues of the GTK interface are no longer installed.
 
 # Distribution-tagged changelog: makes the target visible with
 # "apt changelog wiithon-ng" and in the package metadata.

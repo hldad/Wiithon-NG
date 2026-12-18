@@ -2,19 +2,16 @@
 # -*- coding: utf-8 -*-
 # vim: set fileencoding=utf-8 :
 
-'''Shared helpers for the legacy and the PySide6 front-ends.
+'''Shared helpers of the Wiithon-NG business layer.
 
-Nothing here imports GTK at module level: ``gtk`` is a lazy proxy and
-``util.Entry`` is built on first access, so the Qt layer and the tests can use
-these helpers on a GTK-free host.  Function names and existing comments keep
-their historical Spanish spelling on purpose; the docstrings describe the
-contract for the newer callers.
+Nothing here imports GTK: the PySide6 shell and the tests use these helpers on
+a GTK-free host.  Function names and existing comments keep their historical
+Spanish spelling on purpose; the docstrings describe the contract for the
+newer callers.
 '''
 
 import fnmatch
-import gettext
 import http.client
-import locale
 import os
 import re
 import struct
@@ -33,21 +30,6 @@ from sqlalchemy.pool import QueuePool
 
 import config
 
-
-class _GtkLazy(object):
-    '''Proxy que importa gi_compat solo cuando la GUI GTK lo necesita.
-
-    El front-end PySide6 importa util en un proceso sin PyGObject, asi que el
-    import de GTK ya no puede ocurrir a nivel de modulo.  Cualquier acceso real
-    (gtk.Entry, gtk.glade, ...) carga GTK igual que antes para la GUI antigua.
-    '''
-
-    def __getattr__(self, nombre):
-        from legacy.gi_compat import gtk as gtk_real
-        return getattr(gtk_real, nombre)
-
-
-gtk = _GtkLazy()
 
 BLACK_LIST = "/\"$|[]"
 BLACK_LIST2 = "\";$\\"
@@ -200,48 +182,6 @@ def rec_glob(path , mask):
     except:
         pass
     return l
-
-## demo de gtk.Entry con Sexy (o no, si lo tienes instalado)
-def _crear_entry():
-    '''Construye la clase Entry; solo se invoca desde la GUI GTK.'''
-    try:
-        import sexy
-        class Entry(sexy.IconEntry):
-
-            def __init__(self, clear=False, copy=False):
-                sexy.IconEntry.__init__(self)
-                self.__clipboard = gtk.Clipboard() # This is a singleton
-                if clear:
-                    self.add_clear_button()
-
-                if copy:
-                    icon = gtk.image_new_from_stock(gtk.STOCK_COPY, gtk.ICON_SIZE_MENU)
-                    self.connect("icon_released", self.on_copy_clicked)
-
-                    self.set_icon(sexy.ICON_ENTRY_SECONDARY, icon)
-                    self.set_icon_highlight(sexy.ICON_ENTRY_SECONDARY, True)
-
-            def on_copy_clicked(self, widget, icon_pos, button):
-                if icon_pos != sexy.ICON_ENTRY_SECONDARY or button != 1:
-                    return True
-
-                self.__clipboard.set_text(str(self.get_text()))
-
-    except Exception:
-        #logging.warning("There is no python-sexy available. fallback to standard gtk.")
-        class Entry(gtk.Entry):
-            def __init__(self, clear=False, copy=False):
-                gtk.Entry.__init__(self)
-    return Entry
-
-
-def __getattr__(nombre):
-    '''Resuelve util.Entry sin cargar GTK al importar el modulo (PEP 562).'''
-    if nombre == 'Entry':
-        entry = _crear_entry()
-        globals()['Entry'] = entry
-        return entry
-    raise AttributeError("module %r has no attribute %r" % (__name__, nombre))
 
 
 class ErrorDescargando(Exception):
@@ -496,53 +436,6 @@ def encode_strange_characters_url(texto):
 def strip_multiples_spaces(texto):
     '''Collapse every run of whitespace into a single space.'''
     return " ".join(texto.split())
-
-
-def setLanguage(locale = 'default'):
-    '''Install the gettext catalogue of *locale* (default = environment).'''
-    # Si no hay traducciones instaladas se usa el texto original (español)
-    try:
-        if locale == 'default':
-            gettext.install(config.APP, config.LOCALE)
-        else:
-            lang = gettext.translation(config.APP, config.LOCALE, languages=[locale])
-            lang.install()
-            os.environ['LANGUAGE'] = locale
-    except Exception:
-        gettext.install(config.APP)
-
-
-def configurarLenguaje(inicial = 'default'):
-    '''Set LC_ALL and the gettext domain for the legacy GTK front-end.'''
-    if inicial == 'es':
-        lang = 'es_ES.UTF-8'
-    elif inicial == 'it':
-        lang = 'it_IT.UTF-8'
-    elif inicial == 'en':
-        lang = 'en_US.UTF-8'
-    elif inicial == 'fr':
-        lang = 'fr_FR.UTF-8'
-    elif inicial == 'de':
-        lang = 'de_DE.UTF-8'
-    elif inicial == 'nl_NL':
-        lang = 'nl_NL.UTF-8'
-    elif inicial == 'pt_BR':
-        lang = 'pt_BR.UTF-8'
-    elif inicial == 'pt_PT':
-        lang = 'pt_PT.UTF-8'
-    elif inicial == 'ca_ES':
-        lang = 'ca_ES.UTF-8'
-
-    try:
-        locale.setlocale(locale.LC_ALL, lang)
-    except:
-        locale.setlocale(locale.LC_ALL, '')
-
-    for module in (gettext, gtk.glade):
-        module.bindtextdomain(config.APP,config.LOCALE)
-        module.textdomain(config.APP)
-
-    setLanguage(inicial)
 
 
 def get_lang_default(APP_LANGUAGE_LISTA):

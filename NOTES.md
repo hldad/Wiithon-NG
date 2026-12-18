@@ -248,3 +248,43 @@
 - **未解决：** GTK 主机人工启动与真机 WBFS/FAT32 验收仍未执行（本沙箱无
   PyGObject/libxml2 与硬件）；待确认删除项（`wiithon_extract.sh`、`debian/`、
   `doc/`、`po/`、`python2_pkgs/`、`recursos/glade/`、C 源码目录）保持未动。
+
+### `refactor(qt): retire the GTK/CLI tree and its shared-layer hooks` 审查
+
+- **范围：** 删除 `legacy/`（18 个 GTK/CLI 模块 + `__init__.py` + README）、
+  `wiithon_ng_gtk.py`、`recursos/glade/`、`po/`、根 `debian/`、`python2_pkgs/`
+  与 `wiithon_extract.sh`；`config.py` 去掉 `LOADING_APP`、`recursos/glade`
+  路径、`WIITHON_DONATE_HTML`、`LOCALE` 与仅 CLI 使用的显示常量；`util.py`
+  去掉 `_GtkLazy`/`gtk`、PEP 562 的 `Entry`、`setLanguage()` 与
+  `configurarLenguaje()`（同时删除只有它们用到的 `gettext`/`locale` 模块导入）。
+- **代码/打包改动：** `Makefile` 去掉 Bazaar/deb/PPA/gettext/Py2 目标，安装项只
+  保留 Qt 代码、`scripts/` 与 `recursos/`；`packaging/arch/PKGBUILD` 去掉
+  `wiithon-ng-gtk`、`legacy/`、gettext 翻译、man 手册与 GTK 依赖
+  （`python-gobject`、`gtk3`、`python-cairo`、`libxml2`），`makedepends` 去掉
+  `gettext`；`.SRCINFO` 由 `make-srcinfo.py --write` 重新生成；
+  `packaging/debian/build-deb.sh` 去掉 `python3-gi`、`gir1.2-gtk-3.0`、GTK
+  启动器、`legacy/` 与 gettext 翻译；`.github/workflows/build-packages.yml` 的
+  Arch 容器不再安装 GTK/PyGObject/Pycairo，两个 job 也不再安装 gettext。
+- **测试：** `tests/test_no_gtk_in_qt.py` 改为全仓 Python 源码扫描（Qt 外壳、
+  共享层、测试、构建脚本；只排除 `recursos/nautilus-wiithon-ng-extension` 这个
+  不属于应用的 GNOME 集成），新增“退役路径必须不存在”和“打包/构建文件不得提及
+  退役入口”的断言；`tests/test_packaging_layout.py` 改为纯 Qt 布局，校验
+  `PKGBUILD`/`.SRCINFO` 无 GTK 依赖、`Makefile`/`build-deb.sh` 无 legacy 条目，
+  以及 `config` 不再有 `LOADING_APP`。
+- **结果：** 未发现代码问题。核对项：`grep -rn "config\.\(LOADING_APP\|
+  WIITHON_FILES_RECURSOS_GLADE\|NUM_LINEAS_PAUSA\|SIZE_IMAGE_ACCESORIOS\|
+  MAX_LISTA_COPIA_1on1\)"` 无结果（`ICONO`、`WIITHON_FILES_RECURSOS_IMAGENES`
+  仍被 `wiithon_ng/main_window.py:296`、`wiithon_ng/models.py:20` 使用，保留）；
+  `util.py` 仅剩 `from gettext import gettext as _`（第 821-833 行仍使用
+  `_()`）；三个打包入口的脚本安装路径与 `config.DETECTOR_*` 一致。
+- **验证：** `QT_QPA_PLATFORM=offscreen pytest -q` → **658 passed, 1 skipped**
+  （skip 为无 `makepkg`）；`compileall` 退出码 0；无头启动冒烟输出
+  `No WBFS partition found | 0 partitions · 0 games · DB v7` / `smoke ok`；
+  `make-srcinfo.py --check` 通过；`bash -n scripts/*.sh
+  packaging/debian/build-deb.sh` 通过；PKGBUILD `package()` 模拟安装 103 个文件、
+  `build-deb.sh` 实体产出 `.deb`（`dpkg-deb -c` 无 legacy/GTK/gettext/man/
+  python2_pkgs 条目，`Depends` 无 `python3-gi`/`gir1.2-gtk-3.0`）。
+- **未解决：** 未推送、未改 `main`；`makepkg` 实体安装与真机验收未执行；
+  `recursos/nautilus-wiithon-ng-extension/nautilus.py` 仍导入 PyGObject（独立的
+  GNOME 文件管理器扩展，未被应用导入，未在本次删除范围），因此它仍在源码树与
+  包的 `recursos/` 中，但不在 GTK 扫描与运行时依赖范围内。

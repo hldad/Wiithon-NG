@@ -1,10 +1,13 @@
 #!/usr/bin/python3
 # -*- coding: utf-8 -*-
 
-'''Guards the hard rule that the Qt side never imports GTK.
+'''Guards the hard rule that the whole project is GTK-free.
 
-`util.py` loads GTK lazily, so importing `wiithon_ng.repository` (and therefore the
-whole Qt shell) must work on hosts without PyGObject/GTK3 installed.
+Wiithon-NG 0.5 retired the GTK/CLI front-end, so no Python source of the
+application (Qt shell, shared layer, tests and build scripts) may import
+``gi``/``gtk``/``gobject``/``pango``/``gi_compat`` or the removed ``legacy``
+package.  ``recursos/nautilus-wiithon-ng-extension`` is a bundled GNOME desktop
+integration, not part of the application, and is the only excluded tree.
 '''
 
 import ast
@@ -16,9 +19,51 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-QT_SOURCES = sorted((ROOT / 'wiithon_ng').glob('*.py')) + [ROOT / 'wiithon_ng.py']
+EXCLUDED_DIRS = {'__pycache__', '.git', '.pytest_cache', '.venv', 'node_modules'}
+# GNOME Files extension shipped under recursos/: it is a desktop integration,
+# never imported by Wiithon-NG, and it does need PyGObject.
+EXCLUDED_TREES = {'recursos'}
 GTK_MODULES = {'gi', 'gtk', 'gobject', 'pango', 'gi_compat'}
-LEGACY_PACKAGE = 'legacy'
+REMOVED_PACKAGE = 'legacy'
+REMOVED_PATHS = (
+    'legacy',
+    'wiithon_ng_gtk.py',
+    os.path.join('recursos', 'glade'),
+    'po',
+    'debian',
+    'python2_pkgs',
+    'wiithon_extract.sh',
+)
+RETIRED_REFERENCES = (
+    'wiithon_extract.sh',
+    'python2_pkgs',
+    'wiithon_ng_gtk',
+    'wiithon-ng-gtk',
+    'legacy/',
+    'recursos/glade',
+    'po/man',
+    'po/locale',
+    'debian/control',
+    'gi_compat',
+    'python-gobject',
+    'gir1.2-gtk',
+    'gtk3',
+)
+
+
+def _sources():
+    paths = []
+    for path in sorted(ROOT.rglob('*.py')):
+        relative = path.relative_to(ROOT)
+        if any(part in EXCLUDED_DIRS for part in relative.parts):
+            continue
+        if relative.parts and relative.parts[0] in EXCLUDED_TREES:
+            continue
+        paths.append(path)
+    return paths
+
+
+SOURCES = _sources()
 
 
 def _imported_modules(source):
@@ -31,21 +76,57 @@ def _imported_modules(source):
             yield node.module
 
 
-@pytest.mark.parametrize('path', QT_SOURCES, ids=lambda path: path.name)
-def test_qt_sources_do_not_import_gtk(path):
+def test_the_scan_reaches_the_whole_tree():
+    names = {path.relative_to(ROOT).as_posix() for path in SOURCES}
+    assert {
+        'wiithon_ng.py', 'config.py', 'util.py', 'xdg_paths.py',
+        'wiitdb_schema.py', 'wiithon_ng/main_window.py',
+        'packaging/arch/make-srcinfo.py', 'tests/test_no_gtk_in_qt.py',
+    } <= names
+
+
+@pytest.mark.parametrize('path', SOURCES,
+                         ids=lambda path: path.relative_to(ROOT).as_posix())
+def test_sources_do_not_import_gtk(path):
     imports = list(_imported_modules(path.read_text(encoding='utf-8')))
     offenders = sorted({
         name for name in imports if name.split('.')[0] in GTK_MODULES})
-    assert not offenders, '%s imports GTK modules: %s' % (path.name, offenders)
+    assert not offenders, '%s imports GTK modules: %s' % (
+        path.relative_to(ROOT).as_posix(), offenders)
 
 
-@pytest.mark.parametrize('path', QT_SOURCES, ids=lambda path: path.name)
-def test_qt_sources_do_not_import_the_legacy_package(path):
+@pytest.mark.parametrize('path', SOURCES,
+                         ids=lambda path: path.relative_to(ROOT).as_posix())
+def test_sources_do_not_import_the_removed_legacy_package(path):
     imports = list(_imported_modules(path.read_text(encoding='utf-8')))
     offenders = sorted({
-        name for name in imports if name.split('.')[0] == LEGACY_PACKAGE})
+        name for name in imports if name.split('.')[0] == REMOVED_PACKAGE})
     assert not offenders, (
-        '%s imports the legacy GTK package: %s' % (path.name, offenders))
+        '%s imports the removed GTK package: %s'
+        % (path.relative_to(ROOT).as_posix(), offenders))
+
+
+@pytest.mark.parametrize('relative', REMOVED_PATHS)
+def test_the_retired_tree_is_gone(relative):
+    assert not (ROOT / relative).exists(), (
+        '%s should have been removed with the GTK front-end' % relative)
+
+
+def test_no_packager_or_build_file_mentions_the_retired_entry_points():
+    files = [
+        ROOT / 'Makefile',
+        ROOT / 'wiithon-ng.desktop',
+        ROOT / 'packaging' / 'arch' / 'PKGBUILD',
+        ROOT / 'packaging' / 'arch' / '.SRCINFO',
+        ROOT / 'packaging' / 'debian' / 'build-deb.sh',
+    ]
+    files += sorted((ROOT / 'scripts').glob('*.sh'))
+    for path in files:
+        text = path.read_text(encoding='utf-8')
+        for needle in RETIRED_REFERENCES:
+            assert needle not in text, (
+                '%s still references %s' % (path.relative_to(ROOT).as_posix(),
+                                            needle))
 
 
 def test_repository_imports_without_gtk(tmp_path):
@@ -54,10 +135,12 @@ def test_repository_imports_without_gtk(tmp_path):
         'class Block(importlib.abc.MetaPathFinder):\n'
         '    def find_spec(self, name, path=None, target=None):\n'
         '        if name == "gi" or name.startswith("gi.") '
-        'or name == "gi_compat":\n'
+        'or name == "gi_compat" or name == "legacy":\n'
         '            raise ImportError("GTK disabled for this test")\n'
         'sys.meta_path.insert(0, Block())\n'
+        'import util, config\n'
         'import wiithon_ng.repository\n'
+        'assert "gi" not in sys.modules\n'
     )
     env = dict(
         os.environ, HOME=str(tmp_path),

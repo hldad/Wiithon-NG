@@ -69,7 +69,7 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends \
-            build-essential ca-certificates dpkg-dev gettext git gzip python3 xz-utils
+            build-essential ca-certificates dpkg-dev git gzip python3 xz-utils
       - uses: actions/checkout@v5
       - name: Check the Python sources
         run: python3 -m compileall -q wiithon_ng wiithon_ng.py
@@ -100,10 +100,10 @@ jobs:
         run: |
           pacman-key --init
           pacman-key --populate archlinux
-          pacman -Syu --noconfirm --needed base-devel git gettext
+          pacman -Syu --noconfirm --needed base-devel git
           pacman -S --noconfirm --needed \
-            pyside6 python-sqlalchemy python-gobject gtk3 python-cairo \
-            libxml2 imagemagick wget unzip file util-linux xdg-utils systemd
+            pyside6 python-sqlalchemy \
+            imagemagick wget unzip file util-linux xdg-utils systemd
       - uses: actions/checkout@v5
       - name: Set the package version
         shell: bash

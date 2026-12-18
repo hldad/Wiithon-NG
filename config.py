@@ -30,17 +30,11 @@ except:
 
 WIITHON_FILES = os.path.dirname(__file__)
 WIITHON_FILES_RECURSOS = os.path.join(WIITHON_FILES, "recursos")
-WIITHON_FILES_RECURSOS_GLADE = os.path.join(WIITHON_FILES_RECURSOS, "glade")
 WIITHON_FILES_RECURSOS_IMAGENES = os.path.join(WIITHON_FILES_RECURSOS, "imagenes")
-WIITHON_FILES_RECURSOS_IMAGENES_ACCESORIO = os.path.join(WIITHON_FILES_RECURSOS_IMAGENES, "accesorio")
 
-WIITHON_DONATE_HTML = os.path.join(WIITHON_FILES_RECURSOS, "donate.html")
-
-LOCALE = "/usr/share/locale/"
 ICONO = os.path.join(WIITHON_FILES_RECURSOS, "icons", "wiithon-ng.png")
 WBFS_APP = os.path.join(WIITHON_FILES, "wiithon_wrapper")
 UNRAR_APP = os.path.join(WIITHON_FILES, "wiithon_unrar")
-LOADING_APP = os.path.join(WIITHON_FILES, "legacy", "loading.py")
 
 APP = "wiithon-ng"
 try:
@@ -90,9 +84,9 @@ def database_url():
 #   - borrar los ficheros de versiones antiguas de la BDD
 #   - crear el perfil del usuario
 #   - copiar las caratulas/discos incluidos en el paquete
-# La GUI GTK depende de ellos, asi que siguen activos por defecto.  El
-# front-end PySide6 pone WIITHON_NG_CONFIG_AUTOINIT=0 y llama solo a
-# crear_directorios() para no borrar datos ni copiar ficheros al importar.
+# El front-end PySide6 pone WIITHON_NG_CONFIG_AUTOINIT=0 y llama solo a
+# crear_directorios() para no borrar datos ni copiar ficheros al importar; el
+# valor por defecto mantiene los efectos historicos para los scripts externos.
 AUTOINIT = os.environ.get('WIITHON_NG_CONFIG_AUTOINIT', '1').strip().lower() \
     not in ('0', 'false', 'no', 'off', '')
 
@@ -194,16 +188,6 @@ TITULO_LONGITUD_MAX = 0x80
 # Separador para la interactividad con wiithon_wrapper
 # OJO, si se modifica hay que modificar los wiithon_autodetectar*.sh
 SEPARADOR = ";@;"
-
-# Maximos juegos que aparecerán en la lista de copia de disco duro completa
-MAX_LISTA_COPIA_1on1 = 15
-
-# CLI
-# Lineas de pantallazo en consola
-NUM_LINEAS_PAUSA = 21
-
-# ALTO de las imagenes de los accesorios
-SIZE_IMAGE_ACCESORIOS = 80
 
 # URL BUGS
 URL_BUGS = "https://bugs.launchpad.net/wiithon/+filebug"
