@@ -1,92 +1,147 @@
-# Wiithon — PySide6 重写 TODO
+# Wiithon — PySide6 重写交接 TODO
 
-> 放弃 Rust/GTK4 方案。目标是用 Python 3 + PySide6 重写界面层，
-> 业务层（`config` / `core` / `trabajo` / `util` / `wiitdb_schema`）尽量原样复用。
-> 旧 GTK3 界面（`gui.py`）保留作参考，不再新增功能。
+> 决策：放弃 Rust/GTK4 方案，改用 Python 3 + PySide6 重写**界面层**；
+> 业务层（`config` / `core` / `trabajo` / `util` / `wiitdb_schema`）尽量复用。
+> 旧 GTK3 界面（`gui.py`）保留作行为参考，不再新增功能。
+> 当前第一版 Qt 外壳已完成并验证，**仅作样例：不要在此基线上继续扩功能**。
 
-## 目标
+## 1. 目标
 
-- 一个能启动、能浏览 WBFS 分区与游戏库的现代桌面应用外壳。
-- 新界面代码与旧 GTK 代码解耦：Qt 层只依赖业务层，不 `import` GTK。
-- 保持可增量交付：每一步都可运行、可回滚。
-- 无 WBFS 硬件时必须有清晰空状态，绝不崩溃、不误删数据库内容。
+- 提供可启动、可浏览 WBFS/FAT32 分区与游戏库的现代桌面界面。
+- Qt 层只依赖业务层，不 `import` GTK；需要 GTK 的逻辑留在旧界面。
+- 增量交付：每步可运行、可回滚；无 WBFS 硬件时不崩溃、不误删数据库。
+- 最终与旧版功能对齐（游戏增删改、提取、封面、WIITDB、设置、CLI）。
 
-## 现代 UI 方向
+## 2. 现代 UI 方向
 
-- 三栏布局：左侧分区导航，中间游戏列表 + 搜索，右侧详情面板。
-- 克制的浅色主题（indigo 强调色、圆角、细边框、留白），等宽数字对齐。
-- 列表即主视图：表头可排序、行密度适中、封面缩略图作为行图标。
-- 所有耗时操作（扫描分区、读游戏列表）走后台线程，UI 不阻塞。
-- 状态栏常驻：分区数 / 游戏数 / 数据库版本 / 当前操作。
-- 文案用英文 msgid，后续接 gettext；中文/西语翻译属于 M5。
+- 三栏：左侧分区导航，中间游戏列表 + 搜索，右侧详情。
+- 浅色主题（indigo 强调色、8–10px 圆角、细边框、充足留白），Fusion 风格。
+- 列表为主视图：表头左对齐、行高适中、封面缩略图作为行图标。
+- 耗时操作全部后台线程，UI 不阻塞；状态栏常驻计数与操作反馈。
+- 空状态必须给出原因与下一步动作（扫描 / 清除搜索）。
+- 文案英文 msgid，后续接 gettext（中文、西语翻译属 P2）。
 
-## 里程碑
+## 3. 模块拆分（当前实现）
 
-### M1 界面外壳（PySide6）
+| 文件 | 职责 |
+| --- | --- |
+| `wiithon_qt.py` | 开发期入口，调用 `qt_app.app.main()` |
+| `qt_app/app.py` | `QApplication` 启动、主题、主窗口 |
+| `qt_app/main_window.py` | 主窗口：工具栏/菜单、分区栏、列表、详情、状态栏、刷新线程 |
+| `qt_app/models.py` | `GameTableModel`：内存过滤（分区 + 搜索）、封面图标缓存 |
+| `qt_app/repository.py` | 数据访问：分区/游戏/WIITDB 元数据读取，检测与同步，返回 dataclass |
+| `qt_app/theme.py` | QSS 主题与字体 |
+| `docs/TODO-pyside6.md` | 本文件 |
 
-- [x] 新建 `rewrite-qt` 分支，删除 Rust 计划与脚手架
-- [x] `docs/TODO-pyside6.md`
-- [ ] `qt_app/` 包：`app.py` 入口、`main_window.py`、`repository.py`、`models.py`、`theme.py`
-- [ ] 主窗口：工具栏 + 搜索框、左分区栏、中列表、右详情、状态栏
-- [ ] 从 `wiitdb_schema` / `config` 读分区与游戏；封面路径复用 `core` 的目录规则
-- [ ] 无分区空状态页 + 重新扫描按钮
-- [ ] 后台线程刷新，期间显示忙碌指示
-- [ ] `compileall` + `QT_QPA_PLATFORM=offscreen` 启动冒烟测试
+复用关系：`repository.py` → `config`、`util`、`wiitdb_schema`；**不**导入 `core.py`
+（其顶层 `from gi_compat import gtk` 会把 GTK 拉进 Qt 进程）。
 
-### M2 游戏列表能力
+## 4. 依赖顺序
 
-- [ ] 搜索过滤（标题 / IDGAME，大小写不敏感）
-- [ ] 排序、列宽记忆、按分区过滤
-- [ ] 选中项联动详情面板（含 WIITDB 元数据：地区、厂商、发售日、人数）
-- [ ] 列表封面缩略图缓存，缺失时用占位图
-- [ ] 多选与批量操作入口
+1. `repository` 数据契约（分区、游戏、详情、同步语义）——已完成第一版。
+2. UI 外壳与刷新链路——已完成。
+3. 列表能力（过滤/排序/多选）→ 详情联动 → 封面缩略图。
+4. 写操作（重命名、删除、添加、提取），每次写前确认。
+5. 封面/磁盘图下载与 WIITDB 导入。
+6. 设置、i18n、CLI 对齐、打包。
 
-### M3 核心游戏操作
+原则：先只读后写；先单条后批量；写操作必须在 `repository` 内封装事务。
 
-- [ ] 重命名标题 / IDGAME（`core.renombrarNOMBRE` / `renombrarIDGAME`）
-- [ ] 删除游戏（带确认对话框）
-- [ ] 提取为 ISO / WBFS / WDF（进度反馈，走 `core.extraerJuego`）
-- [ ] 添加 ISO/WBFS/WDF（文件选择器 + `core.anadirISO`）
-- [ ] 分区格式化（危险操作，二次确认）
+## 5. 优先级与验收标准
 
-### M4 封面、磁盘图与 WIITDB
+### P0 — 必须（可发布的最小闭环）
 
-- [ ] 单张/批量下载封面与磁盘图
-- [ ] 自定义封面/磁盘图导入与删除
+- [x] 删除 Rust 计划与脚手架，建立 `rewrite-qt` 分支
+- [x] `docs/TODO-pyside6.md`（本文件）
+- [x] 主窗口 + 工具栏/搜索 + 分区栏 + 列表 + 详情 + 状态栏
+- [x] 无分区空状态 + 重新扫描
+- [x] 后台线程刷新，忙碌指示，失败只提示不崩溃
+- [x] `compileall` + `QT_QPA_PLATFORM=offscreen` 冒烟通过
+- [ ] 游戏搜索过滤（标题 / IDGAME，大小写不敏感）——模型已支持，补测试
+- [ ] 选中列表项联动详情（当前已联动，验收需覆盖无元数据、无封面两种情况）
+- [ ] 重命名标题 / IDGAME，删除游戏（确认框 + 错误回显）
+- [ ] 提取 ISO/WBFS/WDF，结束后刷新列表
+- [ ] 打包依赖补 PySide6，安装后可启动
+
+### P1 — 重要（体验与完整性）
+
+- [ ] 列排序、列宽持久化、按分区过滤的状态记忆
+- [ ] 列表封面缩略图占位图与加载失败降级
+- [ ] 添加 ISO/WBFS/WDF（文件选择 + 任务进度）
+- [ ] 分区格式化（二次确认，默认禁用）
+- [ ] 设置对话框覆盖 `preferencias.py` 常用项
+- [ ] 状态栏显示空间占用与最近同步时间
+
+### P2 — 增强（可延后）
+
+- [ ] 批量封面/磁盘图下载与自定义封面管理
 - [ ] WIITDB XML 导入界面与进度
-- [ ] 封面缺失占位与加载失败降级
+- [ ] gettext 中文/西语翻译
+- [ ] CLI 参数与旧 `cli.py` 行为对齐
+- [ ] 深色主题、键盘导航、拖放导入
 
-### M5 设置、国际化与兼容
+验收通用标准：无异常退出；无 WBFS 硬件时显示空状态；写操作有确认与失败提示；
+线程结束后无 QThread 警告；`compileall` 与冒烟脚本通过。
 
-- [ ] 设置对话框覆盖 `preferencias.py` 的常用项（语言、颜色、封面尺寸、提供商）
-- [ ] gettext 接入，补中文与西语翻译
-- [ ] 命令行参数与旧 `cli.py` 行为对齐
-- [ ] 迁移/兼容旧 `~/.wiithon` 配置
-
-### M6 打包与发布
-
-- [ ] `Makefile` 增加 Qt 入口目标
-- [ ] debian / Arch 包依赖改为 PySide6
-- [ ] 桌面文件、图标、AppStream 元数据
-- [ ] 回归测试清单（无硬件 / WBFS / FAT32 三种场景）
-
-## 技术约定
-
-- 入口：`./wiithon_qt.py`（开发期可直接运行；安装版由打包脚本处理）。
-- Qt 层禁止 `from gi_compat import ...`；需要 GTK 的逻辑留在旧界面。
-- 数据库访问统一走 `qt_app/repository.py`，每线程独立 session，返回纯 dataclass。
-- 写操作前先确认；批量写操作必须可取消、可回滚。
-- 冒烟测试命令：
+## 6. 测试与打包要求
 
 ```bash
+# 语法检查
 python3 -m compileall -q qt_app wiithon_qt.py
+
+# 无头启动冒烟（窗口构建 + 刷新线程收敛 + 详情渲染）
 QT_QPA_PLATFORM=offscreen python3 - <<'PY'
+import time
 from PySide6.QtWidgets import QApplication
 from qt_app.main_window import MainWindow
+from qt_app.theme import apply_theme
 app = QApplication([])
-w = MainWindow()
-w.show()
-app.processEvents()
-print("smoke ok:", w.windowTitle())
+apply_theme(app)
+w = MainWindow(); w.show()
+deadline = time.time() + 20
+while time.time() < deadline and w._thread is not None:
+    app.processEvents(); time.sleep(0.05)
+assert w._thread is None, "refresh thread did not finish"
+w.close(); app.processEvents()
+print("smoke ok")
 PY
 ```
+
+- 场景矩阵：无硬件 / 仅 WBFS / FAT32+WBFS / 无封面 / 空分区 / 只读介质。
+- 打包：`Makefile` 增加 Qt 入口目标；debian 与 Arch 依赖加 `python3-pyside6`
+  （具体包名按发行版核对），保留旧 GTK 入口直到功能对齐。
+- 不在系统上 `sudo` 安装依赖；开发期使用 `python3 -m venv .venv`（当前环境
+  已全局具备 PySide6 6.12.1）。
+
+## 7. Git 分支与 worktree 约定
+
+- 分支：`main`（旧基线）→ `rewrite`（放弃的 Rust 尝试记录）→ `rewrite-qt`（当前）。
+- 每个里程碑一个小步提交；提交信息用 `feat(qt):` / `fix(qt):` / `docs:` 前缀。
+- 并行开发用 `git worktree add ../wiithon-<task> rewrite-qt`，一个 worktree 一个任务，
+  合并前 rebase 到 `rewrite-qt` 最新；禁止 force-push 主分支。
+- 删除 Rust 脚手架与 `.bzr` 的提交独立保存；`.git`、`baseline-py3-gtk3` tag 与历史保留。
+
+## 8. 当前已完成状态
+
+- Rust 计划 `docs/rewrite-plan.md`、其 `.gitignore` 规则已删除并提交。
+- `rewrite-qt` 分支从 `rewrite` 切出。
+- `qt_app/` 第一版外壳：三栏布局、工具栏/搜索、状态栏、空状态、详情面板、
+  后台刷新线程、封面缩略图、WIITDB 元数据展示。
+- 已验证：`compileall` 通过；offscreen 冒烟通过（空库场景 + 假数据详情渲染）；
+  截图人工检查布局无裁切。
+- 已知样例限制：添加/提取/设置按钮为禁用占位；无排序；无写操作。
+
+## 9. 已知风险
+
+- `config` 导入即产生副作用：删除旧版本数据库文件、创建目录、复制内置封面。
+  Qt 进程与旧 GTK 进程若同时运行，可能互相删除旧版本 DB。
+- `repository.sync_library()` 只在检测到分区时裁剪数据库；但分区存在而
+  `wiithon_wrapper ls` 失败时不会清空游戏，只更新空间数据——需补回归测试。
+- 检测脚本 `wiithon_autodetectar*.sh` 中 wrapper 路径硬编码为
+  `/usr/share/wiithon/wiithon_wrapper`，从仓库直接运行无法探测。
+- `Juego`/`Particion` 构造器依赖 `;@;` 分隔的 3/7 字段，字段缺失靠异常兜底；
+  上游工具输出格式变化会静默跳过。
+- `wiitdb_schema` 使用 SQLAlchemy 2.0 的 legacy `session.query` API；升级需评估。
+- Qt 层刻意不导入 `core.py`，写操作落地时需把相关逻辑重写到 `repository`
+  或拆分 `core` 的 GTK 依赖，避免直接复用。
+- PySide6 未纳入打包依赖与 CI；跨线程数据库访问依赖“每线程独立 session”约定。
