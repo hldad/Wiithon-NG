@@ -45,7 +45,7 @@ make qt-check    # compileall + 无头冒烟
 本集成分支的预期结果：
 
 ```text
-249 passed
+274 passed
 ```
 
 - `tests/conftest.py` 会把 `HOME` 重定向到临时目录，避免污染 `~/.wiithon`
@@ -92,6 +92,10 @@ workflow `build-packages.yml` 保持独立，不在 CI 中构建包。
   同一批次重复文件、坏镜像/非 Wii 与缺失文件；提取前按
   `FORMATO_WBFS_SALIDA` 计算目标，阻止不可写、空间不足、FAT 4 GiB 与不可预测
   布局，成功后状态栏显示实际目标路径。
+- `tests/test_clone_convert_ui.py`：主窗口克隆/转换接线——克隆按 WBFS 源/目标
+  分区与 wrapper 可用性启用，目标选择、确认/取消、进度与取消、成功后刷新
+  目标分区并恢复克隆游戏选中；转换只提供受支持的格式对，覆盖确认与取消、
+  预检/执行失败提示、成功显示实际输出路径。
 - `tests/test_detect_paths.py`：检测链路回归——`wbfs/` 目录布局、含空格/引号
   的挂载点与检测脚本路径、缺空间数据的分区记录、`WIITHON_WRAPPER` 传递。
 - `tests/test_tasks_*.py`、`tests/test_progress.py`、`tests/test_device.py`：

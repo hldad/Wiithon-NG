@@ -211,8 +211,8 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   WBFS 布局，成功后状态栏显示该路径。`repository.py` 公开 API 未改动；
   新增 `tests/test_ui_precheck.py` 覆盖预检拒绝/重复跳过/提取目标不可写/已存在/
   成功路径提示；当时 `python -m pytest -q` 202 项全部通过。
-- 已知样例限制：旧 GTK 的批量复制/克隆、封面与磁盘图下载、WIITDB 导入、
-  RAR 解包添加、转换器、数据库格式化、拖放导入等尚未接入 Qt（见第 5 节 P2）。
+- 已知样例限制：旧 GTK 的封面与磁盘图下载、WIITDB 导入、RAR 解包添加、
+  数据库格式化、拖放导入等尚未接入 Qt（见第 5 节 P2）。
 
 - 翻译增量（`rewrite/i18n-zh-cn`）：`qt_app/i18n.py` 按 `APPLICATION_LANGUAGE`
   装载 `QTranslator`（`system` 跟随桌面 locale，`en` 用源文案，`zh_CN` 用
@@ -253,6 +253,24 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   路径未改动。新增 `tests/test_batch_actions.py` 覆盖多选状态、批量删除
   确认/取消、批量提取进度/整体取消/部分失败/覆盖确认；zh_CN 同步新增文案；
   当前 `python -m pytest -q` 249 项全部通过。
+
+- 克隆/转换接线（`rewrite/clone-convert-ui`）：菜单与工具栏新增“Clone 1:1…”
+  与“Convert image…”。克隆只对单个 WBFS 分区上的游戏启用，且必须存在另一个
+  WBFS 目标分区、`config.WBFS_APP` 可执行；目标用列表选择（设备、卷标、
+  剩余空间），先调用 `repository.clone_target()` 检查分区类型、同分区、
+  目标已有同一 IDGAME 与剩余空间，再确认复制量后经 `WriteWorker` 调用
+  `repository.clone_game()`，进度框显示工具输出的百分比并支持取消；
+  成功后按 `CloneResult.refresh_device` 把侧栏切到目标分区并刷新、恢复克隆
+  游戏的选中。转换先选镜像，再按 `CONVERT_FORMATS`（ISO→WBFS/WDF、
+  WBFS→ISO、WDF→ISO）给出输出格式，选目录后用
+  `repository.convert_target()` 预检工具缺失、不支持的格式对、已存在输出、
+  FAT 4 GiB 限制与剩余空间；已存在时确认覆盖后以 `overwrite=True` 重算，
+  成功后弹出 `ConvertResult.path` 实际输出路径。两个动作与任务队列、刷新、
+  其他写操作互斥，FAT32 只读 `wbfs/` 分区仍禁用。新增
+  `tests/test_clone_convert_ui.py` 覆盖动作启用规则、目标/格式选择、
+  确认与取消、覆盖确认、进度与取消、目标分区刷新、预检/执行失败提示与成功
+  路径回显；zh_CN 同步新增 20 条文案；当前 `python -m pytest -q` 274 项
+  全部通过。
 
 ## 9. 已知风险
 
