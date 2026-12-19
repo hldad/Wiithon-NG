@@ -241,7 +241,6 @@ if not SCRIPTS_DIR:
         SCRIPTS_DIR = WIITHON_FILES
 
 DETECTOR_WBFS = os.path.join(SCRIPTS_DIR, "wiithon_autodetectar.sh")
-DETECTOR_WBFS_LECTOR = os.path.join(SCRIPTS_DIR, "wiithon_autodetectar_lector.sh")
 DETECTOR_WBFS_FAT32 = os.path.join(SCRIPTS_DIR, "wiithon_autodetectar_fat32.sh")
 
 # Definido en libwbfs, longitud maxima de un titulo

@@ -13,7 +13,7 @@ FAT32 分区的 `wbfs/` 目录，并管理其中的游戏（重命名、删除�
 `libarchive`（`bsdtar`）。0.9.3 把 Qt 外壳迁入 `wiithon_ng/ui/`；0.9.4 把服务组
 （`repository`、`tasks`、`toolchain`、`archive`、`covers`、`device`、`progress`、
 `wiitdb_import`）迁入 `wiithon_ng/services/`，不建兼容 shim 也不改变行为。
-0.10.0 落地阶段 7 的 T0-T5：可选基准脚本（`scripts/benchmark.py`）、任务队列与
+0.10.0 落地阶段 7 的 T0-T5：可选基准脚本（0.12.1 清理时已删除）、任务队列与
 repository 共用的分区锁注册表、按字节上报进度且可取消的 FAT32 分块复制、移入可
 取消 worker 的目录扫描与添加预检、10 Hz 进度合并并保证最终 100%，以及写入 XDG
 state 目录的轮转 `proceso.log`。0.11.0 增加显式的跨设备并行开关（默认关闭、
@@ -21,14 +21,16 @@ state 目录的轮转 `proceso.log`。0.11.0 增加显式的跨设备并行开�
 退出码，作业报告字节数时附吞吐）。跨设备并行代码就绪，但在真机双盘验收通过前
 不启用。0.9.5 是文档与规划补丁：对照通用优化清单完成
 审计，把真实缺口（T0-T7）与性能/可观测性阶段写入
-[docs/TODO-pyside6.md](docs/TODO-pyside6.md) 与
-[docs/REFACTOR-PLAN.md](docs/REFACTOR-PLAN.md)，不改业务代码。
+[TODO-pyside6.md](TODO-pyside6.md) 与
+[REFACTOR-PLAN.md](REFACTOR-PLAN.md)，不改业务代码。
 0.9.2 把随包的只读资源目录从 `recursos/` 重命名为
 `resources/`（安装后位于 `/usr/share/wiithon-ng/resources/`）；0.9.1 让 `doc/`
-只保留发布元数据，把历史西语文档移到 `docs/history/`，并新增供 Python 工具使用的
-`pyproject.toml`（pytest 配置与项目元数据；Arch/Debian 打包方式不变）。版本号遵循
+只保留发布元数据，把历史西语文档移到 `docs/history/`（0.12.1 删除该目录，仅保留
+译者 credit `docs/TRANSLATORS`），并新增供 Python 工具使用的
+`pyproject.toml`（pytest 配置与项目元数据；Arch/Debian 打包方式不变）。0.12.1
+把仅维护者使用的本地文档与过期资源移出公开仓库，详见 `CHANGELOG.md`。版本号遵循
 语义化版本（`X.Y.Z`）。路线图与剩余工作见
-[docs/TODO-pyside6.md](docs/TODO-pyside6.md)。
+[TODO-pyside6.md](TODO-pyside6.md)。
 
 ## 功能
 
@@ -54,12 +56,12 @@ state 目录的轮转 `proceso.log`。0.11.0 增加显式的跨设备并行开�
 | `wiithon_ng/services/` | 无 GTK 服务层：数据访问、任务队列、toolchain、压缩包、封面、锁、进度与 WIITDB 导入 |
 | `wiithon_ng/core/` | 共享的无 GTK `config`、`util`、`wiitdb_schema`、XDG 与资源路径模块 |
 | `wiithon_ng/translations/` | Qt 翻译源与编译目录，仍位于包根 |
-| `scripts/` | 由 `config.DETECTOR_*` 解析的检测/调试脚本 |
+| `scripts/` | 由 `config.DETECTOR_*` 解析的检测脚本 |
 | `tests/` | pytest 套件（数据层、任务层、无头 UI） |
 | `packaging/arch/` | Arch `PKGBUILD` 与 `.SRCINFO` |
 | `packaging/debian/build-deb.sh` | Debian/Ubuntu `.deb` 构建脚本 |
-| `docs/` | 测试指南、重写 TODO、真机验收清单、重构方案，以及 `docs/history/` 下的历史西语文档 |
-| `doc/` | 运行时版本元数据（`VERSION`、`REVISION`）与 `LICENCIA` |
+| `docs/` | 测试指南、真机验收清单、库使用指南与译者 credit（`TRANSLATORS`） |
+| `doc/` | 运行时版本元数据（`VERSION`、`REVISION`） |
 | `pyproject.toml` | Python 项目元数据、运行/测试依赖与 pytest 配置 |
 
 ## 环境要求
@@ -203,7 +205,7 @@ make qt-check
 ```
 
 预期结果见 [docs/TESTING.md](docs/TESTING.md)（当前
-`QT_QPA_PLATFORM=offscreen python3 -m pytest -q` 为 `897 passed, 1 skipped`）。
+`QT_QPA_PLATFORM=offscreen python3 -m pytest -q` 为 `898 passed, 1 skipped`）。
 测试会隔离 `HOME` 与 XDG 目录（config/data/cache/state/runtime），不读写真实
 用户目录或旧 `~/.wiithon-ng`，也不依赖 GTK/PyGObject。真实 USB/WBFS/FAT32
 介质上的写操作、取消与失败恢复按
@@ -221,7 +223,7 @@ make qt-check
 ## 版本与发布
 
 - 版本号由 `doc/VERSION`（按 `doc/REVISION` 的修订号映射到版本）与
-  `doc/REVISION` 共同决定，当前为 `0.12.0`（revision `17`）。这两个文件是源码/
+  `doc/REVISION` 共同决定，当前为 `0.12.1`（revision `18`）。这两个文件是源码/
   应用版本的唯一事实来源；已安装核心分发优先使用 `importlib.metadata`，见
   [docs/LIBRARY.md](docs/LIBRARY.md)。`pyproject.toml` 的 `version` 只供 Python
   工具使用，在同一次发布
@@ -251,4 +253,4 @@ make qt-check
 Wiithon-NG 基于原 **Wiithon** 项目（<https://launchpad.net/wiithon>）的代码与设计，
 感谢原项目作者及所有贡献者的工作。本项目是独立延续的全新版本，采用
 GNU General Public License v3（GPLv3）发布；原项目的版权与许可信息保留在
-[doc/LICENCIA](doc/LICENCIA) 中。
+[LICENSE](LICENSE) 中，译者 credit 保留在 [docs/TRANSLATORS](docs/TRANSLATORS)。

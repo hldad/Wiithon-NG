@@ -1,6 +1,12 @@
 # --- Bazaar metadata (kept on disk, not tracked by git) ---
 /.bzr/
 
+# --- local-only maintainer documents (kept on disk, not tracked by git) ---
+/NOTES.md
+/AGENTS.md
+/TODO-pyside6.md
+/REFACTOR-PLAN.md
+
 # --- IDE / agent local state ---
 /.trae/
 /.vscode/

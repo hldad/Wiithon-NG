@@ -199,8 +199,7 @@ repository/task error that names the package to install; basic database reads,
 cover-cache path handling and WIITDB XML validation do not require them.
 
 Automatic partition discovery additionally uses the shell scripts
-`wiithon_autodetectar.sh`, `wiithon_autodetectar_fat32.sh` and, for some
-layouts, `wiithon_autodetectar_lector.sh`. Those scripts belong to the desktop
+`wiithon_autodetectar.sh` and `wiithon_autodetectar_fat32.sh`. Those scripts belong to the desktop
 application/source tree and are not installed by the core wheel. Set
 `WIITHON_NG_SCRIPTS_DIR` **before importing** Wiithon-NG to point at the
 application's `scripts/` directory (for example

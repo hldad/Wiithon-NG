@@ -68,10 +68,10 @@ EOF
 	# herramientas externas: wwt/wit/wdf llegan con el paquete 'wit' y bsdtar
 	# con 'libarchive', ambos en depends; el paquete ya no compila helpers.
 
-	# scripts de autodeteccion y depuracion (config los busca en scripts/)
+	# scripts de autodeteccion (config los busca en scripts/)
 	install -dm755 "${pkgdir}/usr/share/${pkgname}/scripts"
-	install -m755 scripts/wiithon_autodetectar.sh scripts/wiithon_autodetectar_lector.sh \
-		scripts/wiithon_autodetectar_fat32.sh scripts/wiithon_debug.sh \
+	install -m755 scripts/wiithon_autodetectar.sh \
+		scripts/wiithon_autodetectar_fat32.sh \
 		"${pkgdir}/usr/share/${pkgname}/scripts/"
 
 	# resources (imagenes, iconos)
@@ -84,11 +84,10 @@ EOF
 	install -m644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
 	install -m644 doc/VERSION doc/REVISION "${pkgdir}/usr/share/doc/${pkgname}/"
 	chmod 755 "${pkgdir}/usr/share/${pkgname}/doc/VERSION"
-	install -m644 docs/history/TRANSLATORS "${pkgdir}/usr/share/doc/${pkgname}/"
+	install -m644 docs/TRANSLATORS "${pkgdir}/usr/share/doc/${pkgname}/"
 
 	# iconos y acceso directo
 	install -m644 resources/icons/wiithon-ng.png "${pkgdir}/usr/share/pixmaps/wiithon-ng.png"
 	install -m644 resources/icons/wiithon-ng.svg "${pkgdir}/usr/share/pixmaps/wiithon-ng.svg"
-	install -m644 resources/icons/wiithon-ng.xpm "${pkgdir}/usr/share/pixmaps/wiithon-ng.xpm"
 	install -m644 wiithon-ng.desktop "${pkgdir}/usr/share/applications/wiithon-ng.desktop"
 }

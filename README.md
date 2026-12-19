@@ -7,7 +7,7 @@ to a WBFS partition or to the `wbfs/` directory of a FAT32 partition, and
 manages the games stored there (rename, delete, extract, clone, covers and
 metadata).
 
-Current version **0.12.0**. The application is a single **PySide6** desktop
+Current version **0.12.1**. The application is a single **PySide6** desktop
 program: `wiithon_ng.py` is the only entry point and nothing in the project
 depends on GTK. The GTK3 interface and the old command line were retired in
 0.5; the shared business layer moved to `wiithon_ng/core/` in 0.6. Since 0.9.0
@@ -17,8 +17,8 @@ the Wii tooling is no longer vendored:
 `wiithon_ng/ui/`; 0.9.4 moved the service group (`repository`, `tasks`,
 `toolchain`, `archive`, `covers`, `device`, `progress`, `wiitdb_import`) into
 `wiithon_ng/services/`, with no compatibility shims or behaviour changes.
-0.10.0 implements the phase 7 work items T0-T5: an opt-in benchmark
-(`scripts/benchmark.py`), one partition-lock registry shared by the task queue
+0.10.0 implements the phase 7 work items T0-T5: an opt-in benchmark script
+(removed again in the 0.12.1 cleanup), one partition-lock registry shared by the task queue
 and the repository, chunked cancellable FAT32 copies with byte progress, the
 folder scan and add pre-check moved to a cancellable worker, progress
 coalescing at 10 Hz with a guaranteed final 100 %, and a rotating `proceso.log`
@@ -30,15 +30,18 @@ code-ready but waits for the real two-drive acceptance before it is enabled.
 0.9.5 was the documentation and planning patch
 that audited the project against a generic optimisation checklist and recorded
 the real gaps (T0-T7) plus the performance/observability phase in
-[docs/TODO-pyside6.md](docs/TODO-pyside6.md) and
-[docs/REFACTOR-PLAN.md](docs/REFACTOR-PLAN.md) without touching business code.
+[TODO-pyside6.md](TODO-pyside6.md) and
+[REFACTOR-PLAN.md](REFACTOR-PLAN.md) without touching business code.
 0.9.2 renames the bundled read-only assets from `recursos/` to `resources/`
 (the installed copy lives in `/usr/share/wiithon-ng/resources/`); 0.9.1 kept
 `doc/` for release metadata only, moved the historical Spanish documents to
-`docs/history/`, and added a `pyproject.toml` for Python tooling (pytest
+`docs/history/` (deleted in 0.12.1, which keeps the translator credit as
+`docs/TRANSLATORS`), and added a `pyproject.toml` for Python tooling (pytest
 configuration and project metadata; Arch/Debian packaging is unchanged).
+0.12.1 removes the maintainer-only notes and the obsolete bundled assets from
+the public repository (see `CHANGELOG.md`).
 Versions follow Semantic Versioning (`X.Y.Z`). The roadmap and
-remaining work are tracked in [docs/TODO-pyside6.md](docs/TODO-pyside6.md).
+remaining work are tracked in [TODO-pyside6.md](TODO-pyside6.md).
 
 ## Features
 
@@ -69,12 +72,12 @@ remaining work are tracked in [docs/TODO-pyside6.md](docs/TODO-pyside6.md).
 | `wiithon_ng/services/` | GTK-free services: data access, task queue, toolchain, archive, covers, locks, progress and WIITDB import |
 | `wiithon_ng/core/` | Shared, GTK-free `config`, `util`, `wiitdb_schema`, XDG and resource-path modules |
 | `wiithon_ng/translations/` | Qt translation source and compiled catalogue; stays at the package root |
-| `scripts/` | Detection/debug scripts resolved by `config.DETECTOR_*` |
+| `scripts/` | Detection scripts resolved by `config.DETECTOR_*` |
 | `tests/` | pytest suite (data layer, task layer, headless UI) |
 | `packaging/arch/` | Arch `PKGBUILD` and `.SRCINFO` |
 | `packaging/debian/build-deb.sh` | Debian/Ubuntu `.deb` build script |
-| `docs/` | Testing guide, rewrite TODO, hardware acceptance checklist, refactor plan, and the historical Spanish documents in `docs/history/` |
-| `doc/` | Runtime version metadata (`VERSION`, `REVISION`) and `LICENCIA` |
+| `docs/` | Testing guide, hardware acceptance checklist, library guide and the translator credit (`TRANSLATORS`) |
+| `doc/` | Runtime version metadata (`VERSION`, `REVISION`) |
 | `pyproject.toml` | Python project metadata, runtime/test dependencies and pytest configuration |
 
 ## Requirements
@@ -232,7 +235,7 @@ make qt-check
 
 Expected results are documented in [docs/TESTING.md](docs/TESTING.md)
 (currently `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` reports
-`897 passed, 1 skipped`). The tests isolate `HOME` and the XDG directories
+`898 passed, 1 skipped`). The tests isolate `HOME` and the XDG directories
 (config/data/cache/state/runtime), so they never read or write the real user
 directories or the old `~/.wiithon-ng`; they also run without GTK/PyGObject.
 Write operations, cancellation and failure recovery on real USB/WBFS/FAT32 media
@@ -255,7 +258,7 @@ are verified manually according to
 
 - The version is derived from `doc/VERSION` (which maps the revision number in
   `doc/REVISION` to a version) together with `doc/REVISION`; the current one is
-  `0.12.0` (revision `17`). These two files are the single source of truth for
+  `0.12.1` (revision `18`). These two files are the single source of truth for
   source/application versioning; installed core distributions prefer
   `importlib.metadata` as described in [docs/LIBRARY.md](docs/LIBRARY.md). The
   `version` field in `pyproject.toml` only feeds Python tooling and is kept in
@@ -291,4 +294,5 @@ Wiithon-NG is based on the code and design of the original **Wiithon** project
 (<https://launchpad.net/wiithon>); thanks to the original authors and all
 contributors. This project is a new, independently continued version released
 under the GNU General Public License v3 (GPLv3); the copyright and license
-notices of the original project are kept in [doc/LICENCIA](doc/LICENCIA).
+notices of the original project are kept in [LICENSE](LICENSE) and the
+translator credit in [docs/TRANSLATORS](docs/TRANSLATORS).

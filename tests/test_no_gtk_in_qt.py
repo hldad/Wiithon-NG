@@ -6,8 +6,8 @@
 Wiithon-NG 0.5 retired the GTK/CLI front-end, so no Python source of the
 application (Qt shell, shared layer, tests and build scripts) may import
 ``gi``/``gtk``/``gobject``/``pango``/``gi_compat`` or the removed ``legacy``
-package.  ``resources/nautilus-wiithon-ng-extension`` is a bundled GNOME desktop
-integration, not part of the application, and is the only excluded tree.
+package.  The bundled GNOME Files extension was deleted in 0.12.1, so the scan
+has no excluded tree any more.
 '''
 
 import ast
@@ -20,9 +20,6 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 EXCLUDED_DIRS = {'__pycache__', '.git', '.pytest_cache', '.venv', 'node_modules'}
-# GNOME Files extension shipped under resources/: it is a desktop integration,
-# never imported by Wiithon-NG, and it does need PyGObject.
-EXCLUDED_TREES = {'resources'}
 GTK_MODULES = {'gi', 'gtk', 'gobject', 'pango', 'gi_compat'}
 REMOVED_PACKAGE = 'legacy'
 REMOVED_PATHS = (
@@ -33,6 +30,7 @@ REMOVED_PATHS = (
     'debian',
     'python2_pkgs',
     'wiithon_extract.sh',
+    os.path.join('resources', 'nautilus-wiithon-ng-extension'),
 )
 RETIRED_REFERENCES = (
     'wiithon_extract.sh',
@@ -56,8 +54,6 @@ def _sources():
     for path in sorted(ROOT.rglob('*.py')):
         relative = path.relative_to(ROOT)
         if any(part in EXCLUDED_DIRS for part in relative.parts):
-            continue
-        if relative.parts and relative.parts[0] in EXCLUDED_TREES:
             continue
         paths.append(path)
     return paths

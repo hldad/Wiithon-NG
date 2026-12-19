@@ -115,13 +115,16 @@ def test_pkgbuild_metadata_matches_the_qt_only_layout():
     assert 'python-sqlalchemy' in srcinfo
 
 
-def test_packaging_ships_the_translators_file_from_docs_history():
-    '''``doc/`` 只保留版本/许可元数据，历史文档的安装来源改为 docs/history。'''
+def test_packaging_ships_the_translators_file_from_docs():
+    '''``doc/`` 只保留版本元数据，译者 credit 的安装来源是 docs/TRANSLATORS。'''
     for path in (MAKEFILE, PKGBUILD, DEB_SCRIPT):
         source = path.read_text(encoding='utf-8')
-        assert 'docs/history/TRANSLATORS' in source, path
+        assert 'docs/TRANSLATORS' in source, path
+        assert 'docs/history' not in source, path
         assert 'doc/TRANSLATORS' not in source, path
+    assert (ROOT / 'docs' / 'TRANSLATORS').is_file()
     assert not (ROOT / 'doc' / 'TRANSLATORS').exists()
+    assert not (ROOT / 'docs' / 'history').exists()
 
 
 def test_makefile_and_deb_layout_match_the_pkgbuild():
@@ -178,11 +181,27 @@ def test_config_resolves_the_detector_scripts():
     '''``config`` 必须把检测脚本解析到 ``scripts/`` 目录。'''
     assert not hasattr(config, 'LOADING_APP'), (
         'config.LOADING_APP belonged to the retired GTK splash window')
-    for name in ('DETECTOR_WBFS', 'DETECTOR_WBFS_LECTOR',
-                 'DETECTOR_WBFS_FAT32'):
+    assert not hasattr(config, 'DETECTOR_WBFS_LECTOR'), (
+        'DETECTOR_WBFS_LECTOR retired with the legacy CLI in 0.12.1')
+    for name in ('DETECTOR_WBFS', 'DETECTOR_WBFS_FAT32'):
         path = Path(getattr(config, name))
         assert path.parent == ROOT / 'scripts', path
         assert path.is_file(), path
+
+
+def test_packagers_drop_the_retired_desktop_assets():
+    '''0.12.1 删除的辅助脚本/图标不再出现在三个打包入口里。'''
+    for path in (MAKEFILE, PKGBUILD, DEB_SCRIPT):
+        source = path.read_text(encoding='utf-8')
+        for retired in ('wiithon_debug.sh', 'wiithon_autodetectar_lector.sh',
+                        'wiithon-ng.xpm', 'donate.html', 'doc/LICENCIA',
+                        'docs/history', 'benchmark.py'):
+            assert retired not in source, '%s still ships %s' % (
+                path.relative_to(ROOT).as_posix(), retired)
+        assert 'docs/TRANSLATORS' in source, path
+        assert 'LICENSE' in source, path
+        assert 'resources/imagenes/accesorio' in source or \
+            'cp -a resources' in source or 'cp -a "$REPO_ROOT/resources"' in source
 
 
 def test_packages_depend_on_the_system_wii_tooling():

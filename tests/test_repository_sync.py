@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 # -*- coding: utf-8 -*-
 
-'''Regression tests for repository.sync_library() (docs/TODO-pyside6.md §9).
+'''Regression tests for repository.sync_library() (TODO-pyside6.md §9).
 
 Both test styles are kept: a detected partition whose ``ls`` command fails must
 keep the games already stored in the database; only a successful listing may

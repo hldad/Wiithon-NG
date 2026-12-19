@@ -3,7 +3,7 @@
 
 '''Headless smoke tests for the PySide6 shell.
 
-Mirrors the snippet documented in docs/TODO-pyside6.md section 6: build the
+Mirrors the snippet documented in TODO-pyside6.md section 6: build the
 main window, wait for the refresh thread to finish, then check the empty state
 and a populated library. Always run with QT_QPA_PLATFORM=offscreen.
 '''

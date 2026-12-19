@@ -70,23 +70,19 @@ copy_archives: making_directories
 
 	cp resources/icons/wiithon-ng.png $(DESTDIR)/usr/share/pixmaps
 	cp resources/icons/wiithon-ng.svg $(DESTDIR)/usr/share/pixmaps
-	cp resources/icons/wiithon-ng.xpm $(DESTDIR)/usr/share/pixmaps
 	@# config.ICONO reads <root>/resources/icons, like the Arch and deb packages
 	cp -a resources/icons $(DESTDIR)$(PREFIX)/share/wiithon-ng/resources/
 
 	cp resources/imagenes/*.png $(DESTDIR)$(PREFIX)/share/wiithon-ng/resources/imagenes
-	cp resources/imagenes/*.gif $(DESTDIR)$(PREFIX)/share/wiithon-ng/resources/imagenes
 	cp resources/imagenes/accesorio/*.jpg $(DESTDIR)$(PREFIX)/share/wiithon-ng/resources/imagenes/accesorio
-	cp resources/donate.html $(DESTDIR)$(PREFIX)/share/wiithon-ng/resources
 
 	cp resources/caratulas_fix/*.png $(DESTDIR)$(PREFIX)/share/wiithon-ng/resources/imagenes/caratulas
 	cp resources/discos_fix/*.png $(DESTDIR)$(PREFIX)/share/wiithon-ng/resources/imagenes/discos
 
 	cp LICENSE $(DESTDIR)/usr/share/doc/wiithon-ng
-	cp doc/LICENCIA $(DESTDIR)/usr/share/doc/wiithon-ng
 	cp doc/VERSION $(DESTDIR)/usr/share/doc/wiithon-ng
 	cp doc/REVISION $(DESTDIR)/usr/share/doc/wiithon-ng
-	cp docs/history/TRANSLATORS $(DESTDIR)/usr/share/doc/wiithon-ng
+	cp docs/TRANSLATORS $(DESTDIR)/usr/share/doc/wiithon-ng
 
 	cp wiithon-ng.desktop $(DESTDIR)/usr/share/applications/
 
@@ -97,7 +93,6 @@ copy_archives: making_directories
 set_permisses:
 	chmod 755 $(DESTDIR)$(PREFIX)/share/wiithon-ng/wiithon_ng.py
 	chmod 755 $(DESTDIR)$(PREFIX)/share/wiithon-ng/scripts/wiithon_autodetectar*.sh
-	chmod 755 $(DESTDIR)$(PREFIX)/share/wiithon-ng/scripts/wiithon_debug.sh
 
 	chmod 644 $(DESTDIR)$(PREFIX)/share/wiithon-ng/resources/imagenes/*.png
 	chmod 644 $(DESTDIR)$(PREFIX)/share/wiithon-ng/resources/icons/*
@@ -149,9 +144,7 @@ delete_archives_installation:
 	-$(RM) -R $(PREFIX)/share/wiithon-ng/wiithon_ng
 	-$(RM) -R $(PREFIX)/share/wiithon-ng/scripts
 	-$(RM) $(PREFIX)/share/wiithon-ng/resources/imagenes/*.png
-	-$(RM) $(PREFIX)/share/wiithon-ng/resources/imagenes/*.gif
 	-$(RM) $(PREFIX)/share/wiithon-ng/resources/imagenes/accesorio/*.jpg
-	-$(RM) $(PREFIX)/share/wiithon-ng/resources/donate.html
 	-$(RM) -R $(PREFIX)/share/wiithon-ng/resources/icons
 	-rmdir $(PREFIX)/share/wiithon-ng/resources/imagenes/accesorio/
 
@@ -159,7 +152,6 @@ delete_archives_installation:
 
 	-$(RM) /usr/share/pixmaps/wiithon-ng.png
 	-$(RM) /usr/share/pixmaps/wiithon-ng.svg
-	-$(RM) /usr/share/pixmaps/wiithon-ng.xpm
 
 postrm:
 	-$(RM) /usr/share/doc/wiithon-ng/*

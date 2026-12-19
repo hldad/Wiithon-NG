@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 # -*- coding: utf-8 -*-
 
-'''Regression tests for empty-FAT32 detection (P0, docs/TODO-pyside6.md).
+'''Regression tests for empty-FAT32 detection (P0, TODO-pyside6.md).
 
 `detect_wbfs_folders` only lists FAT drives that already hold games under
 `<mount>/wbfs`, so a freshly formatted USB drive (empty FAT32) never reached
