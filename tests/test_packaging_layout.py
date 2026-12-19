@@ -112,7 +112,7 @@ def test_makefile_and_deb_layout_match_the_pkgbuild():
     assert 'scripts/wiithon_autodetectar*.sh' in makefile
     assert '$(PYTHON) wiithon_ng.py' in makefile
     for retired in ('legacy', 'wiithon_ng_gtk', 'wiithon_extract.sh',
-                    'python2_pkgs', 'recursos/glade', 'po/locale', 'po/man'):
+                    'python2_pkgs', 'resources/glade', 'po/locale', 'po/man'):
         assert retired not in makefile, 'Makefile still ships %s' % retired
 
     deb = DEB_SCRIPT.read_text(encoding='utf-8')
@@ -124,6 +124,31 @@ def test_makefile_and_deb_layout_match_the_pkgbuild():
     for retired in ('legacy', 'wiithon_ng_gtk', 'wiithon-ng-gtk',
                     'wiithon_extract.sh', 'python3-gi', 'gir1.2-gtk-3.0'):
         assert retired not in deb, 'build-deb.sh still ships %s' % retired
+
+
+def test_packagers_install_the_renamed_resources_tree():
+    '''``recursos/`` -> ``resources/`` (0.9.2) in all three packagers.'''
+    makefile = MAKEFILE.read_text(encoding='utf-8')
+    pkgbuild = PKGBUILD.read_text(encoding='utf-8')
+    deb = DEB_SCRIPT.read_text(encoding='utf-8')
+    for path, source in ((MAKEFILE, makefile), (PKGBUILD, pkgbuild),
+                         (DEB_SCRIPT, deb)):
+        assert 'recursos' not in source, (
+            '%s still installs the old recursos/ tree' % path.name)
+        assert 'resources' in source, path.name
+
+    assert 'cp -a resources "${pkgdir}/usr/share/${pkgname}/"' in pkgbuild
+    assert 'find "${pkgdir}/usr/share/${pkgname}/resources"' in pkgbuild
+    assert 'resources/icons/wiithon-ng.png' in pkgbuild
+    assert 'cp -a "$REPO_ROOT/resources" "$ROOT/usr/share/wiithon-ng/"' in deb
+    assert 'find "$ROOT/usr/share/wiithon-ng/resources"' in deb
+    assert '"$REPO_ROOT/resources/icons/wiithon-ng.png"' in deb
+    assert '$(PREFIX)/share/wiithon-ng/resources/imagenes' in makefile
+    assert 'cp resources/icons/wiithon-ng.png' in makefile
+    # config.ICONO reads <root>/resources/icons, so the Makefile install has to
+    # ship the icons inside the resource root as well (PKGBUILD/deb copy -a).
+    assert ('cp -a resources/icons '
+            '$(DESTDIR)$(PREFIX)/share/wiithon-ng/resources/') in makefile
 
 
 def test_config_resolves_the_detector_scripts():

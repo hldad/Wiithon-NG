@@ -17,7 +17,7 @@ from wiithon_ng.core import config
 ICON_WIDTH = 32
 ICON_HEIGHT = 44
 PLACEHOLDER_IMAGE = os.path.join(
-    config.WIITHON_FILES_RECURSOS_IMAGENES, 'caratula.png')
+    config.WIITHON_FILES_RESOURCES_IMAGENES, 'caratula.png')
 
 
 class GameTableModel(QAbstractTableModel):

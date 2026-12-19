@@ -53,13 +53,13 @@ making_directories:
 	@mkdir -p $(DESTDIR)/usr/share/applications
 	@mkdir -p $(DESTDIR)/usr/share/doc/wiithon-ng
 	@mkdir -p $(DESTDIR)$(PREFIX)/share/wiithon-ng
-	@mkdir -p $(DESTDIR)$(PREFIX)/share/wiithon-ng/recursos/imagenes
-	@mkdir -p $(DESTDIR)$(PREFIX)/share/wiithon-ng/recursos/imagenes/accesorio
-	@mkdir -p $(DESTDIR)$(PREFIX)/share/wiithon-ng/recursos/imagenes/caratulas
-	@mkdir -p $(DESTDIR)$(PREFIX)/share/wiithon-ng/recursos/imagenes/discos
-	@mkdir -p $(DESTDIR)$(PREFIX)/share/wiithon-ng/recursos/imagenes/caratulas/3d
-	@mkdir -p $(DESTDIR)$(PREFIX)/share/wiithon-ng/recursos/imagenes/caratulas/total
-	@mkdir -p $(DESTDIR)$(PREFIX)/share/wiithon-ng/recursos/imagenes/discos/custom
+	@mkdir -p $(DESTDIR)$(PREFIX)/share/wiithon-ng/resources/imagenes
+	@mkdir -p $(DESTDIR)$(PREFIX)/share/wiithon-ng/resources/imagenes/accesorio
+	@mkdir -p $(DESTDIR)$(PREFIX)/share/wiithon-ng/resources/imagenes/caratulas
+	@mkdir -p $(DESTDIR)$(PREFIX)/share/wiithon-ng/resources/imagenes/discos
+	@mkdir -p $(DESTDIR)$(PREFIX)/share/wiithon-ng/resources/imagenes/caratulas/3d
+	@mkdir -p $(DESTDIR)$(PREFIX)/share/wiithon-ng/resources/imagenes/caratulas/total
+	@mkdir -p $(DESTDIR)$(PREFIX)/share/wiithon-ng/resources/imagenes/discos/custom
 
 copy_archives: making_directories
 
@@ -67,17 +67,19 @@ copy_archives: making_directories
 	cp -a wiithon_ng $(DESTDIR)$(PREFIX)/share/wiithon-ng/
 	cp -a scripts $(DESTDIR)$(PREFIX)/share/wiithon-ng/
 
-	cp recursos/icons/wiithon-ng.png $(DESTDIR)/usr/share/pixmaps
-	cp recursos/icons/wiithon-ng.svg $(DESTDIR)/usr/share/pixmaps
-	cp recursos/icons/wiithon-ng.xpm $(DESTDIR)/usr/share/pixmaps
+	cp resources/icons/wiithon-ng.png $(DESTDIR)/usr/share/pixmaps
+	cp resources/icons/wiithon-ng.svg $(DESTDIR)/usr/share/pixmaps
+	cp resources/icons/wiithon-ng.xpm $(DESTDIR)/usr/share/pixmaps
+	@# config.ICONO reads <root>/resources/icons, like the Arch and deb packages
+	cp -a resources/icons $(DESTDIR)$(PREFIX)/share/wiithon-ng/resources/
 
-	cp recursos/imagenes/*.png $(DESTDIR)$(PREFIX)/share/wiithon-ng/recursos/imagenes
-	cp recursos/imagenes/*.gif $(DESTDIR)$(PREFIX)/share/wiithon-ng/recursos/imagenes
-	cp recursos/imagenes/accesorio/*.jpg $(DESTDIR)$(PREFIX)/share/wiithon-ng/recursos/imagenes/accesorio
-	cp recursos/donate.html $(DESTDIR)$(PREFIX)/share/wiithon-ng/recursos
+	cp resources/imagenes/*.png $(DESTDIR)$(PREFIX)/share/wiithon-ng/resources/imagenes
+	cp resources/imagenes/*.gif $(DESTDIR)$(PREFIX)/share/wiithon-ng/resources/imagenes
+	cp resources/imagenes/accesorio/*.jpg $(DESTDIR)$(PREFIX)/share/wiithon-ng/resources/imagenes/accesorio
+	cp resources/donate.html $(DESTDIR)$(PREFIX)/share/wiithon-ng/resources
 
-	cp recursos/caratulas_fix/*.png $(DESTDIR)$(PREFIX)/share/wiithon-ng/recursos/imagenes/caratulas
-	cp recursos/discos_fix/*.png $(DESTDIR)$(PREFIX)/share/wiithon-ng/recursos/imagenes/discos
+	cp resources/caratulas_fix/*.png $(DESTDIR)$(PREFIX)/share/wiithon-ng/resources/imagenes/caratulas
+	cp resources/discos_fix/*.png $(DESTDIR)$(PREFIX)/share/wiithon-ng/resources/imagenes/discos
 
 	cp LICENSE $(DESTDIR)/usr/share/doc/wiithon-ng
 	cp doc/LICENCIA $(DESTDIR)/usr/share/doc/wiithon-ng
@@ -96,14 +98,15 @@ set_permisses:
 	chmod 755 $(DESTDIR)$(PREFIX)/share/wiithon-ng/scripts/wiithon_autodetectar*.sh
 	chmod 755 $(DESTDIR)$(PREFIX)/share/wiithon-ng/scripts/wiithon_debug.sh
 
-	chmod 644 $(DESTDIR)$(PREFIX)/share/wiithon-ng/recursos/imagenes/*.png
+	chmod 644 $(DESTDIR)$(PREFIX)/share/wiithon-ng/resources/imagenes/*.png
+	chmod 644 $(DESTDIR)$(PREFIX)/share/wiithon-ng/resources/icons/*
 	chmod 644 $(DESTDIR)/usr/share/applications/wiithon-ng.desktop
 
-	chmod 777 $(DESTDIR)$(PREFIX)/share/wiithon-ng/recursos/imagenes/caratulas
-	chmod 777 $(DESTDIR)$(PREFIX)/share/wiithon-ng/recursos/imagenes/discos
-	chmod 777 $(DESTDIR)$(PREFIX)/share/wiithon-ng/recursos/imagenes/caratulas/3d
-	chmod 777 $(DESTDIR)$(PREFIX)/share/wiithon-ng/recursos/imagenes/caratulas/total
-	chmod 777 $(DESTDIR)$(PREFIX)/share/wiithon-ng/recursos/imagenes/discos/custom
+	chmod 777 $(DESTDIR)$(PREFIX)/share/wiithon-ng/resources/imagenes/caratulas
+	chmod 777 $(DESTDIR)$(PREFIX)/share/wiithon-ng/resources/imagenes/discos
+	chmod 777 $(DESTDIR)$(PREFIX)/share/wiithon-ng/resources/imagenes/caratulas/3d
+	chmod 777 $(DESTDIR)$(PREFIX)/share/wiithon-ng/resources/imagenes/caratulas/total
+	chmod 777 $(DESTDIR)$(PREFIX)/share/wiithon-ng/resources/imagenes/discos/custom
 
 	@echo "=================================================================="
 	@echo "Permisses OK"
@@ -144,11 +147,12 @@ delete_archives_installation:
 	-$(RM) $(PREFIX)/share/wiithon-ng/*.pyc
 	-$(RM) -R $(PREFIX)/share/wiithon-ng/wiithon_ng
 	-$(RM) -R $(PREFIX)/share/wiithon-ng/scripts
-	-$(RM) $(PREFIX)/share/wiithon-ng/recursos/imagenes/*.png
-	-$(RM) $(PREFIX)/share/wiithon-ng/recursos/imagenes/*.gif
-	-$(RM) $(PREFIX)/share/wiithon-ng/recursos/imagenes/accesorio/*.jpg
-	-$(RM) $(PREFIX)/share/wiithon-ng/recursos/donate.html
-	-rmdir $(PREFIX)/share/wiithon-ng/recursos/imagenes/accesorio/
+	-$(RM) $(PREFIX)/share/wiithon-ng/resources/imagenes/*.png
+	-$(RM) $(PREFIX)/share/wiithon-ng/resources/imagenes/*.gif
+	-$(RM) $(PREFIX)/share/wiithon-ng/resources/imagenes/accesorio/*.jpg
+	-$(RM) $(PREFIX)/share/wiithon-ng/resources/donate.html
+	-$(RM) -R $(PREFIX)/share/wiithon-ng/resources/icons
+	-rmdir $(PREFIX)/share/wiithon-ng/resources/imagenes/accesorio/
 
 	-$(RM) /usr/share/applications/wiithon-ng.desktop
 
@@ -169,15 +173,15 @@ uninstall: delete_archives_installation postrm
 
 purge: uninstall
 	@WIITHON_NG_CONFIG_AUTOINIT=0 $(PYTHON) -c 'import shutil; from wiithon_ng.core import xdg_paths as paths; [shutil.rmtree(paths.resolve_xdg_dir(kind), ignore_errors=True) for kind in ("config", "data", "cache", "state", "runtime")]'
-	-$(RM) $(PREFIX)/share/wiithon-ng/recursos/imagenes/caratulas/*.png
-	-$(RM) $(PREFIX)/share/wiithon-ng/recursos/imagenes/discos/*.png
-	-$(RM) $(PREFIX)/share/wiithon-ng/recursos/imagenes/caratulas/3d/*.png
-	-$(RM) $(PREFIX)/share/wiithon-ng/recursos/imagenes/caratulas/total/*.png
-	-$(RM) $(PREFIX)/share/wiithon-ng/recursos/imagenes/discos/custom/*.png
-	-rmdir $(PREFIX)/share/wiithon-ng/recursos/imagenes/caratulas
-	-rmdir $(PREFIX)/share/wiithon-ng/recursos/imagenes/discos
-	-rmdir $(PREFIX)/share/wiithon-ng/recursos/imagenes
-	-rmdir $(PREFIX)/share/wiithon-ng/recursos
+	-$(RM) $(PREFIX)/share/wiithon-ng/resources/imagenes/caratulas/*.png
+	-$(RM) $(PREFIX)/share/wiithon-ng/resources/imagenes/discos/*.png
+	-$(RM) $(PREFIX)/share/wiithon-ng/resources/imagenes/caratulas/3d/*.png
+	-$(RM) $(PREFIX)/share/wiithon-ng/resources/imagenes/caratulas/total/*.png
+	-$(RM) $(PREFIX)/share/wiithon-ng/resources/imagenes/discos/custom/*.png
+	-rmdir $(PREFIX)/share/wiithon-ng/resources/imagenes/caratulas
+	-rmdir $(PREFIX)/share/wiithon-ng/resources/imagenes/discos
+	-rmdir $(PREFIX)/share/wiithon-ng/resources/imagenes
+	-rmdir $(PREFIX)/share/wiithon-ng/resources
 	-rmdir $(PREFIX)/share/wiithon-ng
 	@echo "=================================================================="
 	@echo "Uninstall OK & all clean (purge covers & disc-art ...)"

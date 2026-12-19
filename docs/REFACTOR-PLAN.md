@@ -11,9 +11,9 @@
 > compatibility shims**; the original GTK migration instructions below are
 > historical. Each phase section records its status and deviations.
 > Phase 6 (incremental tidy-up) started in 0.9.1: items 1-2 (`doc/` vs
-> `docs/history/` split and `pyproject.toml`) are applied; items 3-4
-> (`recursos/` rename and the `ui/`/`services/` split) are **not started** and
-> keep their risk notes.
+> `docs/history/` split and `pyproject.toml`) are applied; item 3
+> (`recursos/` → `resources/`) is applied in 0.9.2; item 4 (the `ui/`/
+> `services/` split) is **not started** and keeps its risk notes.
 > Chinese translation follows the English part: see [§11](#11-中文版).
 
 **Part I — English**
@@ -217,7 +217,10 @@ recursos/                     # keep the name: it is referenced by config, gui, 
 doc/ docs/ packaging/ tests/ po/ Makefile
 ```
 
-The root then contains only the entry point plus build/meta files.
+The root then contains only the entry point plus build/meta files. The layout
+sketch above is the plan as written for 0.4; the tree that actually shipped
+uses `resources/` instead of `recursos/` (renamed in 0.9.2) and no longer has
+`legacy/`, `po/` or `debian/`.
 
 Three prerequisites come from the code itself:
 
@@ -411,9 +414,10 @@ reopened and completed in 0.6 as recorded above.
 
 ### Phase 6 — incremental tidy-up (0.9.1 onwards)
 
-**Status: items 1-2 done in 0.9.1; items 3-4 not started.** The user asked for a
-first small batch, explicitly **without** renaming `recursos/` and **without**
-splitting `wiithon_ng/` into `ui/`/`services/` in this round.
+**Status: items 1-2 done in 0.9.1, item 3 done in 0.9.2; item 4 not started.**
+The user asked for small batches: the first one explicitly skipped renaming
+`recursos/` and splitting `wiithon_ng/` into `ui/`/`services/`; the second one
+did the rename only, leaving the module split for a later batch.
 
 1. **Separate `doc/` from `docs/` — done in 0.9.1.** `doc/` now holds only
    release metadata: `VERSION`, `REVISION` and `LICENCIA`. The eleven
@@ -438,15 +442,23 @@ splitting `wiithon_ng/` into `ui/`/`services/` in this round.
    if they drift, so the release bump updates both.
    - Risk (closed for this batch): moving the pytest configuration could change
      collection roots; `testpaths = ["tests"]` keeps the same 785 cases.
-3. **Rename `recursos/` to `resources/` — not started.** Risks to resolve
-   before moving: every resource address (images, icons, covers, the GNOME
-   Files extension) is derived from `wiithon_ng.core.paths` plus relative paths
-   in `covers.py`/`cover_ui.py`/`theme.py`; the three packagers copy
-   `recursos/` into `/usr/share/wiithon-ng/recursos`; and
-   `resources/nautilus-wiithon-ng-extension/` is an independent extension.
-   A rename must not touch any XDG user directory (config, data/DB, cache
-   covers, state/logs) and needs a layout test that fails on a half-renamed
-   tree before the move.
+3. **Rename `recursos/` to `resources/` — done in 0.9.2.** The tree moved with
+   `git mv`, so `icons`, `imagenes`, `caratulas_fix`, `discos_fix`,
+   `donate.html` and `nautilus-wiithon-ng-extension` keep their contents and
+   history. `wiithon_ng/core/paths.py` now anchors the root on `resources/`
+   (`RESOURCES_DIR`), `config` renamed `WIITHON_FILES_RECURSOS*` to
+   `WIITHON_FILES_RESOURCES*`, and `models.PLACEHOLDER_IMAGE` plus
+   `config.ICONO` follow it. The `Makefile`, `PKGBUILD` and `build-deb.sh`
+   install `/usr/share/wiithon-ng/resources/`; `.github/workflows/` and
+   `scripts/` referenced no resource directory and needed no edit. No XDG user
+   directory was touched: covers stay in the cache root and the database in the
+   data root, and nothing is copied into the source tree. `tests/` gained a
+   source-tree assertion, a staged `<prefix>/share/wiithon-ng` install check,
+   the `/usr/share/wiithon-ng` prefix-candidate check and a packager-layout
+   assertion so a half-renamed tree now fails.
+   - Risk (closed for this batch): an existing installed 0.9.1 tree still has
+     `recursos/`; the resolver only accepts `resources/`, so upgrading requires
+     reinstalling the package (or `make install`) rather than mixing trees.
 4. **Split `wiithon_ng/` into `ui/` and `services/` — not started.** The Qt
    shell, repository, tasks and shared core are currently one package; moving
    modules without import/behaviour coverage would silently break the
@@ -459,6 +471,14 @@ Verification for this batch (0.9.1): full offscreen pytest (785 passed,
 1 skipped), `compileall`, isolated headless smoke, `make-srcinfo.py --check`,
 `bash -n` and `git diff --check`; the `doc/VERSION` lookup, the packaged
 `doc/LICENCIA` path and the new `docs/history/` paths were checked explicitly.
+
+Verification for the rename batch (0.9.2): full offscreen pytest (789 passed,
+1 skipped), `compileall`, isolated headless smoke, `make-srcinfo.py --check`,
+`bash -n` and `git diff --check`; `build-deb.sh` was run and the resulting
+`.deb` was unpacked to confirm `/usr/share/wiithon-ng/resources/` (icons,
+images, `donate.html`, the bundled covers) plus the untouched XDG user-data
+locations. A real `makepkg` install and the hardware checklist are still
+pending.
 
 ## 7. Redundancy removal list
 
@@ -561,8 +581,8 @@ PY
 ## 9. Risks and open questions
 
 1. **`config.WIITHON_FILES` is a global anchor** (`config.py:26`). Any code move
-   without `paths.py` repoints `recursos/`, `doc/`, the native helpers and the
-   detection scripts. This is the single largest hazard of Option B.
+   without `paths.py` repoints `resources/`, `doc/` and the detection scripts.
+   This is the single largest hazard of Option B.
 2. **`AUTOINIT` coupling** (`config.py:140-144` vs
    `wiithon_ng/__init__.py:15-19`): moving `config` into the package flips the
    GTK entry to the "no side effects" behaviour unless the entry is made
@@ -811,7 +831,9 @@ recursos/                     # 保留原名：config、gui、loading 与打包�
 doc/ docs/ packaging/ tests/ po/ Makefile
 ```
 
-根目录此后只剩入口与构建/元数据文件。代码本身给出了三个前置条件：
+根目录此后只剩入口与构建/元数据文件。上面的布局草图为 0.4 时的方案；实际落地
+的目录用 `resources/`（0.9.2 改名）而非 `recursos/`，并且已不再有 `legacy/`、
+`po/` 与 `debian/`。代码本身给出了三个前置条件：
 
 1. **`config.WIITHON_FILES` 是全局锚点。** 它等于 `os.path.dirname(config.py)`
    （`config.py:26`），并用它派生 `recursos/`（`models.py:20`、`gui.py`、
@@ -975,8 +997,9 @@ shim。新增 `core/paths.py`：优先 `WIITHON_NG_FILES`，其次包相邻的�
 
 **阶段 6 — 渐进整理（0.9.1 起）**
 
-**状态：本批完成第 1、2 项；第 3、4 项未开始。** 用户要求先做一批小幅整理，并明确
-本轮**不重命名 `recursos/`**、**不拆 `wiithon_ng/` 的 `ui/`/`services/`**。
+**状态：第 1、2 项在 0.9.1 完成，第 3 项在 0.9.2 完成；第 4 项未开始。** 用户要求
+分批小幅整理：第一批明确**不重命名 `recursos/`**、**不拆 `wiithon_ng/` 的
+`ui/`/`services/`**；第二批只做重命名，模块拆分留到后续批次。
 
 1. **`doc/` 与 `docs/` 分离——0.9.1 完成。** `doc/` 现在只保留发布元数据：
    `VERSION`、`REVISION`、`LICENCIA`。11 个历史西语文档（`CARACTERISTICAS`、
@@ -999,13 +1022,19 @@ shim。新增 `core/paths.py`：优先 `WIITHON_NG_FILES`，其次包相邻的�
    在两者不一致时失败，因此发版时同步更新。
    - 风险（本批已关闭）：迁移 pytest 配置可能改变收集根；`testpaths = ["tests"]`
      保持同一批 785 个用例。
-3. **`recursos/` → `resources/`——未开始。** 移动前需解决的风险：图片、图标、
-   封面与 GNOME Files 扩展的寻址都来自 `wiithon_ng.core.paths` 以及
-   `covers.py`/`cover_ui.py`/`theme.py` 中的相对路径；三个打包入口都会把
-   `recursos/` 安装到 `/usr/share/wiithon-ng/recursos`；
-   `recursos/nautilus-wiithon-ng-extension/` 是独立扩展。重命名不得触碰任何
-   XDG 用户目录（config、data/DB、cache 封面、state/logs），并应先有布局测试，
-   在“只改了一半”的树上失败，再执行移动。
+3. **`recursos/` → `resources/`——0.9.2 完成。** 用 `git mv` 整体移动，
+   `icons`、`imagenes`、`caratulas_fix`、`discos_fix`、`donate.html` 与
+   `nautilus-wiithon-ng-extension` 的内容与历史均保留。`wiithon_ng/core/paths.py`
+   改为以 `resources/`（`RESOURCES_DIR`）判定资源根，`config` 的
+   `WIITHON_FILES_RECURSOS*` 更名为 `WIITHON_FILES_RESOURCES*`，
+   `models.PLACEHOLDER_IMAGE` 与 `config.ICONO` 随之更新。`Makefile`、`PKGBUILD`
+   与 `build-deb.sh` 安装到 `/usr/share/wiithon-ng/resources/`；
+   `.github/workflows/` 与 `scripts/` 未引用资源目录，无需改动。没有任何 XDG
+   用户目录被触碰：封面仍在 cache 根、数据库仍在 data 根，也没有文件被复制进
+   源码树。`tests/` 新增源码树断言、模拟 `<prefix>/share/wiithon-ng` 安装根检查、
+   `/usr/share/wiithon-ng` 前缀候选检查与打包布局断言，“只改了一半”的树现在会失败。
+   - 风险（本批已关闭）：已安装的 0.9.1 目录里仍是 `recursos/`，解析器只接受
+     `resources/`，因此升级需要重新安装包（或 `make install`），不能混用两棵树。
 4. **`wiithon_ng/` 拆 `ui/`/`services/`——未开始。** 目前 Qt 外壳、repository、
    task 与共享 core 同在一个包；没有导入/行为测试就移动模块，会静默破坏
    一线程一数据库会话约定与 task/UI 信号桥。前置条件是先补一批测试固定公开
@@ -1016,6 +1045,12 @@ shim。新增 `core/paths.py`：优先 `WIITHON_NG_FILES`，其次包相邻的�
 `compileall`、隔离无头冒烟、`make-srcinfo.py --check`、`bash -n` 与
 `git diff --check`；并额外确认 `doc/VERSION` 读取路径、打包的 `doc/LICENCIA`
 路径和新的 `docs/history/` 路径均正常。
+
+重命名批次验证（0.9.2）：全量 offscreen pytest（789 passed, 1 skipped）、
+`compileall`、隔离无头冒烟、`make-srcinfo.py --check`、`bash -n` 与
+`git diff --check`；另外运行 `build-deb.sh` 并解包生成的 `.deb`，确认
+`/usr/share/wiithon-ng/resources/`（图标、图片、`donate.html`、随包封面）以及
+XDG 用户数据位置未被改动。`makepkg` 实体安装与真机验收仍待执行。
 
 ### 11.7 冗余代码删除清单
 
@@ -1104,7 +1139,7 @@ PY
 ### 11.9 风险与待决问题
 
 1. **`config.WIITHON_FILES` 是全局锚点**（`config.py:26`）。没有 `paths.py` 的
-   任何代码移动都会让 `recursos/`、`doc/`、原生工具与检测脚本错位——这是彻底方案
+   任何代码移动都会让 `resources/`、`doc/` 与检测脚本错位——这是彻底方案
    最大的风险。
 2. **`AUTOINIT` 耦合**（`config.py:140-144` 与 `wiithon_ng/__init__.py:15-19`）：
    把 `config` 收进包内会让 GTK 入口自动切到"无副作用"行为，除非入口显式化。

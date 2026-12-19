@@ -1,3 +1,84 @@
+## [0.9.2] - 2026-12-19
+
+### English
+
+#### Changed
+
+- The bundled read-only assets moved from `recursos/` to `resources/` with
+  `git mv`; `icons`, `imagenes`, `caratulas_fix`, `discos_fix`, `donate.html`
+  and `nautilus-wiithon-ng-extension` keep their contents and history. The old
+  Spanish path in `docs/history/` and the past `CHANGELOG` sections were not
+  rewritten.
+- `wiithon_ng/core/paths.py` anchors the resource root on `resources/`
+  (`RESOURCES_DIR`) for the `WIITHON_NG_FILES` override, the source/package
+  root, `<prefix>/share/wiithon-ng` and `/usr/share/wiithon-ng`;
+  `config.WIITHON_FILES_RECURSOS*` became `WIITHON_FILES_RESOURCES*`, and
+  `config.ICONO` plus `models.PLACEHOLDER_IMAGE` resolve inside the renamed
+  tree.
+- `Makefile`, `packaging/arch/PKGBUILD` and `packaging/debian/build-deb.sh`
+  install `/usr/share/wiithon-ng/resources/` (including the icons) instead of
+  `/usr/share/wiithon-ng/recursos/`. `.github/workflows/` and `scripts/` did
+  not reference the directory and needed no edit.
+- Versions follow Semantic Versioning (`X.Y.Z`); this patch release is `0.9.2`
+  (revision `11`).
+
+#### Tests and documentation
+
+- `tests/test_core_paths.py` now asserts that the source tree is the resource
+  root under `resources/`, that `config.ICONO`/`PLACEHOLDER_IMAGE` live inside
+  it, that a staged `<prefix>/share/wiithon-ng` install resolves icons, the
+  default cover, `scripts/` and version data, and that `_prefix_candidates`
+  keeps the `/usr/share/wiithon-ng` fallback.
+- `tests/test_packaging_layout.py` asserts that the three packagers install
+  `resources/` and never mention the old name; `tests/test_no_gtk_in_qt.py`
+  scans `resources/` as the excluded desktop-integration tree.
+- `README.md`, `README_CN.md`, `AGENTS.md`, `docs/TODO-pyside6.md`,
+  `docs/TESTING.md`, `docs/REFACTOR-PLAN.md` and
+  `docs/ACCEPTANCE-hardware.md` describe `resources/` as the read-only install
+  asset tree; XDG user data (covers, database, logs) stays where it was and is
+  never copied into the source tree.
+
+#### Fixed
+
+- A half-renamed tree now fails the suite instead of silently resolving an
+  empty resource directory.
+
+### 中文
+
+#### 变更
+
+- 随包的只读资源目录用 `git mv` 从 `recursos/` 改名为 `resources/`；
+  `icons`、`imagenes`、`caratulas_fix`、`discos_fix`、`donate.html` 与
+  `nautilus-wiithon-ng-extension` 的内容与历史均保留。`docs/history/` 里历史
+  文档的旧路径与 `CHANGELOG` 既有段落不改写。
+- `wiithon_ng/core/paths.py` 改为以 `resources/`（`RESOURCES_DIR`）判定资源根，
+  覆盖 `WIITHON_NG_FILES` 覆盖值、源码/包根、`<prefix>/share/wiithon-ng` 与
+  `/usr/share/wiithon-ng`；`config.WIITHON_FILES_RECURSOS*` 更名为
+  `WIITHON_FILES_RESOURCES*`，`config.ICONO` 与 `models.PLACEHOLDER_IMAGE`
+  都指向改名后的目录。
+- `Makefile`、`packaging/arch/PKGBUILD` 与 `packaging/debian/build-deb.sh`
+  改为安装 `/usr/share/wiithon-ng/resources/`（含图标），不再是
+  `/usr/share/wiithon-ng/recursos/`。`.github/workflows/` 与 `scripts/` 未引用
+  该目录，无需改动。
+- 版本号遵循语义化版本（`X.Y.Z`），本次为补丁版本 `0.9.2`（revision `11`）。
+
+#### 测试与文档
+
+- `tests/test_core_paths.py` 断言源码树即 `resources/` 资源根、`config.ICONO`/
+  `PLACEHOLDER_IMAGE` 位于其中、模拟 `<prefix>/share/wiithon-ng` 安装根能解析
+  图标/默认封面/`scripts/`/版本数据，且 `_prefix_candidates` 保留
+  `/usr/share/wiithon-ng` 回退。
+- `tests/test_packaging_layout.py` 断言三个打包入口都安装 `resources/` 且不再
+  出现旧名；`tests/test_no_gtk_in_qt.py` 的排除树改为 `resources/`。
+- `README.md`、`README_CN.md`、`AGENTS.md`、`docs/TODO-pyside6.md`、
+  `docs/TESTING.md`、`docs/REFACTOR-PLAN.md` 与
+  `docs/ACCEPTANCE-hardware.md` 均按 `resources/` 描述只读安装资源；XDG 用户
+  数据（封面、数据库、日志）位置不变，也不会被复制进源码树。
+
+#### 修复
+
+- “只改了一半”的目录树现在会让测试失败，而不是静默解析到空的资源目录。
+
 ## [0.9.1] - 2026-12-19
 
 ### English

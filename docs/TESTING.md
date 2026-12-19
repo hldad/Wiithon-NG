@@ -57,10 +57,10 @@ make test        # full suite
 make qt-check    # compileall + headless smoke test
 ```
 
-Expected result for 0.9.1:
+Expected result for 0.9.2:
 
 ```text
-785 passed, 1 skipped
+789 passed, 1 skipped
 ```
 
 - `tests/conftest.py` redirects `HOME`, `WIITHON_NG_HOME` and all XDG variables
@@ -75,14 +75,21 @@ Expected result for 0.9.1:
   `WIITHON_NG_FILES` resource roots, package-adjacent and `sys.prefix/share`
   installed layouts, `doc/VERSION`/`REVISION` lookup, the Qt package's
   forced `AUTOINIT=0` guarantee (an old-version database file survives import,
-  including when the environment presets `AUTOINIT=1`), and (since 0.9.1) that
+  including when the environment presets `AUTOINIT=1`), (since 0.9.1) that
   `doc/` holds only `VERSION`/`REVISION`/`LICENCIA` while the historical
   documents live in `docs/history/` and `pyproject.toml` matches the declared
-  version.
+  version, and (since 0.9.2) that the bundled assets live in `resources/`:
+  `config.ICONO`/`PLACEHOLDER_IMAGE` resolve inside it, `resources/` keeps its
+  six entries, a staged `<prefix>/share/wiithon-ng` install resolves icon,
+  default cover, `scripts/` and version data, and `_prefix_candidates` keeps
+  the `/usr/share/wiithon-ng` fallback for a custom prefix.
+- `tests/test_packaging_layout.py` also asserts that the `Makefile`, `PKGBUILD`
+  and `build-deb.sh` install `resources/` (icons included) and never mention
+  the old `recursos/` name.
 - `tests/test_no_gtk_in_qt.py` scans every Python source of the repository (Qt
   shell, shared layer, tests and build scripts) for `gi`/`gtk`/`gobject`/`pango`/
   `gi_compat` imports, asserts that the retired `legacy/`, `wiithon_ng_gtk.py`,
-  `recursos/glade/`, `po/`, `debian/`, `python2_pkgs/` and `wiithon_extract.sh`
+  `resources/glade/`, `po/`, `debian/`, `python2_pkgs/` and `wiithon_extract.sh`
   are gone, and imports `wiithon_ng.repository` in a subprocess with those
   modules blocked. Its case count is the reason the suite grew from 552 to 658
   cases in 0.5.
@@ -300,10 +307,10 @@ make test        # 全量
 make qt-check    # compileall + 无头冒烟
 ```
 
-当前 0.9.1 的预期结果：
+当前 0.9.2 的预期结果：
 
 ```text
-785 passed, 1 skipped
+789 passed, 1 skipped
 ```
 
 - `tests/conftest.py` 会把 `HOME` 与 `WIITHON_NG_HOME` 重定向到独立临时目录，
@@ -316,12 +323,17 @@ make qt-check    # compileall + 无头冒烟
   `config.py`/`util.py`/`wiitdb_schema.py`/`xdg_paths.py`，覆盖源码根、
   `WIITHON_NG_FILES`、包相邻安装根与 `sys.prefix/share` 布局、
   `doc/VERSION`/`REVISION` 查找，Qt 包强制 `AUTOINIT=0`（即使外部预置
-  `1`，导入后旧版本数据库文件仍保留），以及 0.9.1 起 `doc/` 只保留
+  `1`，导入后旧版本数据库文件仍保留），0.9.1 起 `doc/` 只保留
   `VERSION`/`REVISION`/`LICENCIA`、历史文档位于 `docs/history/`、
-  `pyproject.toml` 的版本与声明版本一致。
+  `pyproject.toml` 的版本与声明版本一致，以及 0.9.2 起随包资源位于
+  `resources/`：`config.ICONO`/`PLACEHOLDER_IMAGE` 落在该目录内、六个条目齐全、
+  模拟 `<prefix>/share/wiithon-ng` 安装根能解析图标/默认封面/`scripts/`/版本数据、
+  `_prefix_candidates` 保留自定义前缀对 `/usr/share/wiithon-ng` 的回退。
+- `tests/test_packaging_layout.py` 另断言 `Makefile`、`PKGBUILD` 与
+  `build-deb.sh` 安装 `resources/`（含图标）且不再出现旧的 `recursos/`。
 - `tests/test_no_gtk_in_qt.py` 扫描全仓 Python 源码（Qt 外壳、共享层、测试与构建
   脚本）禁止 `gi`/`gtk`/`gobject`/`pango`/`gi_compat` 导入，断言
-  `legacy/`、`wiithon_ng_gtk.py`、`recursos/glade/`、`po/`、`debian/`、
+  `legacy/`、`wiithon_ng_gtk.py`、`resources/glade/`、`po/`、`debian/`、
   `python2_pkgs/`、`wiithon_extract.sh` 均已删除，并在屏蔽这些模块的子进程中
   导入 `wiithon_ng.repository`。0.5 用例数从 552 增加到 658 就是它的全仓扫描。
 - 不依赖 GTK，因此没有相关 skip；缺少 PySide6 时只有 UI 用例会带原因跳过。

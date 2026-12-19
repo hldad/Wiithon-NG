@@ -38,7 +38,7 @@ there (rename, delete, extract, clone, covers, metadata).
 | `packaging/` | `arch/PKGBUILD`, `.SRCINFO`, `make-srcinfo.py`; `debian/build-deb.sh`. |
 | `Makefile`, `.github/workflows/` | Build helpers (`run-qt`, `qt-check`, `test`) and CI/release workflows. |
 | `CHANGELOG.md`, `doc/VERSION`, `doc/REVISION`, `NOTES.md`, `pyproject.toml` | Release notes, version mapping, the append-only code review log, and the Python project metadata/pytest configuration. |
-| `doc/`, `docs/history/`, `recursos/` | `doc/` only holds the runtime `VERSION`/`REVISION` metadata and `LICENCIA`; the historical Spanish documents live in `docs/history/`; `recursos/` has the bundled images, icons and GNOME Files extension. |
+| `doc/`, `docs/history/`, `resources/` | `doc/` only holds the runtime `VERSION`/`REVISION` metadata and `LICENCIA`; the historical Spanish documents live in `docs/history/`; `resources/` has the bundled images, icons and GNOME Files extension (renamed from `recursos/` in 0.9.2). |
 
 The vendored C/C++ helper sources (`libwbfs_binding/`, `wbfs_file_2.9/`,
 `unrar-nonfree/`, `wiimms-wbfs-tool/`) were removed in 0.9.0. Never re-add them:
@@ -108,7 +108,7 @@ for f in scripts/*.sh packaging/debian/build-deb.sh; do
 done
 ```
 
-- Expected result (0.9.1): `785 passed, 1 skipped` (the skip is the real
+- Expected result (0.9.2): `789 passed, 1 skipped` (the skip is the real
   `.SRCINFO` check when `makepkg` is unavailable).
 - Known flaky test: `tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   may fail under heavy load; rerun in isolation before investigating.
@@ -147,8 +147,13 @@ done
 
 - The vendored C/C++ helper directories (`libwbfs_binding/`, `wbfs_file_2.9/`,
   `unrar-nonfree/`, `wiimms-wbfs-tool/`) were deleted in 0.9.0; do not restore
-  them. `recursos/` and the historical documents in `docs/history/` must not be
+  them. `resources/` and the historical documents in `docs/history/` must not be
   modified unless the task explicitly asks for it.
+- `resources/` is the read-only install asset tree that `wiithon_ng.core.paths`
+  resolves (`WIITHON_NG_FILES` → package-adjacent root →
+  `<prefix>/share/wiithon-ng` → `/usr/share/wiithon-ng`). Never move user data
+  (covers, database, logs) into it and never migrate the XDG directories into
+  the source tree.
 - Do not delete user data: never remove the XDG user directories (`~/.config`,
   `~/.local/share`, `~/.cache`, `~/.local/state` entries for `wiithon-ng`) or
   device contents as a side effect, and keep confirmation prompts for
@@ -164,7 +169,7 @@ done
 
 ## Version and release
 
-- Current version: `0.9.1` (`doc/VERSION` maps revision `10` to `0.9.1`; see
+- Current version: `0.9.2` (`doc/VERSION` maps revision `11` to `0.9.2`; see
   `doc/REVISION`). Versions use Semantic Versioning (`X.Y.Z`); a
   backward-compatible feature release raises the minor number.
 - `doc/VERSION` + `doc/REVISION` are the single source of truth for the version;
@@ -176,7 +181,7 @@ done
      keep `pyproject.toml` (and `packaging/arch/PKGBUILD`/`.SRCINFO`) aligned.
   3. Commit with `chore(release): bump version to X.Y.Z`.
   4. Create an annotated tag: `git tag -a vX.Y.Z -m "Wiithon-NG X.Y.Z"` (for
-     example `v0.9.1`). Push `main` first, then push the tag.
+     example `v0.9.2`). Push `main` first, then push the tag.
   5. Never move or reuse an existing tag.
 - The `build-packages.yml` workflow extracts the GitHub Release body from the
   matching `## [X.Y.Z]` section of `CHANGELOG.md`; update the changelog before

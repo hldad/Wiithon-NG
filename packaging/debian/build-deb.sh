@@ -116,9 +116,9 @@ install -m755 "$REPO_ROOT"/scripts/wiithon_autodetectar*.sh \
 	"$ROOT/usr/share/wiithon-ng/scripts/"
 
 # Resources, documentation and version files read by config/util.
-cp -a "$REPO_ROOT/recursos" "$ROOT/usr/share/wiithon-ng/"
-find "$ROOT/usr/share/wiithon-ng/recursos" -type d -exec chmod 755 {} +
-find "$ROOT/usr/share/wiithon-ng/recursos" -type f -exec chmod 644 {} +
+cp -a "$REPO_ROOT/resources" "$ROOT/usr/share/wiithon-ng/"
+find "$ROOT/usr/share/wiithon-ng/resources" -type d -exec chmod 755 {} +
+find "$ROOT/usr/share/wiithon-ng/resources" -type f -exec chmod 644 {} +
 cp -a "$REPO_ROOT/doc" "$ROOT/usr/share/wiithon-ng/"
 find "$ROOT/usr/share/wiithon-ng/doc" -type d -exec chmod 755 {} +
 find "$ROOT/usr/share/wiithon-ng/doc" -type f -exec chmod 644 {} +
@@ -130,9 +130,9 @@ install -m644 "$REPO_ROOT/doc/LICENCIA" "$ROOT/usr/share/doc/wiithon-ng/copyrigh
 # Desktop entry and icons.
 install -m644 "$REPO_ROOT/wiithon-ng.desktop" \
 	"$ROOT/usr/share/applications/wiithon-ng.desktop"
-install -m644 "$REPO_ROOT/recursos/icons/wiithon-ng.png" \
-	"$REPO_ROOT/recursos/icons/wiithon-ng.svg" \
-	"$REPO_ROOT/recursos/icons/wiithon-ng.xpm" \
+install -m644 "$REPO_ROOT/resources/icons/wiithon-ng.png" \
+	"$REPO_ROOT/resources/icons/wiithon-ng.svg" \
+	"$REPO_ROOT/resources/icons/wiithon-ng.xpm" \
 	"$ROOT/usr/share/pixmaps/"
 
 # Launcher: the Qt UI is the only entry point.

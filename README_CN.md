@@ -6,14 +6,16 @@ Wiithon-NG 是 GNU/Linux 上的 Wii 备份管理工具：把 ISO/WBFS/WDF 镜像
 FAT32 分区的 `wbfs/` 目录，并管理其中的游戏（重命名、删除、提取、克隆、封面与
 元数据）。
 
-当前版本 **0.9.1**。项目已是单一的 **PySide6** 桌面程序：`wiithon_ng.py` 是唯一
+当前版本 **0.9.2**。项目已是单一的 **PySide6** 桌面程序：`wiithon_ng.py` 是唯一
 入口，整个项目不再依赖 GTK。旧 GTK3 界面与命令行在 0.5 中退役；共享业务层在
 0.6 迁入 `wiithon_ng/core/`。自 0.9.0 起 Wii 工具链不再随源码附带：
 `wiithon_ng/toolchain.py` 统一驱动发行版包 `wit`（`wwt`/`wit`/`wdf`）与
-`libarchive`（`bsdtar`）。0.9.1 让 `doc/` 只保留发布元数据，把历史西语文档移到
-`docs/history/`，并新增供 Python 工具使用的 `pyproject.toml`（pytest 配置与项目
-元数据；Arch/Debian 打包方式不变）。版本号遵循语义化版本（`X.Y.Z`）。路线图与
-剩余工作见 [docs/TODO-pyside6.md](docs/TODO-pyside6.md)。
+`libarchive`（`bsdtar`）。0.9.2 把随包的只读资源目录从 `recursos/` 重命名为
+`resources/`（安装后位于 `/usr/share/wiithon-ng/resources/`）；0.9.1 让 `doc/`
+只保留发布元数据，把历史西语文档移到 `docs/history/`，并新增供 Python 工具使用的
+`pyproject.toml`（pytest 配置与项目元数据；Arch/Debian 打包方式不变）。版本号遵循
+语义化版本（`X.Y.Z`）。路线图与剩余工作见
+[docs/TODO-pyside6.md](docs/TODO-pyside6.md)。
 
 ## 功能
 
@@ -95,7 +97,7 @@ makepkg -si
 
 包会安装 `/usr/bin/wiithon-ng`，以及 `/usr/share/wiithon-ng/` 下的 Qt 入口、
 `wiithon_ng/core/` 与 `wiithon_ng/` 其余模块（含 `.qm` 翻译）、`scripts/`（检测/调试脚本，位于
-`/usr/share/wiithon-ng/scripts/`）与 `recursos/`。包依赖 `wit` 与 `libarchive`
+`/usr/share/wiithon-ng/scripts/`）与 `resources/`。包依赖 `wit` 与 `libarchive`
 提供 Wii 工具链，不再编译或安装任何原生辅助程序。PKGBUILD 里的
 `pkgver` 是静态占位值，CI 会按 tag 覆盖；本地打包需要时先手动改
 `pkgver`/`pkgrel`。`.SRCINFO` 需与 PKGBUILD 保持同步：
@@ -113,19 +115,22 @@ python3 packaging/arch/make-srcinfo.py --write   # 无 makepkg 时
 
 ```bash
 bash packaging/debian/build-deb.sh \
-  --distro debian --suite trixie --version 0.9.1 --output dist
+  --distro debian --suite trixie --version 0.9.2 --output dist
 ```
 
 ## 只读资源路径
 
-`config.WIITHON_FILES` 是 `recursos/`、`doc/` 与检测脚本的根锚点。
+`config.WIITHON_FILES` 是 `resources/`、`doc/` 与检测脚本的根锚点。
 `wiithon_ng.core.paths` 依次解析：非空 `WIITHON_NG_FILES`；包含 `wiithon_ng`
 包的目录（源码树或 `/usr/share/wiithon-ng`）；site-packages 安装时的
 `$sys.prefix/share/wiithon-ng` 与 `/usr/share/wiithon-ng`。
 `config.SCRIPTS_DIR` 还支持 `WIITHON_NG_SCRIPTS_DIR`，随后尝试
 `<WIITHON_FILES>/scripts` 与 `WIITHON_FILES`。版本数据优先读取
 `<WIITHON_FILES>/doc`，找不到时依次回退到资源根对应的同级
-`share/doc/wiithon-ng`、`sys.prefix` 与 `/usr` 下的文档目录。
+`share/doc/wiithon-ng`、`sys.prefix` 与 `/usr` 下的文档目录。`resources/` 只存放
+只读安装资源（图标、图片、随包的示例封面与 GNOME Files 扩展）；下载或自定义封面
+仍在 XDG cache，数据库仍在 XDG data 根，安装资源目录从不作为用户数据位置，也不会
+有任何用户数据被迁移进去。
 
 ## 数据目录
 
@@ -177,7 +182,7 @@ make qt-check
 ## 版本与发布
 
 - 版本号由 `doc/VERSION`（按 `doc/REVISION` 的修订号映射到版本）与
-  `doc/REVISION` 共同决定，当前为 `0.9.1`（revision `10`）。这两个文件是唯一
+  `doc/REVISION` 共同决定，当前为 `0.9.2`（revision `11`）。这两个文件是唯一
   事实来源；`pyproject.toml` 的 `version` 只供 Python 工具使用，在同一次发布
   提交中同步（两者不一致时测试会失败）。版本号遵循语义化版本（`X.Y.Z`）：
   向后兼容的新功能提升次版本号。
@@ -192,7 +197,7 @@ make qt-check
      `git tag -a vX.Y.Z -m "Wiithon-NG X.Y.Z"`，先推 `main` 再推 tag；
   5. tag 触发 `build-packages.yml` 构建并发布，Release 正文自动取
      `CHANGELOG.md` 的 `## [X.Y.Z]` 段落。
-- tag 命名统一为 `vX.Y.Z`（如 `v0.8`、`v0.9.1`）。已有 tag 不要复用或移动。
+- tag 命名统一为 `vX.Y.Z`（如 `v0.8`、`v0.9.2`）。已有 tag 不要复用或移动。
 - 仓库 Actions 需要 Read and write 权限，`release` job 依赖
   `permissions: contents: write`。
 

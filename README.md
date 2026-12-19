@@ -7,16 +7,18 @@ to a WBFS partition or to the `wbfs/` directory of a FAT32 partition, and
 manages the games stored there (rename, delete, extract, clone, covers and
 metadata).
 
-Current version **0.9.1**. The application is a single **PySide6** desktop
+Current version **0.9.2**. The application is a single **PySide6** desktop
 program: `wiithon_ng.py` is the only entry point and nothing in the project
 depends on GTK. The GTK3 interface and the old command line were retired in
 0.5; the shared business layer moved to `wiithon_ng/core/` in 0.6. Since 0.9.0
 the Wii tooling is no longer vendored: `wiithon_ng/toolchain.py` drives the
 distribution packages `wit` (`wwt`/`wit`/`wdf`) and `libarchive` (`bsdtar`).
-0.9.1 keeps `doc/` for release metadata only, moves the historical Spanish
-documents to `docs/history/`, and adds a `pyproject.toml` for Python tooling
-(pytest configuration and project metadata; Arch/Debian packaging is
-unchanged). Versions follow Semantic Versioning (`X.Y.Z`). The roadmap and
+0.9.2 renames the bundled read-only assets from `recursos/` to `resources/`
+(the installed copy lives in `/usr/share/wiithon-ng/resources/`); 0.9.1 kept
+`doc/` for release metadata only, moved the historical Spanish documents to
+`docs/history/`, and added a `pyproject.toml` for Python tooling (pytest
+configuration and project metadata; Arch/Debian packaging is unchanged).
+Versions follow Semantic Versioning (`X.Y.Z`). The roadmap and
 remaining work are tracked in [docs/TODO-pyside6.md](docs/TODO-pyside6.md).
 
 ## Features
@@ -108,7 +110,7 @@ makepkg -si
 The package installs `/usr/bin/wiithon-ng` and, under
 `/usr/share/wiithon-ng/`, the Qt entry point, `wiithon_ng/core/` and the rest
 of `wiithon_ng/` (including the `.qm` translations), `scripts/` (the
-detection/debug scripts, `/usr/share/wiithon-ng/scripts/`) and `recursos/`.
+detection/debug scripts, `/usr/share/wiithon-ng/scripts/`) and `resources/`.
 It depends on `wit` and `libarchive` for the Wii tooling and does not build or
 install any native helper. `pkgver` in the PKGBUILD is a static placeholder
 that CI overrides from the tag; for local packaging adjust `pkgver`/`pkgrel`
@@ -127,12 +129,12 @@ Python 2, no vendored helpers); the generated package depends on `wit` and
 
 ```bash
 bash packaging/debian/build-deb.sh \
-  --distro debian --suite trixie --version 0.9.1 --output dist
+  --distro debian --suite trixie --version 0.9.2 --output dist
 ```
 
 ## Read-only resource paths
 
-`config.WIITHON_FILES` anchors `recursos/`, `doc/` and the detection scripts.
+`config.WIITHON_FILES` anchors `resources/`, `doc/` and the detection scripts.
 `wiithon_ng.core.paths` resolves it in this order:
 non-empty `WIITHON_NG_FILES`; the directory containing the `wiithon_ng` package
 (source checkout or `/usr/share/wiithon-ng`); then
@@ -141,7 +143,11 @@ installations. `config.SCRIPTS_DIR` additionally honours
 `WIITHON_NG_SCRIPTS_DIR`, then `<WIITHON_FILES>/scripts`, then
 `WIITHON_FILES`. Version data is read from `<WIITHON_FILES>/doc` first, with
 the corresponding `share/doc/wiithon-ng` directory beside the resource root,
-`sys.prefix`, or `/usr` as fallback.
+`sys.prefix`, or `/usr` as fallback. `resources/` only holds read-only install
+assets (icons, images, the bundled sample covers and the GNOME Files
+extension); downloaded or custom covers stay in the XDG cache and the database
+in the XDG data root, so the installed asset tree is never a user-data
+location and nothing is migrated into it.
 
 ## Data directories
 
@@ -201,7 +207,7 @@ are verified manually according to
 
 - The version is derived from `doc/VERSION` (which maps the revision number in
   `doc/REVISION` to a version) together with `doc/REVISION`; the current one is
-  `0.9.1` (revision `10`). These two files are the single source of truth; the
+  `0.9.2` (revision `11`). These two files are the single source of truth; the
   `version` field in `pyproject.toml` only feeds Python tooling and is kept in
   sync in the same release commit (a test fails when they differ). Versions
   follow Semantic Versioning (`X.Y.Z`): backward-compatible features raise the
@@ -219,7 +225,7 @@ are verified manually according to
   5. the tag triggers `build-packages.yml`, which builds and publishes the
      packages; the release body is taken automatically from the `## [X.Y.Z]`
      section of `CHANGELOG.md`.
-- Tags are always named `vX.Y.Z` (for example `v0.8`, `v0.9.1`). Never reuse or
+- Tags are always named `vX.Y.Z` (for example `v0.8`, `v0.9.2`). Never reuse or
   move an existing tag.
 - The repository Actions need Read and write permissions; the `release` job
   depends on `permissions: contents: write`.

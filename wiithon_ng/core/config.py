@@ -22,10 +22,11 @@ SUPERDEBUG = DEBUG
 
 
 WIITHON_FILES = resolve_resource_root()
-WIITHON_FILES_RECURSOS = os.path.join(WIITHON_FILES, "recursos")
-WIITHON_FILES_RECURSOS_IMAGENES = os.path.join(WIITHON_FILES_RECURSOS, "imagenes")
+WIITHON_FILES_RESOURCES = os.path.join(WIITHON_FILES, "resources")
+WIITHON_FILES_RESOURCES_IMAGENES = os.path.join(
+    WIITHON_FILES_RESOURCES, "imagenes")
 
-ICONO = os.path.join(WIITHON_FILES_RECURSOS, "icons", "wiithon-ng.png")
+ICONO = os.path.join(WIITHON_FILES_RESOURCES, "icons", "wiithon-ng.png")
 
 APP = "wiithon-ng"
 VER, REV = read_version_revision(WIITHON_FILES)
@@ -121,9 +122,9 @@ def migrar_bdd_antigua():
 def copiar_elementos_incluidos():
     '''Copia las caratulas y discos que vienen con el paquete la primera vez.'''
     for origen, destino in (
-            (os.path.join(WIITHON_FILES_RECURSOS, 'caratulas_fix'),
+            (os.path.join(WIITHON_FILES_RESOURCES, 'caratulas_fix'),
              HOME_WIITHON_CARATULAS),
-            (os.path.join(WIITHON_FILES_RECURSOS, 'discos_fix'),
+            (os.path.join(WIITHON_FILES_RESOURCES, 'discos_fix'),
              HOME_WIITHON_DISCOS),
     ):
         if os.path.isdir(origen) and not any(

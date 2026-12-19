@@ -6,7 +6,7 @@
 Wiithon-NG 0.5 retired the GTK/CLI front-end, so no Python source of the
 application (Qt shell, shared layer, tests and build scripts) may import
 ``gi``/``gtk``/``gobject``/``pango``/``gi_compat`` or the removed ``legacy``
-package.  ``recursos/nautilus-wiithon-ng-extension`` is a bundled GNOME desktop
+package.  ``resources/nautilus-wiithon-ng-extension`` is a bundled GNOME desktop
 integration, not part of the application, and is the only excluded tree.
 '''
 
@@ -20,15 +20,15 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 EXCLUDED_DIRS = {'__pycache__', '.git', '.pytest_cache', '.venv', 'node_modules'}
-# GNOME Files extension shipped under recursos/: it is a desktop integration,
+# GNOME Files extension shipped under resources/: it is a desktop integration,
 # never imported by Wiithon-NG, and it does need PyGObject.
-EXCLUDED_TREES = {'recursos'}
+EXCLUDED_TREES = {'resources'}
 GTK_MODULES = {'gi', 'gtk', 'gobject', 'pango', 'gi_compat'}
 REMOVED_PACKAGE = 'legacy'
 REMOVED_PATHS = (
     'legacy',
     'wiithon_ng_gtk.py',
-    os.path.join('recursos', 'glade'),
+    os.path.join('resources', 'glade'),
     'po',
     'debian',
     'python2_pkgs',
@@ -40,7 +40,7 @@ RETIRED_REFERENCES = (
     'wiithon_ng_gtk',
     'wiithon-ng-gtk',
     'legacy/',
-    'recursos/glade',
+    'resources/glade',
     'po/man',
     'po/locale',
     'debian/control',

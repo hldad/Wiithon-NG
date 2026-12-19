@@ -1,6 +1,6 @@
 # Maintainer: Wiithon-NG packaging
 pkgname=wiithon-ng
-pkgver=0.9.1
+pkgver=0.9.2
 pkgrel=1
 pkgdesc="Gestor de particiones WBFS y copias de seguridad de Wii (Wiithon-NG, PySide6)"
 arch=('x86_64')
@@ -70,10 +70,10 @@ EOF
 		scripts/wiithon_autodetectar_fat32.sh scripts/wiithon_debug.sh \
 		"${pkgdir}/usr/share/${pkgname}/scripts/"
 
-	# recursos (imagenes, iconos)
-	cp -a recursos "${pkgdir}/usr/share/${pkgname}/"
-	find "${pkgdir}/usr/share/${pkgname}/recursos" -type d -exec chmod 755 {} +
-	find "${pkgdir}/usr/share/${pkgname}/recursos" -type f -exec chmod 644 {} +
+	# resources (imagenes, iconos)
+	cp -a resources "${pkgdir}/usr/share/${pkgname}/"
+	find "${pkgdir}/usr/share/${pkgname}/resources" -type d -exec chmod 755 {} +
+	find "${pkgdir}/usr/share/${pkgname}/resources" -type f -exec chmod 644 {} +
 
 	# documentacion y datos de version (los usa la propia aplicacion)
 	cp -a doc "${pkgdir}/usr/share/${pkgname}/"
@@ -83,8 +83,8 @@ EOF
 	install -m644 docs/history/TRANSLATORS "${pkgdir}/usr/share/doc/${pkgname}/"
 
 	# iconos y acceso directo
-	install -m644 recursos/icons/wiithon-ng.png "${pkgdir}/usr/share/pixmaps/wiithon-ng.png"
-	install -m644 recursos/icons/wiithon-ng.svg "${pkgdir}/usr/share/pixmaps/wiithon-ng.svg"
-	install -m644 recursos/icons/wiithon-ng.xpm "${pkgdir}/usr/share/pixmaps/wiithon-ng.xpm"
+	install -m644 resources/icons/wiithon-ng.png "${pkgdir}/usr/share/pixmaps/wiithon-ng.png"
+	install -m644 resources/icons/wiithon-ng.svg "${pkgdir}/usr/share/pixmaps/wiithon-ng.svg"
+	install -m644 resources/icons/wiithon-ng.xpm "${pkgdir}/usr/share/pixmaps/wiithon-ng.xpm"
 	install -m644 wiithon-ng.desktop "${pkgdir}/usr/share/applications/wiithon-ng.desktop"
 }

@@ -102,12 +102,84 @@ def test_source_tree_is_the_resource_root():
     assert util.getVersionRevision() == expected
 
 
+RESOURCE_ENTRIES = (
+    'caratulas_fix', 'discos_fix', 'donate.html', 'icons', 'imagenes',
+    'nautilus-wiithon-ng-extension')
+
+
+def test_resource_tree_lives_under_resources():
+    '''The bundle was renamed ``recursos/`` -> ``resources/`` in 0.9.2.'''
+    from wiithon_ng.core import config
+    from wiithon_ng.models import PLACEHOLDER_IMAGE
+
+    resources = ROOT / 'resources'
+    assert Path(config.WIITHON_FILES_RESOURCES) == resources
+    assert Path(config.WIITHON_FILES_RESOURCES_IMAGENES) == resources / 'imagenes'
+    assert Path(config.ICONO) == resources / 'icons' / 'wiithon-ng.png'
+    assert Path(config.ICONO).is_file(), config.ICONO
+    assert Path(PLACEHOLDER_IMAGE) == resources / 'imagenes' / 'caratula.png'
+    assert Path(PLACEHOLDER_IMAGE).is_file(), PLACEHOLDER_IMAGE
+    for name in RESOURCE_ENTRIES:
+        assert (resources / name).exists(), name
+    assert not (ROOT / 'recursos').exists(), (
+        'the bundled assets live in resources/ since 0.9.2')
+    assert not hasattr(config, 'WIITHON_FILES_RECURSOS')
+
+
+def test_prefix_candidates_keep_the_usr_share_fallback():
+    '''``/usr/share/wiithon-ng`` is the system layout for site-packages.'''
+    from wiithon_ng.core import paths
+
+    assert list(paths._prefix_candidates('/usr')) == ['/usr/share/wiithon-ng']
+    assert list(paths._prefix_candidates('/opt/wiithon')) == [
+        '/opt/wiithon/share/wiithon-ng', '/usr/share/wiithon-ng']
+
+
+def test_installed_application_layout_resolves_the_bundled_assets(tmp_path):
+    '''PKGBUILD and build-deb.sh stage ``<prefix>/share/wiithon-ng`` as root.'''
+    installed = tmp_path / 'prefix' / 'share' / 'wiithon-ng'
+    shutil.copytree(ROOT / 'wiithon_ng', installed / 'wiithon_ng',
+                    ignore=shutil.ignore_patterns('__pycache__'))
+    shutil.copytree(ROOT / 'resources', installed / 'resources')
+    (installed / 'scripts').mkdir()
+    _copy_version_files(installed / 'doc')
+
+    env = _isolated_env(tmp_path)
+    env['PYTHONPATH'] = str(installed)
+    code = (
+        'import json, os\n'
+        'from wiithon_ng.core import config, util\n'
+        'print(json.dumps({\n'
+        '  "root": config.WIITHON_FILES,\n'
+        '  "icon": config.ICONO,\n'
+        '  "icon_exists": os.path.isfile(config.ICONO),\n'
+        '  "placeholder": os.path.join(\n'
+        '      config.WIITHON_FILES_RESOURCES_IMAGENES, "caratula.png"),\n'
+        '  "placeholder_exists": os.path.isfile(os.path.join(\n'
+        '      config.WIITHON_FILES_RESOURCES_IMAGENES, "caratula.png")),\n'
+        '  "scripts": config.SCRIPTS_DIR,\n'
+        '  "version": util.getVersionRevision(),\n'
+        '}))\n')
+
+    paths = _run_python(code, cwd=tmp_path, env=env)
+
+    assert paths['root'] == str(installed)
+    assert paths['icon'] == str(installed / 'resources' / 'icons'
+                               / 'wiithon-ng.png')
+    assert paths['icon_exists'] is True
+    assert paths['placeholder'] == str(installed / 'resources' / 'imagenes'
+                                       / 'caratula.png')
+    assert paths['placeholder_exists'] is True
+    assert paths['scripts'] == str(installed / 'scripts')
+    assert tuple(paths['version']) == _expected_version_revision()
+
+
 def test_resource_env_override_has_priority(tmp_path):
     from wiithon_ng.core.paths import resolve_resource_root
 
     explicit = tmp_path / 'explicit-resources'
     installed = tmp_path / 'prefix' / 'share' / 'wiithon-ng'
-    (installed / 'recursos').mkdir(parents=True)
+    (installed / 'resources').mkdir(parents=True)
 
     assert resolve_resource_root(
         environ={'WIITHON_NG_FILES': str(explicit)},
@@ -120,7 +192,7 @@ def test_package_adjacent_root_is_preferred_when_it_has_resources(tmp_path):
 
     package_root = tmp_path / 'share' / 'wiithon-ng'
     core_dir = package_root / 'wiithon_ng' / 'core'
-    (package_root / 'recursos').mkdir(parents=True)
+    (package_root / 'resources').mkdir(parents=True)
     prefix = tmp_path / 'other-prefix'
 
     assert resolve_resource_root(
@@ -133,7 +205,7 @@ def test_sys_prefix_share_is_used_for_a_site_packages_install(tmp_path):
 
     prefix = tmp_path / 'prefix'
     resource_root = prefix / 'share' / 'wiithon-ng'
-    (resource_root / 'recursos').mkdir(parents=True)
+    (resource_root / 'resources').mkdir(parents=True)
     core_dir = prefix / 'lib' / 'python3.13' / 'site-packages' / 'wiithon_ng' / 'core'
 
     assert resolve_resource_root(
@@ -224,7 +296,7 @@ def test_installed_site_packages_layout_uses_prefix_share(tmp_path):
         shutil.copyfile(source, core / source.name)
 
     resource_root = prefix / 'share' / 'wiithon-ng'
-    (resource_root / 'recursos').mkdir(parents=True)
+    (resource_root / 'resources').mkdir(parents=True)
     (resource_root / 'scripts').mkdir()
     _copy_version_files(resource_root / 'doc')
 

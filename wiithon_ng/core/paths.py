@@ -5,9 +5,9 @@
 
 The historical ``config.WIITHON_FILES`` was the directory containing
 ``config.py``.  That stopped being a valid anchor when the module moved into
-``wiithon_ng/core/``: bundled images, scripts, native helpers and ``doc/`` still
-live at the source/install root.  This module uses only the standard library so
-packaging and maintenance commands can resolve the root without SQLAlchemy.
+``wiithon_ng/core/``: bundled images, scripts and ``doc/`` still live at the
+source/install root.  This module uses only the standard library so packaging
+and maintenance commands can resolve the root without SQLAlchemy.
 '''
 
 import os
@@ -15,11 +15,14 @@ import subprocess
 import sys
 
 APP_DIR = 'wiithon-ng'
+# Read-only bundled assets (icons, images, default covers, GNOME Files
+# extension).  User data stays in the XDG directories handled by xdg_paths.
+RESOURCES_DIR = 'resources'
 
 
 def _is_resource_root(path):
     '''Accept a source/install root, not the core package directory itself.'''
-    return bool(path) and os.path.isdir(os.path.join(path, 'recursos'))
+    return bool(path) and os.path.isdir(os.path.join(path, RESOURCES_DIR))
 
 
 def _prefix_candidates(prefix):
@@ -29,7 +32,7 @@ def _prefix_candidates(prefix):
 
 
 def resolve_resource_root(environ=None, prefix=None, core_dir=None):
-    '''Return the directory containing ``recursos/``, scripts and native tools.
+    '''Return the directory containing ``resources/``, scripts and ``doc/``.
 
     Resolution order:
 
@@ -39,7 +42,7 @@ def resolve_resource_root(environ=None, prefix=None, core_dir=None):
     3. ``<sys.prefix>/share/wiithon-ng`` and ``/usr/share/wiithon-ng`` for a
        site-packages installation.
 
-    If no candidate contains ``recursos/``, the package-adjacent root is
+    If no candidate contains ``resources/``, the package-adjacent root is
     returned.  This keeps path constants deterministic in partial test/staging
     trees; callers that need a specific external layout can set the env var.
     '''

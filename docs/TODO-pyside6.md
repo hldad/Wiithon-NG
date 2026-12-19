@@ -7,15 +7,15 @@
 > The GTK3 interface was retired in 0.5: `wiithon_ng.py` is the only entry point
 > and the project no longer ships or imports GTK.
 
-## 0. Current status (0.9.1)
+## 0. Current status (0.9.2)
 
-- Version `0.9.1` (`doc/REVISION` 10), Semantic Versioning `X.Y.Z`; public
+- Version `0.9.2` (`doc/REVISION` 11), Semantic Versioning `X.Y.Z`; public
   documentation is bilingual with English first: `README.md` (English) and
   `README_CN.md` (Chinese), `CHANGELOG.md` with `### English` / `### 中文`
   subsections per version, and complete English versions ahead of the Chinese
   text in the `docs/` files.
 - Tests: `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` →
-  **785 passed, 1 skipped** (the skip is `makepkg` being unavailable).
+  **789 passed, 1 skipped** (the skip is `makepkg` being unavailable).
 - The GTK/CLI front-end, the gettext catalogues and the Python 2 packaging are
   gone (`docs/REFACTOR-PLAN.md` phases 1-5). All P0, P1 and P2 items are
   complete: FAT32 `wbfs/` library write wiring, light/dark theme adaptation,
@@ -27,6 +27,12 @@
   `doc/` keeps only `VERSION`/`REVISION`/`LICENCIA`, the historical Spanish
   documents moved to `docs/history/`, and `pyproject.toml` now carries the
   project metadata and the pytest configuration (formerly `pytest.ini`).
+- 0.9.2 continues phase 6: the bundled read-only assets moved from
+  `recursos/` to `resources/` with `git mv`, and the runtime anchor
+  (`wiithon_ng/core/paths.py`, `config.WIITHON_FILES_RESOURCES*`), the three
+  packagers and the tests were updated together. Installed copies now live in
+  `/usr/share/wiithon-ng/resources/`; XDG user data was not touched and nothing
+  is copied into the source tree.
 - Hardware acceptance and a real PKGBUILD install check are still required
   before a release; see §8 and §9.
 
@@ -292,10 +298,17 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   `libegl1 libgl1` (Arch: `mesa`).
 - `tests/test_no_gtk_in_qt.py` scans every Python source of the repository (Qt
   shell, shared layer, tests, build scripts) and asserts that the retired
-  `legacy/`, `wiithon_ng_gtk.py`, `recursos/glade/`, `po/`, `debian/`,
+  `legacy/`, `wiithon_ng_gtk.py`, `resources/glade/`, `po/`, `debian/`,
   `python2_pkgs/` and `wiithon_extract.sh` are gone and unreferenced.
-- Current expectation: **785 passed, 1 skipped** (no `makepkg`). The skip in
+- Current expectation: **789 passed, 1 skipped** (no `makepkg`). The skip in
   `tests/test_srcinfo.py` really runs on an Arch host with `makepkg`.
+- `tests/test_core_paths.py` pins the `resources/` rename: the source tree is
+  the resource root, `config.ICONO`/`PLACEHOLDER_IMAGE` resolve inside
+  `resources/`, a staged `<prefix>/share/wiithon-ng` install resolves icons,
+  default cover, `scripts/` and version data, and `_prefix_candidates` keeps
+  the `/usr/share/wiithon-ng` fallback for a custom prefix.
+  `tests/test_packaging_layout.py` asserts that the `Makefile`, `PKGBUILD` and
+  `build-deb.sh` install `resources/` and no longer mention the old name.
 - Known flake: `tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   occasionally fails on loaded/slow machines (race between cancellation and
   worker dequeue); it is stable when run alone and does not block documentation
@@ -305,8 +318,8 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   [`docs/TESTING.md`](TESTING.md).
 - Packaging: the `Makefile` provides `run-qt` / `qt-compile` / `qt-check` /
   `test`; the Arch `PKGBUILD` depends on `pyside6` and installs `wiithon_ng/`,
-  `wiithon_ng.py`, `wiithon_ng/translations/*.qm`, `scripts/` and
-  `/usr/bin/wiithon-ng` (no GTK launcher, no gettext catalogue);
+  `wiithon_ng.py`, `wiithon_ng/translations/*.qm`, `scripts/`, `resources/`
+  and `/usr/bin/wiithon-ng` (no GTK launcher, no gettext catalogue);
   `packaging/debian/build-deb.sh` stages the same Qt-only layout.
 - Never `sudo`-install Python dependencies system-wide; use
   `python3 -m venv .venv` during development. PySide6 needs
@@ -464,14 +477,14 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
 > 旧 GTK3 界面已在 0.5 退役：`wiithon_ng.py` 是唯一入口，项目不再随包发布或导入
 > GTK。
 
-## 0. 当前状态（0.9.1）
+## 0. 当前状态（0.9.2）
 
-- 版本 `0.9.1`（`doc/REVISION` 10），采用语义化版本 `X.Y.Z`；对外文档双语、
+- 版本 `0.9.2`（`doc/REVISION` 11），采用语义化版本 `X.Y.Z`；对外文档双语、
   英语为主：`README.md`（英文）与
   `README_CN.md`（中文），`CHANGELOG.md` 每个版本分 `### English` / `### 中文`，
   `docs/` 下文档在中文正文前提供英文摘要。
 - 测试：`QT_QPA_PLATFORM=offscreen python3 -m pytest -q`
-  → **785 passed, 1 skipped**（跳过项为环境无 `makepkg`）。
+  → **789 passed, 1 skipped**（跳过项为环境无 `makepkg`）。
 - GTK/CLI 前端、gettext 目录与 Python 2 打包已移除
   （`docs/REFACTOR-PLAN.md` 阶段 1-5）。P0、P1、P2 已全部完成：FAT32 `wbfs/`
   库写操作接线、浅/深色主题适配、键盘导航/快捷键与拖放导入均已在 0.8 落地。
@@ -481,6 +494,11 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
 - 0.9.1 启动 `docs/REFACTOR-PLAN.md` 阶段 6 的渐进整理：`doc/` 只保留
   `VERSION`/`REVISION`/`LICENCIA`，历史西语文档移入 `docs/history/`；
   `pyproject.toml` 承载项目元数据与 pytest 配置（原 `pytest.ini`）。
+- 0.9.2 继续阶段 6：随包的只读资源目录用 `git mv` 从 `recursos/` 改名为
+  `resources/`，运行期锚点（`wiithon_ng/core/paths.py`、
+  `config.WIITHON_FILES_RESOURCES*`）、三个打包入口与测试一起更新。安装后位于
+  `/usr/share/wiithon-ng/resources/`；XDG 用户数据未动，也没有任何用户数据被复制
+  进源码树。
 - 发布前仍需真机验收与 PKGBUILD 实体安装验证，见 §8、§9。
 
 ## 1. 目标
@@ -692,7 +710,9 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
 - 资源根：`WIITHON_NG_FILES` 可覆盖只读资源根；否则 `wiithon_ng.core.paths`
   优先使用包相邻的源码/安装根，再尝试 `sys.prefix/share/wiithon-ng` 与
   `/usr/share/wiithon-ng`。版本文件优先读 `<root>/doc`，再回退到资源根同级
-  `share/doc`、`sys.prefix/share/doc` 与 `/usr/share/doc`。
+  `share/doc`、`sys.prefix/share/doc` 与 `/usr/share/doc`。资源根必须包含
+  `resources/`（0.9.2 前的 `recursos/` 不再识别）；该目录只放只读安装资源，
+  XDG cache/data 下的封面与数据库不迁移、也不复制进去。
 - 测试基座：所有用例集中在仓库根目录 `tests/`（`pyproject.toml` 的
   `testpaths = ["tests"]`）。`tests/conftest.py` 把 `HOME`、`WIITHON_NG_HOME` 和各
   XDG 变量指向独立临时目录，避免读写开发者真实数据库、封面缓存或
@@ -700,10 +720,16 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   落点。源码树中已没有任何 GTK 导入，因此测试不需要 `gi` stub，也不依赖系统
   GTK3。缺 `libEGL.so.1` 时安装 `libegl1 libgl1`（Arch：`mesa`）。
 - `tests/test_no_gtk_in_qt.py` 扫描全仓 Python 源码（Qt 外壳、共享层、测试与构建
-  脚本），并断言 `legacy/`、`wiithon_ng_gtk.py`、`recursos/glade/`、`po/`、
+  脚本），并断言 `legacy/`、`wiithon_ng_gtk.py`、`resources/glade/`、`po/`、
   `debian/`、`python2_pkgs/`、`wiithon_extract.sh` 已删除且无人引用。
-- 当前预期：**785 passed, 1 skipped**（无 `makepkg`）。`tests/test_srcinfo.py`
+- 当前预期：**789 passed, 1 skipped**（无 `makepkg`）。`tests/test_srcinfo.py`
   的跳过项在有 `makepkg` 的 Arch 环境会真正执行。
+- `tests/test_core_paths.py` 固定 `resources/` 改名：源码树即资源根，
+  `config.ICONO`/`PLACEHOLDER_IMAGE` 落在 `resources/` 内；模拟
+  `<prefix>/share/wiithon-ng` 安装根能解析图标、默认封面、`scripts/` 与版本数据；
+  `_prefix_candidates` 保留自定义前缀对 `/usr/share/wiithon-ng` 的回退。
+  `tests/test_packaging_layout.py` 断言 `Makefile`、`PKGBUILD` 与 `build-deb.sh`
+  安装 `resources/` 且不再出现旧名。
 - 已知偶发：`tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   在满载/慢机器上偶发失败（取消与 worker 出队的竞争），单独运行稳定；
   归任务层负责人修复，不阻塞文档与打包工作。
@@ -712,9 +738,10 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
 - 打包：`Makefile` 提供 `run-qt` / `qt-compile` / `qt-check` / `test`；
   Arch `PKGBUILD` 依赖 `pyside6` 与 `wit`/`libarchive`，安装 `wiithon_ng/`、
   `wiithon_ng.py`、
-  `wiithon_ng/translations/*.qm`、`scripts/` 与 `/usr/bin/wiithon-ng`（不再有
-  GTK 启动器、gettext 目录或编译出的原生工具）；`packaging/debian/build-deb.sh`
-  暂存同样的纯 Qt 布局，并在 Depends 中声明 `wit`/`libarchive-tools`。
+  `wiithon_ng/translations/*.qm`、`scripts/`、`resources/` 与
+  `/usr/bin/wiithon-ng`（不再有 GTK 启动器、gettext 目录或编译出的原生工具）；
+  `packaging/debian/build-deb.sh` 暂存同样的纯 Qt 布局，并在 Depends 中声明
+  `wit`/`libarchive-tools`。
 - 不在系统上 `sudo` 安装 Python 依赖；开发期使用 `python3 -m venv .venv`。
   PySide6 需要 `libEGL.so.1`/`libGL.so.1`，与 GTK3 无关。
 

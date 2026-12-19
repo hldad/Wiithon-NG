@@ -641,3 +641,65 @@
 - **未解决/未验证：** Arch `makepkg` 实体构建/安装、deb 实体安装、安装后
   `.qm` 加载与真机 USB/WBFS/FAT32 写操作仍待验收；本环境没有
   `wwt`/`wit`/`wdf`/`bsdtar`，未执行真实工具集成测试。
+
+### `chore(release): bump version to 0.9.2` 审查
+
+- **Scope:** 第二批小幅整理并发布 0.9.2：`recursos/` 用 `git mv` 改名为
+  `resources/`（`icons`、`imagenes`、`caratulas_fix`、`discos_fix`、
+  `donate.html`、`nautilus-wiithon-ng-extension` 内容与历史不变）；
+  `wiithon_ng/core/paths.py` 以 `RESOURCES_DIR = 'resources'` 判定资源根；
+  `config.WIITHON_FILES_RECURSOS*` 更名为 `WIITHON_FILES_RESOURCES*`；
+  `Makefile`、`PKGBUILD`、`build-deb.sh` 安装到
+  `/usr/share/wiithon-ng/resources/`；测试、README/README_CN/AGENTS/TODO/
+  TESTING/REFACTOR-PLAN/ACCEPTANCE-hardware 同步；版本升到 `0.9.2`
+  （revision `11`）。`wiithon_ng/` 模块未拆分（按用户要求留待后续批次）。
+- **范围：** 未触碰 `docs/history/` 历史文档正文、`doc/VERSION`、
+  `doc/REVISION`（仅按发版需要 +1 修订号）、`doc/LICENCIA` 与任何 XDG 用户
+  目录；`recursos/` 下文件内容零改动。
+- **发现：**
+  - `Makefile` 原有安装规则只把 `resources/imagenes`、`donate.html` 与随包
+    封面复制到资源根，图标只进 `/usr/share/pixmaps`；而 `config.ICONO`
+    （`wiithon_ng/core/config.py:28`）读取 `<root>/resources/icons`。改名后
+    该缺口会让 `make install` 的安装树缺少图标（`main_window.py:300` 只能回退
+    到 `windowIcon()`）。已在 `Makefile:73-74` 补
+    `cp -a resources/icons $(DESTDIR)$(PREFIX)/share/wiithon-ng/resources/`
+    与 `chmod 644`，并在卸载目标中删除该目录；由
+    `tests/test_packaging_layout.py::test_packagers_install_the_renamed_resources_tree`
+    固定。
+  - `resolve_resource_root()` 现在只认 `resources/`；已安装的 0.9.1 目录仍是
+    `recursos/`，升级必须重装包（或 `make install`），不存在混用两棵树的路径。
+    该结论写入 `docs/REFACTOR-PLAN.md` 阶段 6 第 3 项的风险说明。
+  - `.github/workflows/` 与 `scripts/` 未引用资源目录（`grep recursos` 无命中），
+    因此没有为改名改动 CI 或检测脚本。
+  - `tests/test_no_gtk_in_qt.py` 的排除树与退役路径改为 `resources`/
+    `resources/glade`，避免 `resources/nautilus-wiithon-ng-extension` 的
+    PyGObject 代码被误判为应用 GTK 依赖。
+  - `config.copiar_elementos_incluidos()` 仍从资源根复制随包封面到 XDG cache，
+    方向不变（只读安装资源 → 用户缓存），没有把任何用户数据复制回源码树。
+- **验证：**
+  - `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` → **789 passed,
+    1 skipped**（跳过项为无 `makepkg` 的 `.SRCINFO` 检查）；新增 4 个用例：
+    `test_resource_tree_lives_under_resources`、
+    `test_prefix_candidates_keep_the_usr_share_fallback`、
+    `test_installed_application_layout_resolves_the_bundled_assets`、
+    `test_packagers_install_the_renamed_resources_tree`。
+  - `python3 -m compileall -q wiithon_ng wiithon_ng.py`、
+    `python3 packaging/arch/make-srcinfo.py --check`、`git diff --check`、
+    `bash -n scripts/*.sh packaging/debian/build-deb.sh` 均通过。
+  - 隔离无头冒烟（文档片段）通过：空状态「No WBFS partition found」、
+    刷新线程收敛、`windowIcon()` 非空。
+  - 临时 `build-deb.sh --distro debian --suite trixie` 生成
+    `wiithon-ng_0.9.2+trixie_amd64.deb`，`dpkg-deb -x` 解包确认
+    `/usr/share/wiithon-ng/resources/` 下 47 个文件（含 `icons`、
+    `imagenes`、`caratulas_fix`、`discos_fix`、`donate.html`、
+    `nautilus-wiithon-ng-extension`），`PYTHONPATH` 指向该根时
+    `config.WIITHON_FILES`、`ICONO`、`PLACEHOLDER_IMAGE`、`SCRIPTS_DIR`
+    全部命中，`util.getVersionRevision()` → `('0.9.2', '')`。
+  - `make install DESTDIR=/tmp/stage PREFIX=/usr`（本地临时 `make` 二进制）
+    后检查安装树：`resources/` 44 个文件、`resources/icons/wiithon-ng.png`
+    存在，运行时解析同样全部命中；`/usr/share/pixmaps` 图标仍随包安装。
+- **未解决/未验证：** Arch `makepkg` 实体构建/安装（本环境无 `makepkg`，
+  `tests/test_srcinfo.py` 按预期 skip）、deb 实体安装、安装后 `.qm` 加载与真机
+  USB/WBFS/FAT32 写操作仍待按 `docs/ACCEPTANCE-hardware.md` 验收；本环境没有
+  `wwt`/`wit`/`wdf`/`bsdtar`。`make`、`libegl1`/`libgl1` 不在镜像内，验证时用
+  解包的临时二进制/库（`LD_LIBRARY_PATH`）完成，未安装到系统。
