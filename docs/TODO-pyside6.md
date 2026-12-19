@@ -7,9 +7,9 @@
 > The GTK3 interface was retired in 0.5: `wiithon_ng.py` is the only entry point
 > and the project no longer ships or imports GTK.
 
-## 0. Current status (0.9.4)
+## 0. Current status (0.9.5)
 
-- Version `0.9.4` (`doc/REVISION` 13), Semantic Versioning `X.Y.Z`; public
+- Version `0.9.5` (`doc/REVISION` 14), Semantic Versioning `X.Y.Z`; public
   documentation is bilingual with English first: `README.md` (English) and
   `README_CN.md` (Chinese), `CHANGELOG.md` with `### English` / `### 中文`
   subsections per version, and complete English versions ahead of the Chinese
@@ -48,6 +48,10 @@
   depending on services or UI. Imports, mock targets, packaging and docs use
   the new paths; `core/`, `ui/`, `translations/` and the entry point stayed
   put, with no shims, API changes or business-logic changes.
+- 0.9.5 is a documentation and planning patch: §5A audits the project against a
+  generic optimisation checklist and lists the real gaps (T0-T7), and
+  `docs/REFACTOR-PLAN.md` gains phase 7 (performance and observability). No
+  business code, test or dependency changed.
 - Hardware acceptance and a real PKGBUILD install check are still required
   before a release; see §8 and §9.
 
@@ -236,6 +240,132 @@ operations must be transaction-wrapped inside `repository`.
 Common acceptance criteria: no abnormal exit; empty state without WBFS
 hardware; confirmations and failure messages for write operations; no QThread
 warnings after threads finish; `compileall` and the smoke script pass.
+
+## 5A. Optimization TODO (audit against generic advice)
+
+Audited on 2026-12-19 on `main` `a7b65ef` (0.9.4) against a generic
+desktop-file-manager optimisation checklist. Every row was checked in this tree
+first; only the gaps that actually exist here became tasks. Rows marked
+*already present* or *not applicable* are audit findings, not work items, and
+are deliberately not repeated as TODO entries.
+
+### Audit findings
+
+| # | Area | Status | Evidence | Conclusion |
+| --- | --- | --- | --- | --- |
+| 1 | UI / engine decoupling | Mostly present | no module under `wiithon_ng/services/` or `wiithon_ng/core/` imports Qt (whole-tree search), and the one-way dependency is enforced by `tests/test_import_layout.py:205-232` plus `tests/test_no_gtk_in_qt.py`; writes run on `WriteWorker` (`wiithon_ng/ui/main_window.py:146-182`) or in the task queue; every `Task` owns a `threading.Event` (`wiithon_ng/services/tasks.py:184-185`, `:244-251`); per-job errors land in `Task.error`/batch `failures` (`tasks.py:1018-1035`, `main_window.py:3413-3438`) | Only two loops escape the contract: the add-folder scan and its pre-check run on the GUI thread without cancel (**T3**), and one multi-GB Python copy has no cancel/progress (**T2**) |
+| 2 | Path scanning | Partly present | the library scan uses `os.scandir` + `DirEntry` (no second `stat`, symlinked dirs not followed) and routes every `OSError` through `on_error` (`repository.py:1110-1144`); system mounts and unreadable mounts are handled (`repository.py:1147-1184`, `:1191-1206`) | the add-folder scan still uses `os.walk` and materialises whole tuples (`repository.py:2542-2577`, `archive.py:287-303`), so it blocks and cannot be cancelled (**T3**) |
+| 3 | Copy / big images | Partly present | every Python copy is `shutil.copyfile` (`repository.py:2280`, `:2480`), i.e. CPython's `sendfile`/`copy_file_range` fast path, so a hand-written buffer would be slower; partition writes and image conversion belong to `wwt`/`wit` (`services/toolchain.py`) and must not be re-implemented | one 4 GiB-class copy runs between one cancel check and the final rename (**T2**). Buffer tuning, sparse files and image splitting are not applicable |
+| 4 | Move / delete | Present / not applicable | renames stay inside one directory with `os.rename` (`repository.py:2381`, `:2400`, `:2428`, `:2451`), staging is created under the library root so there is no cross-device rename (`:2201`); delete removes the `.wbfs` and `.wbf1` companions after a `realpath` containment check (`:2326-2340`); there is no move-between-partitions feature | no gap; a cross-device `copy+delete` path does not exist by design |
+| 5 | Concurrency | Partly present | one scheduler plus N workers (`tasks.py:728-966`), priority order (`:907-936`), per-job `Event`, non-blocking multi-device acquisition so clones cannot deadlock (`:938-948`), workers hold no Qt object (`ui/task_qt.py:51-64`) | the window pins `max_workers=1` (`main_window.py:271-272`), and `repository` serialises all writes with a global `RLock` (`repository.py:48`) that is not the queue's `PartitionLocks` registry (`device.py:25`, `tasks.py:745`) → **T1**, **T6** |
+| 6 | GUI performance | Present | `QTableView` (`main_window.py:569`) over `GameTableModel(QAbstractTableModel)` (`ui/models.py:23`) with in-memory filter/sort and an icon cache; painting never touches a device | no blocking paint path; the per-signal progress-dialog update is the only real cost (**T4**). Lazy loading and log-line caps are not applicable: there is no in-app log view and one partition holds tens to hundreds of games |
+| 7 | Packaging | Present / not applicable | Arch `packaging/arch/PKGBUILD` + `.SRCINFO`, Debian `packaging/debian/build-deb.sh`, CI `build-packages.yml`; dependencies are distro packages (`pyside6`, `python-sqlalchemy`, `wit`, `libarchive`) | AppImage/Flatpak would duplicate a distro Qt plus system `wwt`/`wit`/`bsdtar`; not planned |
+| 8 | Observability | Gap | `config.HOME_WIITHON_LOGS_PROCESO` is defined (`core/config.py:47-48`) and documented as `proceso.log`, but no handler is installed (`tasks.py:43` and `repository.py:40` only create loggers, `ui/app.py` configures nothing), `Task.started_at`/`finished_at` are never reported, and there is no benchmark script or perf test | **T5** (file log with rotation) and **T7** (duration/throughput) |
+
+### Real gaps (TODO)
+
+All items below are standard-library only. No new runtime or test dependency is
+introduced; if an implementation seems to need one, stop and re-evaluate.
+
+- **T0 (P0) — Baseline harness before any behaviour change.**
+  There is no repeatable performance measurement today, so no optimisation can
+  be justified or refuted. Add an opt-in benchmark (env/pytest marker gated, not
+  part of the default suite and never a CI gate) covering: the WBFS/FAT32
+  library scan, the add-folder scan for a synthetic tree (e.g. 1 000 files in
+  100 folders), `GameTableModel.set_games` + filter + sort for 500/2 000 games,
+  and one 256 MiB `shutil.copyfile`. Record the numbers with machine and
+  filesystem in the commit message.
+  *Acceptance:* one documented command prints all four numbers; the default
+  `pytest -q` collection and runtime are unchanged; `docs/TESTING.md` explains
+  how to run it and that the values are informational only.
+  *Depends on:* nothing. Every later item must quote a T0 number to justify
+  itself.
+
+- **T1 (P1) — One partition-lock registry for queue and repository.**
+  `TaskManager` locks per device (`tasks.py:929-948`) while every repository
+  write takes the global `_write_lock` (`repository.py:48`), so the two paths do
+  not know about each other: a queued `wwt` job and a direct FAT32 write can
+  target the same device without mutual exclusion, and unrelated devices are
+  serialised globally. Route repository writes through the same
+  `PartitionLocks` registry (shared instance) and keep the transaction lock for
+  the database only.
+  *Acceptance:* same-device queue job vs. repository write is mutually
+  exclusive; writes to two different devices proceed concurrently; clone
+  (source+target) still takes both locks in one order with no deadlock;
+  `tests/test_device.py` and `tests/test_tasks_runtime.py` extended, full suite
+  green. *Depends on:* T0; coordinate the repository side with the data-layer
+  owner.
+
+- **T2 (P1) — Cancel and progress for the Python-side large copies.**
+  `_fat32_convert()` copies a `.wbfs` with a single `shutil.copyfile`
+  (`repository.py:2280`) and `_fat32_extract_game()` does the same for the game
+  and its `.wbf1` companions (`repository.py:2480`), so a 4 GiB copy cannot be
+  cancelled and the dialog shows nothing. Drive the copy in chunks so each
+  chunk can poll `cancel_event` (a `copy_file_range` loop keeps the kernel-side
+  copy), report bytes copied, and remove the partial destination on cancel.
+  *Acceptance:* a cancel request stops the copy within ~1 s and leaves no
+  partial file or staging folder; progress advances in bytes and reaches 100 %
+  only when the copy finished; automated test with a moderately large temporary
+  file and an event set mid-copy; a real 4 GiB USB copy stays in
+  `docs/ACCEPTANCE-hardware.md`. *Depends on:* T0.
+
+- **T3 (P1) — Move the folder scan and add pre-check off the GUI thread.**
+  `add_folder()` calls `repository.scan_add_directory()` and
+  `_precheck_add_images()` synchronously in a slot (`main_window.py:2230`,
+  `:2244`, `:1904-1928`); the scan has no `cancel_event`
+  (`repository.py:2542-2577`) and `archive.find_images()` behaves the same
+  (`archive.py:287-303`). Run both in a cancellable worker (reusing
+  `WriteWorker` or a small job handler) and emit progress while scanning.
+  *Acceptance:* a scan of a deep/slow tree leaves the window responsive, Cancel
+  stops it within ~1 s, scanned counts are reported before the batch starts,
+  `OSError` reporting via `DirectoryScan.errors` is preserved, and the existing
+  duplicate/invalid summaries still pass (`tests/test_batch_actions.py`).
+  *Depends on:* T0.
+
+- **T4 (P1) — Coalesce progress events.**
+  `TaskManager._execute()` parses every output line and emits one `PROGRESS`
+  event per hit (`tasks.py:989-992`); each event crosses a queued Qt connection
+  and calls `QProgressDialog.setValue()`, which pumps the event loop
+  (`main_window.py:3352-3411`). Throttle at the listener boundary (or in
+  `_report_progress`) to a fixed rate (e.g. 10 Hz) while always delivering the
+  final value.
+  *Acceptance:* a fake tool printing 1 000 progress lines produces a bounded
+  number of listener callbacks, the last value is 100 %, the existing
+  re-entrancy guards still pass, and no task finishes without a final progress
+  update. *Depends on:* T0 (to show the current rate is actually a cost).
+
+- **T5 (P1) — Write the log to the XDG state directory with rotation.**
+  `config.HOME_WIITHON_LOGS_PROCESO` exists (`core/config.py:47-48`) and the
+  documentation promises `proceso.log`, but nothing installs a handler, so
+  `_LOG` calls in `tasks.py:43` and `repository.py:40` are dropped at default
+  level. Configure `logging` at startup with a `RotatingFileHandler` on that
+  path, a level from an environment override, and log task lifecycle
+  (queued/started/finished/cancelled with kind, device, exit code).
+  *Acceptance:* starting the app creates one bounded log file under the state
+  root, rotation keeps a fixed number of backups, no log file appears in the
+  source tree, and tests assert handler wiring and rotation without leaving
+  files behind. *Depends on:* nothing; keep it after T0 for ordering.
+
+- **T6 (P2) — Allow cross-device parallelism in the window.**
+  The queue supports several workers (`tasks.py:740-746`, proven by
+  `tests/test_tasks_runtime.py:150-175`) but `MainWindow` hardcodes
+  `max_workers=1` (`main_window.py:271-272`), so two USB drives are always
+  handled one after the other. Raise it only after T1 makes the lock registry
+  authoritative, and keep the batch/progress code unchanged.
+  *Acceptance:* two queued jobs on different devices overlap (fake tools,
+  wall-clock proof), jobs on one device still serialise, closing the window
+  still converges without QThread warnings, and a real two-drive run is recorded
+  in `docs/ACCEPTANCE-hardware.md`. *Depends on:* T1 and real hardware.
+
+- **T7 (P2) — Task duration and throughput metrics.**
+  `Task` records `started_at`/`finished_at` (`tasks.py:186-187`) but never
+  reports them, and nothing measures MB/s. Emit one structured log line per
+  finished task (kind, devices, status, exit code, duration, bytes and MB/s when
+  the tool reported a size) — log only, no UI change.
+  *Acceptance:* a completed add/clone/convert leaves one parseable line with a
+  duration; throughput is present for jobs whose output carries a size and
+  omitted otherwise; no new dependency and no measurable slowdown against T0.
+  *Depends on:* T5, T0.
 
 ## 6. Testing and packaging requirements
 
@@ -492,9 +622,9 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
 > 旧 GTK3 界面已在 0.5 退役：`wiithon_ng.py` 是唯一入口，项目不再随包发布或导入
 > GTK。
 
-## 0. 当前状态（0.9.4）
+## 0. 当前状态（0.9.5）
 
-- 版本 `0.9.4`（`doc/REVISION` 13），采用语义化版本 `X.Y.Z`；对外文档双语、
+- 版本 `0.9.5`（`doc/REVISION` 14），采用语义化版本 `X.Y.Z`；对外文档双语、
   英语为主：`README.md`（英文）与
   `README_CN.md`（中文），`CHANGELOG.md` 每个版本分 `### English` / `### 中文`，
   `docs/` 下文档在中文正文前提供英文摘要。
@@ -526,6 +656,8 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
   安全网，现同时禁止 `core` 反向依赖 services/UI。导入、mock 目标、打包与文档
   均改用新路径；`core/`、`ui/`、`translations/` 与入口位置不变，无 shim、
   接口变化或业务逻辑改动。
+- 0.9.5 是文档与规划补丁：§5A 对照通用优化清单完成审计并列出真实缺口（T0-T7），
+  `docs/REFACTOR-PLAN.md` 新增阶段 7（性能与可观测性）。未改业务代码、测试或依赖。
 - 发布前仍需真机验收与 PKGBUILD 实体安装验证，见 §8、§9。
 
 ## 1. 目标
@@ -678,6 +810,108 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
 
 验收通用标准：无异常退出；无 WBFS 硬件时显示空状态；写操作有确认与失败提示；
 线程结束后无 QThread 警告；`compileall` 与冒烟脚本通过。
+
+## 5A. 优化 TODO（对照通用建议）
+
+2026-12-19 在 `main` `a7b65ef`（0.9.4）上对照一份通用桌面文件管理器优化清单逐项核实：
+每一行都先读本仓库代码再判断，只有本项目真实存在的缺口才列为任务；标注为
+「已具备」或「不适用」的条目属于审计结论，不再重复写成 TODO。
+
+### 审计结论
+
+| # | 方面 | 状态 | 证据 | 结论 |
+| --- | --- | --- | --- | --- |
+| 1 | UI 与文件引擎解耦 | 大部分已具备 | `wiithon_ng/services/`、`wiithon_ng/core/` 下没有任何模块导入 Qt（全树检索），单向依赖由 `tests/test_import_layout.py:205-232` 与 `tests/test_no_gtk_in_qt.py` 强制；写操作走 `WriteWorker`（`wiithon_ng/ui/main_window.py:146-182`）或任务队列；每个 `Task` 自带 `threading.Event`（`wiithon_ng/services/tasks.py:184-185`、`:244-251`）；单任务错误进入 `Task.error` 与批次 `failures`（`tasks.py:1018-1035`、`main_window.py:3413-3438`） | 仍有两个循环在契约之外：添加目录的扫描与预检在 GUI 线程且不可取消（**T3**）；一次 GB 级 Python 复制无进度/取消（**T2**） |
+| 2 | 路径扫描 | 部分具备 | 库扫描用 `os.scandir` + `DirEntry`（不做二次 `stat`，不跟随符号链接目录），所有 `OSError` 走 `on_error`（`repository.py:1110-1144`）；系统挂载与不可读挂载已处理（`repository.py:1147-1184`、`:1191-1206`） | 添加目录扫描仍用 `os.walk` 且整份返回元组（`repository.py:2542-2577`、`archive.py:287-303`），会阻塞且无法取消（**T3**） |
+| 3 | 复制 / 大文件分割 | 部分具备 | Python 侧复制都是 `shutil.copyfile`（`repository.py:2280`、`:2480`），即 CPython 的 `sendfile`/`copy_file_range` 快路径，手写缓冲只会更慢；分区写入与镜像转换属于 `wwt`/`wit`（`services/toolchain.py`），不应重复实现 | 一次 4 GiB 级复制只在复制前检查一次取消，之后到 rename 之间无进度（**T2**）；缓冲区调优、稀疏文件与镜像分割不适用 |
+| 4 | 移动 / 删除 | 已具备 / 不适用 | 重命名都在同目录内用 `os.rename`（`repository.py:2381`、`:2400`、`:2428`、`:2451`），staging 建在库根下，因此不存在跨设备 rename（`:2201`）；删除在 `realpath` 越界检查后移除 `.wbfs` 与 `.wbf1`（`:2326-2340`）；没有「跨分区移动」功能 | 无缺口；`copy+delete` 的跨设备移动路径按设计不存在 |
+| 5 | 并发模型 | 部分具备 | 单调度线程 + N 个 worker（`tasks.py:728-966`）、优先级（`:907-936`）、每任务独立 `Event`、克隆按非阻塞方式同时取多把锁避免死锁（`:938-948`），worker 不持有任何 Qt 对象（`ui/task_qt.py:51-64`） | 窗口写死 `max_workers=1`（`main_window.py:271-272`），且 `repository` 用全局 `RLock`（`repository.py:48`）串行化写，与队列使用的 `PartitionLocks`（`device.py:25`、`tasks.py:745`）不是同一注册表 → **T1**、**T6** |
+| 6 | GUI 性能 | 已具备 | `QTableView`（`main_window.py:569`）配 `GameTableModel(QAbstractTableModel)`（`ui/models.py:23`），内存过滤/排序与图标缓存，绘制路径不访问设备 | 无阻塞绘制的路径；唯一真实成本是逐个进度信号刷新对话框（**T4**）。懒加载与日志行数上限不适用：没有应用内日志视图，单分区通常几十到几百个游戏 |
+| 7 | 打包分发 | 已具备 / 不适用 | Arch `packaging/arch/PKGBUILD` + `.SRCINFO`、Debian `packaging/debian/build-deb.sh`、CI `build-packages.yml`；依赖全部来自发行版（`pyside6`、`python-sqlalchemy`、`wit`、`libarchive`） | AppImage/Flatpak 会重复发行版 Qt 与系统 `wwt`/`wit`/`bsdtar`，不引入 |
+| 8 | 可观测性 | 缺口 | `config.HOME_WIITHON_LOGS_PROCESO` 已定义（`core/config.py:47-48`）并在文档中承诺为 `proceso.log`，但没有任何 handler（`tasks.py:43`、`repository.py:40` 只创建 logger，`ui/app.py` 未配置 logging）；`Task.started_at`/`finished_at` 从不输出；没有基准脚本或性能测试 | **T5**（文件日志 + 轮转）与 **T7**（耗时/吞吐） |
+
+### 真实缺口（TODO）
+
+以下各项只用标准库，不引入任何新的运行或测试依赖；若某个实现看起来需要新依赖，
+先停下重新评估。
+
+- **T0（P0）— 先建基线，再改行为。**
+  目前没有任何可复现的性能测量，无法证明或否证优化收益。新增一个可选基准（用环境变量
+  或 pytest marker 开关，不进入默认用例、不作为 CI 门禁），覆盖：WBFS/FAT32 库扫描、
+  合成目录（如 100 个目录 1 000 个文件）的添加目录扫描、`GameTableModel.set_games`
+  + 过滤 + 排序（500 / 2 000 条游戏）、一次 256 MiB `shutil.copyfile`。结果连同机器
+  与文件系统写进提交说明。
+  *验收：* 一条有文档的命令输出上述四个数值；默认 `pytest -q` 的收集与耗时不变；
+  `docs/TESTING.md` 说明如何运行且数值仅供参考。
+  *依赖：* 无。后续每项都必须引用 T0 数值说明必要性。
+
+- **T1（P1）— 队列与 repository 共用一套分区锁。**
+  `TaskManager` 按设备持锁（`tasks.py:929-948`），而 repository 的每次写都取全局
+  `_write_lock`（`repository.py:48`），两条路径互不知情：排队的 `wwt` 作业与直接的
+  FAT32 写可能同时指向同一设备而没有互斥，不同设备之间又被全局串行化。让 repository
+  写操作改用同一个 `PartitionLocks` 注册表（共享实例），全局锁只保留给数据库事务。
+  *验收：* 同设备的队列作业与 repository 写互斥；不同设备的写可以并行；克隆
+  （源+目标）仍按固定顺序取两把锁且不死锁；扩展 `tests/test_device.py` 与
+  `tests/test_tasks_runtime.py`，全量用例通过。
+  *依赖：* T0；repository 侧需与数据层负责人对齐。
+
+- **T2（P1）— Python 侧大文件复制支持取消与进度。**
+  `_fat32_convert()` 用单次 `shutil.copyfile` 复制 `.wbfs`（`repository.py:2280`），
+  `_fat32_extract_game()` 对游戏与其 `.wbf1` 同样处理（`repository.py:2480`），
+  4 GiB 复制无法取消且对话框无反馈。保留内核快路径，但改为分块循环（或
+  `copy_file_range`）驱动，每块检查 `cancel_event` 并上报已复制字节；取消时删除
+  半成品。
+  *验收：* 取消请求在约 1 秒内停止复制且不留半成品文件或 staging 目录；进度按字节
+  推进，只有在复制真正完成后才到 100%；用较大的临时文件与中途置位的事件做自动化
+  测试；真实 4 GiB U 盘复制仍记录在 `docs/ACCEPTANCE-hardware.md`。
+  *依赖：* T0。
+
+- **T3（P1）— 把目录扫描与添加预检移出 GUI 线程。**
+  `add_folder()` 在槽函数里同步调用 `repository.scan_add_directory()` 与
+  `_precheck_add_images()`（`main_window.py:2230`、`:2244`、`:1904-1928`）；
+  该扫描没有 `cancel_event`（`repository.py:2542-2577`），`archive.find_images()`
+  同理（`archive.py:287-303`）。改为可取消的 worker（复用 `WriteWorker` 或一个小的
+  作业 handler），扫描期间上报进度。
+  *验收：* 扫描深/慢目录时窗口保持响应，取消在约 1 秒内生效，批次开始前先报告扫描
+  数量；保留 `DirectoryScan.errors` 的错误上报；现有重复/无效汇总用例
+  （`tests/test_batch_actions.py`）仍通过。
+  *依赖：* T0。
+
+- **T4（P1）— 合并进度事件。**
+  `TaskManager._execute()` 对每一行输出解析并逐条发送 `PROGRESS`
+  （`tasks.py:989-992`）；每个事件跨一次 queued Qt 连接并调用
+  `QProgressDialog.setValue()`，而后者会驱动事件循环
+  （`main_window.py:3352-3411`）。在监听器边界（或 `_report_progress`）按固定频率
+  （如 10 Hz）节流，但最终值必须照常送达。
+  *验收：* 假工具输出 1 000 行进度时监听回调数量有上限，最后值为 100%；现有重入保护
+  用例仍通过；没有任务在缺少最终进度的情况下结束。
+  *依赖：* T0（先证明当前速率确实构成开销）。
+
+- **T5（P1）— 日志写入 XDG state 目录并轮转。**
+  `config.HOME_WIITHON_LOGS_PROCESO` 已存在（`core/config.py:47-48`），文档也承诺
+  `proceso.log`，但没有安装任何 handler，`tasks.py:43` 与 `repository.py:40` 的
+  `_LOG` 调用在默认级别下被丢弃。启动时配置 `logging`：在该路径挂
+  `RotatingFileHandler`，级别可用环境变量覆盖，并记录任务生命周期
+  （queued/started/finished/cancelled，含 kind、设备、退出码）。
+  *验收：* 启动后 state 根下生成一个有上限的日志文件，轮转保留固定数量的备份，源码树
+  中不产生日志文件，测试断言 handler 接线与轮转且不残留文件。
+  *依赖：* 仅为排序依赖 T0。
+
+- **T6（P2）— 允许窗口内跨设备并行。**
+  队列本身支持多个 worker（`tasks.py:740-746`，`tests/test_tasks_runtime.py:150-175`
+  已证明），但 `MainWindow` 写死 `max_workers=1`（`main_window.py:271-272`），两块
+  U 盘总是串行处理。必须在 T1 让锁注册表成为唯一权威之后再放开，批次/进度代码不改。
+  *验收：* 不同设备的两个排队作业真正重叠（假工具 + 墙钟证明），同设备仍串行，
+  关闭窗口仍无线程警告地收敛，双盘真机运行记录进 `docs/ACCEPTANCE-hardware.md`。
+  *依赖：* T1 与真实硬件。
+
+- **T7（P2）— 任务耗时与吞吐埋点。**
+  `Task` 记录了 `started_at`/`finished_at`（`tasks.py:186-187`）却从不输出，也没有
+  MB/s。每个任务结束时输出一行结构化日志（kind、设备、状态、退出码、耗时，工具报告
+  大小时附字节数与 MB/s），只写日志，不改 UI。
+  *验收：* 完成的添加/克隆/转换任务留下一行可解析的耗时记录；输出带大小的任务才有
+  吞吐值，其余省略；不新增依赖，且相对 T0 无可测的变慢。
+  *依赖：* T5、T0。
 
 ## 6. 测试与打包要求
 

@@ -523,6 +523,78 @@ images, `donate.html`, the bundled covers) plus the untouched XDG user-data
 locations. A real `makepkg` install and the hardware checklist are still
 pending.
 
+### Phase 7 — performance and observability (planned for 0.9.5+)
+
+**Status: planned only; no code changed in 0.9.5.** The items come from the
+audit in [`TODO-pyside6.md`](TODO-pyside6.md) §5A (IDs T0-T7). The order is
+dependency-driven: measure first, then fix the correctness-critical concurrency
+gap, then the cancellation/progress gaps, then logging, and only then consider
+parallelism or GUI-model changes. Every step must keep the full offscreen suite,
+`compileall`, `make-srcinfo.py --check` and the headless smoke green.
+
+1. **7.0 — Measurement before behaviour (T0, P0).** Add the opt-in benchmark
+   harness described in §5A T0 (library scan, add-folder scan, model
+   rebuild/filter/sort, 256 MiB copy). It must not join the default pytest
+   selection and must not become a CI gate, because timing assertions are
+   flaky on shared runners. Record machine and filesystem with every run.
+   *Done when:* the command and its output format are documented in
+   [`TESTING.md`](TESTING.md), and no existing test changes behaviour.
+   *No device needed.*
+2. **7.1 — One lock registry (T1, P1).** Make `repository` take the same
+   `PartitionLocks` instance as `TaskManager` per device; keep the global lock
+   for the SQLite transaction only. This is the prerequisite for any
+   parallelism, so it comes before the copy/cancel work that may run inside the
+   same helpers. Requires agreement with the data-layer owner on transaction
+   boundaries and error semantics.
+   *Done when:* same-device mutual exclusion between a queued job and a direct
+   repository write is covered by a test, two devices run concurrently, and a
+   clone still acquires both locks without deadlock.
+   *Real hardware needed for the final confirmation (two WBFS drives).*
+3. **7.2 — Cancellable long Python-side work (T2 + T3, P1).** First the two
+   `shutil.copyfile` sites (FAT32 add and extract, including `.wbf1`
+   companions) with a chunked copy that polls `cancel_event`, reports bytes and
+   removes the partial output; then move the add-folder scan and its pre-check
+   off the GUI thread and give `scan_add_directory()`/`find_images()` a cancel
+   hook and optional progress callback.
+   *Done when:* cancel is honoured within ~1 s and leaves no partial file, the
+   window stays responsive during a deep scan, and the duplicate/invalid
+   summaries keep their current behaviour.
+   *Real hardware needed for the 4 GiB-class USB copy and for cancelling a
+   real `wit`/`wwt` write (partial-write refresh behaviour).*
+4. **7.3 — Progress coalescing (T4, P1).** Throttle task progress to a fixed
+   rate at the listener boundary, always delivering the final value; keep the
+   existing re-entrancy guards in the dialog code.
+   *Done when:* a high-rate fake tool produces a bounded callback count and the
+   last value is 100 %.
+   *No device needed.*
+5. **7.4 — Logging and metrics (T5 + T7, P1/P2).** Install a
+   `RotatingFileHandler` on `config.HOME_WIITHON_LOGS_PROCESO`, add a level
+   override, and emit one structured line per finished task (kind, devices,
+   status, exit code, duration, MB/s when the tool reports a size). Log only;
+   no UI change.
+   *Done when:* starting the app produces one bounded, rotating log under the
+   XDG state root and a finished add/clone/convert leaves a parseable duration
+   line; no log file is created inside the source tree.
+   *No device needed.*
+6. **7.5 — Cross-device parallelism (T6, P2, conditional).** Raise
+   `MainWindow`'s `max_workers` above 1 only after 7.1 is merged and only if the
+   7.0 numbers show queue wait time dominating. Keep batch/progress semantics
+   unchanged and verify shutdown convergence.
+   *Done when:* two drives overlap with a wall-clock proof and one drive still
+   serialises.
+   *Real hardware needed: two USB devices, plus the acceptance checklist.*
+7. **7.6 — GUI model changes (conditional, not scheduled).** Lazy/batched
+   list loading and search debouncing are **not** planned: there is no evidence
+   of a bottleneck and a partition holds tens to hundreds of games. Revisit
+   only if 7.0 measures `set_games`/filter/sort above ~100 ms or a refresh above
+   ~1 s at a realistic library size; otherwise record the measurement and close
+   the item.
+
+Out of scope for this phase: changing the copy buffer size (CPython already uses
+`sendfile`/`copy_file_range`), sparse-file handling, image splitting, a
+cross-device `copy+delete` move, `as_completed`-style dispatch, AppImage/Flatpak
+packaging and any new dependency.
+
 ## 7. Redundancy removal list
 
 Every item below was re-verified in this workspace; the `doc/LICENCIA`, the GPL
@@ -1120,6 +1192,60 @@ UI 组，并在 0.9.4 将服务组迁入 `wiithon_ng/services/`，两批均无�
 `git diff --check`；另外运行 `build-deb.sh` 并解包生成的 `.deb`，确认
 `/usr/share/wiithon-ng/resources/`（图标、图片、`donate.html`、随包封面）以及
 XDG 用户数据位置未被改动。`makepkg` 实体安装与真机验收仍待执行。
+
+**阶段 7 —— 性能与可观测性（0.9.5 起规划）**
+
+**状态：仅规划，0.9.5 未改任何代码。** 条目来自
+[`TODO-pyside6.md`](TODO-pyside6.md) §5A 的审计（编号 T0-T7）。顺序按依赖排列：
+先测量，再修与正确性直接相关的并发锁缺口，然后补取消/进度，再做日志，最后才考虑
+并行度或 GUI 模型改动。每一步都必须保持全量 offscreen 用例、`compileall`、
+`make-srcinfo.py --check` 与无头冒烟为绿。
+
+1. **7.0 —— 先测量再改行为（T0，P0）。** 加入 §5A T0 的可选基准
+   （库扫描、添加目录扫描、模型重建/过滤/排序、256 MiB 复制）。它不能进入默认
+   pytest 选择，也不能作为 CI 门禁（共享 runner 上时间断言必然抖动）。每次运行记录
+   机器与文件系统信息。
+   *完成标准：* 命令与输出格式写入 [`TESTING.md`](TESTING.md)，现有用例行为不变。
+   *无需真机。*
+2. **7.1 —— 统一锁注册表（T1，P1）。** 让 `repository` 按设备取用与 `TaskManager`
+   相同的 `PartitionLocks` 实例，全局锁只留给 SQLite 事务。这是任何并行度的前提，
+   因此排在可能复用同一批 helper 的复制/取消工作之前。需与数据层负责人就事务边界与
+   错误语义达成一致。
+   *完成标准：* 队列作业与直接的 repository 写在同一设备上互斥已有用例覆盖，两个
+   设备可并行，克隆仍按顺序取两把锁且不死锁。
+   *最终确认需要真机（两块 WBFS 盘）。*
+3. **7.2 —— Python 侧长任务可取消（T2 + T3，P1）。** 先处理两处
+   `shutil.copyfile`（FAT32 添加与提取，含 `.wbf1` 同伴文件），改为分块复制、轮询
+   `cancel_event`、上报字节数并删除半成品；再把添加目录的扫描与预检移出 GUI 线程，
+   并给 `scan_add_directory()`/`find_images()` 增加取消钩子与可选进度回调。
+   *完成标准：* 取消在约 1 秒内生效且不留半成品，深目录扫描期间窗口保持响应，重复/
+   无效汇总行为不变。
+   *需要真机验证 4 GiB 级 U 盘复制，以及真实 `wit`/`wwt` 写操作中断后的部分写入与
+   刷新行为。*
+4. **7.3 —— 进度合并（T4，P1）。** 在监听器边界把任务进度限制到固定频率，最终值必须
+   送达；保留对话框现有的重入保护。
+   *完成标准：* 高频假工具产生的回调数量有上限，最后值为 100%。
+   *无需真机。*
+5. **7.4 —— 日志与埋点（T5 + T7，P1/P2）。** 在
+   `config.HOME_WIITHON_LOGS_PROCESO` 上挂 `RotatingFileHandler`，支持级别覆盖，
+   每个任务结束输出一行结构化记录（kind、设备、状态、退出码、耗时，工具报告大小时
+   附 MB/s）。只写日志，不改 UI。
+   *完成标准：* 启动后在 XDG state 根下生成有上限、会轮转的日志，完成的添加/克隆/
+   转换留下可解析的耗时行；源码树内不产生日志文件。
+   *无需真机。*
+6. **7.5 —— 跨设备并行（T6，P2，条件项）。** 只有在 7.1 合并且 7.0 数据显示排队等待
+   占主导时，才把 `MainWindow` 的 `max_workers` 提高。保持批次/进度语义不变，并验证
+   关闭收敛。
+   *完成标准：* 两块盘以墙钟数据证明重叠，单盘仍串行。
+   *需要真机：两个 USB 设备，并按验收清单执行。*
+7. **7.6 —— GUI 模型改动（条件项，暂不排期）。** 列表懒加载/分批刷新与搜索防抖
+   **不计划实施**：目前没有任何瓶颈证据，单分区通常只有几十到几百个游戏。只有 7.0
+   在真实库规模下测得 `set_games`/过滤/排序超过约 100 ms 或刷新超过约 1 s 时才重新
+   评估，否则记录测量结果并关闭该项。
+
+本阶段明确不做：调整复制缓冲区（CPython 已用 `sendfile`/`copy_file_range`）、稀疏
+文件处理、镜像分割、跨设备 `copy+delete` 移动、`as_completed` 式调度、
+AppImage/Flatpak 打包，以及任何新依赖。
 
 ### 11.7 冗余代码删除清单
 
