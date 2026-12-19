@@ -6,7 +6,8 @@
 源码树里有 ``.qm`` 并不代表用户装好的程序能加载它；这里解析
 ``packaging/arch/PKGBUILD`` 的安装规则，并按同样的目录结构做一次模拟安装。
 另外校验三个打包入口（``Makefile``、``PKGBUILD``、``build-deb.sh``）都只安装
-Qt 应用、``scripts/``、共享层与原生工具，且与 ``config`` 声明的路径一致。
+Qt 应用、``scripts/`` 与共享层，原生 Wii 工具改由发行版包（``wit``、
+``libarchive``）提供，且与 ``config`` 声明的路径一致。
 '''
 
 import os
@@ -125,3 +126,38 @@ def test_config_resolves_the_detector_scripts():
         path = Path(getattr(config, name))
         assert path.parent == ROOT / 'scripts', path
         assert path.is_file(), path
+
+
+def test_packages_depend_on_the_system_wii_tooling():
+    '''0.9.0 起由发行版提供 wwt/wit/wdf/bsdtar，打包入口必须声明依赖。'''
+    pkgbuild = PKGBUILD.read_text(encoding='utf-8')
+    srcinfo = SRCINFO.read_text(encoding='utf-8')
+    for package in ('wit', 'libarchive'):
+        assert "'%s'" % package in pkgbuild.split('install=')[0], (
+            'PKGBUILD does not depend on %s' % package)
+        assert 'depends = %s' % package in srcinfo
+
+    deb = DEB_SCRIPT.read_text(encoding='utf-8')
+    for package in ('wit', 'libarchive-tools'):
+        assert package in deb, 'build-deb.sh does not depend on %s' % package
+
+
+def test_packaging_no_longer_builds_or_installs_the_vendored_helpers():
+    '''四个 vendored 目录已删除，三个打包入口都不能再引用它们。'''
+    retired = ('libwbfs_binding', 'wbfs_file_2.9', 'unrar-nonfree',
+               'wiimms-wbfs-tool')
+    for directory in retired:
+        assert not (ROOT / directory).exists(), (
+            '%s must not be shipped any more' % directory)
+
+    pkgbuild = PKGBUILD.read_text(encoding='utf-8')
+    makefile = MAKEFILE.read_text(encoding='utf-8')
+    deb = DEB_SCRIPT.read_text(encoding='utf-8')
+    for source in (pkgbuild, makefile, deb):
+        for directory in retired:
+            assert directory not in source, (
+                'still references the removed helper sources: %s' % directory)
+    for helper in ('wiithon_wrapper', 'wiithon_unrar', 'wiithon_wbfs_file',
+                   'wiithon_wwt', 'wiithon_wdf2iso', 'wiithon_iso2wdf'):
+        assert helper not in pkgbuild, 'PKGBUILD still installs %s' % helper
+        assert helper not in deb, 'build-deb.sh still installs %s' % helper

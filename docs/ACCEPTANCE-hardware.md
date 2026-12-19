@@ -11,8 +11,9 @@ the logic and the UI wiring are correct and **cannot replace this checklist**.
 System tools are required for a real run (`wiithon_ng/toolchain.py`):
 `wwt` for WBFS partitions, `wit` for image conversions and the FAT32 `wbfs/`
 files, `bsdtar` for RAR/7z unpacking. Arch: `pacman -S wit libarchive`;
-Debian/Ubuntu: `apt install wit libarchive-tools`. The bundled `wiithon_wwt`
-built by `make compile` is accepted as a `wwt` fallback. Check the resolved
+Debian/Ubuntu: `apt install wit libarchive-tools`. Wiithon-NG no longer ships or
+builds any helper, so those packages are the only providers and a missing one
+is reported with its install hint. Check the resolved
 paths and versions before starting with
 `python3 -c "from wiithon_ng.toolchain import diagnostics; print(diagnostics())"`.
 Formatting an image file instead of a drive is the isolated way to exercise
@@ -29,10 +30,9 @@ layout of `wiithon_ng/translations/*.qm` is regression-checked by
 - Candidate version (tag/commit): `________________`
 - Installation method: run from source with `python3 wiithon_ng.py` / install the
   Arch package — cover at least the real shipping method
-- Dependencies: PySide6, SQLAlchemy, native helpers (build them from source
-  before running with the explicit `make` target set listed in
-  `README.md` §Installation; the package ships them), system graphics libraries
-  `libegl1`, `libgl1`
+- Dependencies: PySide6, SQLAlchemy, system Wii tools (`wit` for
+  `wwt`/`wit`/`wdf`, `libarchive`/`libarchive-tools` for `bsdtar`), system
+  graphics libraries `libegl1`, `libgl1`
 - Record: tester, date, distribution and kernel, PySide6/SQLAlchemy versions,
   USB device model
 - Keep the full startup log in the terminal; any Python traceback or warning
@@ -76,7 +76,7 @@ Notes:
 
 | ID | Step | Expected result | Result |
 | --- | --- | --- | --- |
-| HW-00 | From the installed package (Arch/deb or `make install`), unset `WIITHON_NG_FILES` and start the UI; optionally inspect `config.WIITHON_FILES`, `config.SCRIPTS_DIR` and `util.getVersionRevision()` with `PYTHONPATH` pointing at the installed app | `WIITHON_FILES` is `/usr/share/wiithon-ng` (or the chosen prefix), scripts resolve under `scripts/`, bundled covers/version data load, and the title/status report 0.8; no import of a removed root `config.py` occurs | ☐ |
+| HW-00 | From the installed package (Arch/deb or `make install`), unset `WIITHON_NG_FILES` and start the UI; optionally inspect `config.WIITHON_FILES`, `config.SCRIPTS_DIR` and `util.getVersionRevision()` with `PYTHONPATH` pointing at the installed app | `WIITHON_FILES` is `/usr/share/wiithon-ng` (or the chosen prefix), scripts resolve under `scripts/`, bundled covers/version data load, and the title/status report 0.9.0; no import of a removed root `config.py` occurs | ☐ |
 | HW-01 | Insert A and B, start `python3 wiithon_ng.py` | Main window shows; sidebar lists both partitions with capacity; A shows its games, B shows the games inside `wbfs/`; status bar counts are correct; no abnormal log | ☐ |
 | HW-02 | Start with no Wii partition, then rescan | Empty state "No WBFS partition found"; no crash; the existing library is not wiped | ☐ |
 | HW-03 | Select A, check menu/toolbar/details buttons | Add, extract, rename, delete enabled; format disabled (not supported for WBFS) | ☐ |
@@ -190,7 +190,8 @@ detector 与假 `wwt`/`wit`/`bsdtar`，只能证明逻辑与界面接线正确�
 真机运行需要系统工具（见 `wiithon_ng/toolchain.py`）：WBFS 分区用 `wwt`，镜像
 转换与 FAT32 `wbfs/` 文件用 `wit`，RAR/7z 解包用 `bsdtar`。Arch：
 `pacman -S wit libarchive`；Debian/Ubuntu：`apt install wit libarchive-tools`。
-`make compile` 产出的 `wiithon_wwt` 可作为 `wwt` 的回退。开始前先确认路径与版本：
+项目不再附带或编译任何辅助程序，这两个包是唯一来源，缺失时会直接给出安装提示。
+开始前先确认路径与版本：
 `python3 -c "from wiithon_ng.toolchain import diagnostics; print(diagnostics())"`。
 无硬件时可用临时镜像文件演练 `wwt format`；破坏性整盘用例只允许在介质 C 上执行。
 
@@ -203,8 +204,8 @@ detector 与假 `wwt`/`wit`/`bsdtar`，只能证明逻辑与界面接线正确�
 
 - 候选版本（tag/commit）：`________________`
 - 安装方式：源码运行 `python3 wiithon_ng.py` / Arch 包安装，至少覆盖实际发布方式
-- 依赖：PySide6、SQLAlchemy、原生 helper（源码运行前按 `README_CN.md`
-  “安装与运行”中的显式 `make` 目标集合构建；包安装由包自带）、
+- 依赖：PySide6、SQLAlchemy、系统 Wii 工具（`wit` 提供 `wwt`/`wit`/`wdf`，
+  `libarchive`/`libarchive-tools` 提供 `bsdtar`）、
   系统图形库 `libegl1`、`libgl1`
 - 记录：执行人、日期、发行版与内核、PySide6/SQLAlchemy 版本、USB 设备型号
 - 终端中保留完整启动日志，出现 Python traceback、`QThread: Destroyed while
@@ -244,7 +245,7 @@ detector 与假 `wwt`/`wit`/`bsdtar`，只能证明逻辑与界面接线正确�
 
 | ID | 步骤 | 期望结果 | 结果 |
 | --- | --- | --- | --- |
-| HW-00 | 从安装包（Arch/deb 或 `make install`）启动，先取消 `WIITHON_NG_FILES`；也可将 `PYTHONPATH` 指向安装后的应用，检查 `config.WIITHON_FILES`、`config.SCRIPTS_DIR` 与 `util.getVersionRevision()` | `WIITHON_FILES` 为 `/usr/share/wiithon-ng`（或所选前缀），脚本位于 `scripts/`，封面与版本数据可读取，标题/状态栏显示 0.8；不会导入已删除的根目录 `config.py` | ☐ |
+| HW-00 | 从安装包（Arch/deb 或 `make install`）启动，先取消 `WIITHON_NG_FILES`；也可将 `PYTHONPATH` 指向安装后的应用，检查 `config.WIITHON_FILES`、`config.SCRIPTS_DIR` 与 `util.getVersionRevision()` | `WIITHON_FILES` 为 `/usr/share/wiithon-ng`（或所选前缀），脚本位于 `scripts/`，封面与版本数据可读取，标题/状态栏显示 0.9.0；不会导入已删除的根目录 `config.py` | ☐ |
 | HW-01 | 插入 A、B 后启动 `python3 wiithon_ng.py` | 主窗口正常显示；侧栏列出两个分区及容量；A 显示游戏，B 显示 `wbfs/` 内游戏；状态栏计数正确；无异常日志 | ☐ |
 | HW-02 | 在无任何 Wii 分区时启动，随后重新扫描 | 显示空状态“未找到 WBFS 分区”；不崩溃；已有库不被清空 | ☐ |
 | HW-03 | 选中 A，检查菜单/工具栏/详情按钮 | 添加、提取、重命名、删除可用；格式化为不可用（WBFS 不支持此操作） | ☐ |

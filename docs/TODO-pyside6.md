@@ -7,18 +7,22 @@
 > The GTK3 interface was retired in 0.5: `wiithon_ng.py` is the only entry point
 > and the project no longer ships or imports GTK.
 
-## 0. Current status (0.8)
+## 0. Current status (0.9.0)
 
-- Version `0.8` (`doc/REVISION` 8); public documentation is bilingual with
-  English first: `README.md` (English) and `README_CN.md` (Chinese),
-  `CHANGELOG.md` with `### English` / `### 中文` subsections per version, and
-  complete English versions ahead of the Chinese text in the `docs/` files.
+- Version `0.9.0` (`doc/REVISION` 9), Semantic Versioning `X.Y.Z`; public
+  documentation is bilingual with English first: `README.md` (English) and
+  `README_CN.md` (Chinese), `CHANGELOG.md` with `### English` / `### 中文`
+  subsections per version, and complete English versions ahead of the Chinese
+  text in the `docs/` files.
 - Tests: `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` →
-  **779 passed, 1 skipped** (the skip is `makepkg` being unavailable).
+  **781 passed, 1 skipped** (the skip is `makepkg` being unavailable).
 - The GTK/CLI front-end, the gettext catalogues and the Python 2 packaging are
   gone (`docs/REFACTOR-PLAN.md` phases 1-5). All P0, P1 and P2 items are
   complete: FAT32 `wbfs/` library write wiring, light/dark theme adaptation,
   keyboard navigation/shortcuts and drag-and-drop import shipped in 0.8.
+- 0.9.0 moved the Wii tooling to the distribution: `wiithon_ng/toolchain.py`
+  drives `wwt`/`wit`/`wdf` (package `wit`) and `bsdtar` (package `libarchive`),
+  and the four vendored C/C++ helper directories were deleted.
 - Hardware acceptance and a real PKGBUILD install check are still required
   before a release; see §8 and §9.
 
@@ -285,7 +289,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   shell, shared layer, tests, build scripts) and asserts that the retired
   `legacy/`, `wiithon_ng_gtk.py`, `recursos/glade/`, `po/`, `debian/`,
   `python2_pkgs/` and `wiithon_extract.sh` are gone and unreferenced.
-- Current expectation: **779 passed, 1 skipped** (no `makepkg`). The skip in
+- Current expectation: **781 passed, 1 skipped** (no `makepkg`). The skip in
   `tests/test_srcinfo.py` really runs on an Arch host with `makepkg`.
 - Known flake: `tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   occasionally fails on loaded/slow machines (race between cancellation and
@@ -345,17 +349,17 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   resolved through `config.SCRIPTS_DIR` (`WIITHON_NG_SCRIPTS_DIR` →
   `<root>/scripts` → `<root>`; installed as
   `/usr/share/wiithon-ng/scripts/`). They prefer `WIITHON_NG_WWT` (the Qt side
-  passes the resolved `wwt` path), then `wwt` on `PATH`, then the script
-  directory, its parent and the system install path; when `df` fails the space
-  fields are `0.0;@;0.0;@;0.0` and the Qt side accepts records with missing
-  fields.
+  passes the resolved `wwt` path), then `wwt` on `PATH`; when `df` fails the
+  space fields are `0.0;@;0.0;@;0.0` and the Qt side accepts records with
+  missing fields.
 - External tools are owned by `wiithon_ng/toolchain.py`: `wwt` (WBFS
   partitions), `wit` (image conversions and the FAT32 `wbfs/` files), `wdf`
   (capability check) and `bsdtar` (RAR/7z unpacking). Resolution order is
   `WIITHON_NG_WWT`/`WIITHON_NG_WIT`/`WIITHON_NG_WDF`/`WIITHON_NG_BSDTAR`,
-  then `PATH`, then the bundled `wiithon_wwt` build from `make compile` (same
-  command line). `toolchain.diagnostics()` names the missing command and the
-  package that ships it (Arch `wit`/`libarchive`, Debian `wit`/`libarchive-tools`).
+  then `PATH`; no bundled helper exists any more, so a missing package is
+  reported instead of hidden. `toolchain.diagnostics()` names the missing
+  command and the package that ships it (Arch `wit`/`libarchive`, Debian
+  `wit`/`libarchive-tools`).
   Formatting still requires the doubled UI confirmation, an explicit
   `force=True` and a `/dev` node or image file; the real-device checks stay in
   `docs/ACCEPTANCE-hardware.md`.
@@ -455,16 +459,20 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
 > 旧 GTK3 界面已在 0.5 退役：`wiithon_ng.py` 是唯一入口，项目不再随包发布或导入
 > GTK。
 
-## 0. 当前状态（0.8）
+## 0. 当前状态（0.9.0）
 
-- 版本 `0.8`（`doc/REVISION` 8）；对外文档双语、英语为主：`README.md`（英文）与
+- 版本 `0.9.0`（`doc/REVISION` 9），采用语义化版本 `X.Y.Z`；对外文档双语、
+  英语为主：`README.md`（英文）与
   `README_CN.md`（中文），`CHANGELOG.md` 每个版本分 `### English` / `### 中文`，
   `docs/` 下文档在中文正文前提供英文摘要。
 - 测试：`QT_QPA_PLATFORM=offscreen python3 -m pytest -q`
-  → **779 passed, 1 skipped**（跳过项为环境无 `makepkg`）。
+  → **781 passed, 1 skipped**（跳过项为环境无 `makepkg`）。
 - GTK/CLI 前端、gettext 目录与 Python 2 打包已移除
   （`docs/REFACTOR-PLAN.md` 阶段 1-5）。P0、P1、P2 已全部完成：FAT32 `wbfs/`
   库写操作接线、浅/深色主题适配、键盘导航/快捷键与拖放导入均已在 0.8 落地。
+- 0.9.0 把 Wii 工具链交给发行版：`wiithon_ng/toolchain.py` 统一驱动
+  `wwt`/`wit`/`wdf`（包 `wit`）与 `bsdtar`（包 `libarchive`），四个 vendored
+  C/C++ 辅助源码目录已删除。
 - 发布前仍需真机验收与 PKGBUILD 实体安装验证，见 §8、§9。
 
 ## 1. 目标
@@ -686,7 +694,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
 - `tests/test_no_gtk_in_qt.py` 扫描全仓 Python 源码（Qt 外壳、共享层、测试与构建
   脚本），并断言 `legacy/`、`wiithon_ng_gtk.py`、`recursos/glade/`、`po/`、
   `debian/`、`python2_pkgs/`、`wiithon_extract.sh` 已删除且无人引用。
-- 当前预期：**779 passed, 1 skipped**（无 `makepkg`）。`tests/test_srcinfo.py`
+- 当前预期：**781 passed, 1 skipped**（无 `makepkg`）。`tests/test_srcinfo.py`
   的跳过项在有 `makepkg` 的 Arch 环境会真正执行。
 - 已知偶发：`tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   在满载/慢机器上偶发失败（取消与 worker 出队的竞争），单独运行稳定；
@@ -694,10 +702,11 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
 - 场景矩阵：无硬件 / 仅 WBFS / FAT32+WBFS / FAT32 `wbfs/` 目录 / `ls` 失败 /
   空分区 / 只读介质，详见 [`docs/TESTING.md`](TESTING.md)。
 - 打包：`Makefile` 提供 `run-qt` / `qt-compile` / `qt-check` / `test`；
-  Arch `PKGBUILD` 依赖 `pyside6`，安装 `wiithon_ng/`、`wiithon_ng.py`、
+  Arch `PKGBUILD` 依赖 `pyside6` 与 `wit`/`libarchive`，安装 `wiithon_ng/`、
+  `wiithon_ng.py`、
   `wiithon_ng/translations/*.qm`、`scripts/` 与 `/usr/bin/wiithon-ng`（不再有
-  GTK 启动器与 gettext 目录）；`packaging/debian/build-deb.sh` 暂存同样的纯 Qt
-  布局。
+  GTK 启动器、gettext 目录或编译出的原生工具）；`packaging/debian/build-deb.sh`
+  暂存同样的纯 Qt 布局，并在 Depends 中声明 `wit`/`libarchive-tools`。
 - 不在系统上 `sudo` 安装 Python 依赖；开发期使用 `python3 -m venv .venv`。
   PySide6 需要 `libEGL.so.1`/`libGL.so.1`，与 GTK3 无关。
 
@@ -733,16 +742,15 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
 - 检测脚本 `wiithon_autodetectar*.sh` 位于 `scripts/`，由
   `config.SCRIPTS_DIR` 解析（`WIITHON_NG_SCRIPTS_DIR` → `<root>/scripts` →
   `<root>`；安装到 `/usr/share/wiithon-ng/scripts/`）。脚本优先用
-  `WIITHON_NG_WWT`（Qt 侧传解析后的 `wwt` 路径），其次 `PATH` 上的 `wwt`，
-  再是脚本目录及其父目录，最后才是系统安装路径；`df` 失败时空间
-  字段输出 `0.0;@;0.0;@;0.0`，Qt 侧接受缺字段记录。
+  `WIITHON_NG_WWT`（Qt 侧传解析后的 `wwt` 路径），其次 `PATH` 上的 `wwt`；
+  `df` 失败时空间字段输出 `0.0;@;0.0;@;0.0`，Qt 侧接受缺字段记录。
 - 外部工具由 `wiithon_ng/toolchain.py` 统一管理：`wwt`（WBFS 分区）、`wit`
   （镜像转换与 FAT32 `wbfs/` 文件）、`wdf`（能力检查）、`bsdtar`（RAR/7z 解包）。
   解析顺序为 `WIITHON_NG_WWT`/`WIITHON_NG_WIT`/`WIITHON_NG_WDF`/
-  `WIITHON_NG_BSDTAR` → `PATH` → `make compile` 产出的 `wiithon_wwt`（同一套
-  命令行）。`toolchain.diagnostics()` 会指出缺失命令与发行版包名（Arch
-  `wit`/`libarchive`，Debian `wit`/`libarchive-tools`）。格式化仍要求界面双重
-  确认、显式 `force=True` 以及 `/dev` 设备或镜像文件；真机验收仍见
+  `WIITHON_NG_BSDTAR` → `PATH`；不再有随包编译的 `wiithon_wwt`，
+  缺失的发行版包会直接报告。`toolchain.diagnostics()` 会指出缺失命令与发行版
+  包名（Arch `wit`/`libarchive`，Debian `wit`/`libarchive-tools`）。格式化仍要求
+  界面双重确认、显式 `force=True` 以及 `/dev` 设备或镜像文件；真机验收仍见
   `docs/ACCEPTANCE-hardware.md`。
 - FAT32 `wbfs/` 布局（`<挂载点>/wbfs/<游戏>/*.wbfs`）由
   `repository.detect_wbfs_folders()` 走挂载表识别并扫描入库；界面已在 0.8 通过

@@ -1,3 +1,143 @@
+## [0.9.0] - 2026-12-19
+
+### English
+
+#### Added
+
+- `wiithon_ng/toolchain.py`: single adapter for the system Wii tools. It
+  discovers `wwt`/`wit`/`wdf`/`bsdtar` (environment override
+  `WIITHON_NG_WWT`/`WIITHON_NG_WIT`/`WIITHON_NG_WDF`/`WIITHON_NG_BSDTAR`, then
+  `PATH`), probes the version and required subcommands, maps the wiimms exit
+  codes (0-3 mean the job finished), parses the `wwt` list/space output and
+  builds every argv list, so no caller builds a wiimms command line itself.
+  Missing tools are reported with the package that ships them on the detected
+  distribution, and `toolchain.diagnostics()` prints the whole report.
+- `archive.py` uses `bsdtar` (libarchive) as the default RAR/7z backend, keeps
+  `unrar` and `7z`/`7za`/`7zz` on `PATH` as explicit fallbacks.
+- New `tests/test_toolchain.py` (discovery, capability probing, parsers, exit
+  codes, argv builders, format safety) and packaging-layout regression tests for
+  the system-tool dependencies.
+
+#### Changed
+
+- WBFS partition operations (list, space, add, extract, remove, rename,
+  settitle, format) and partition-to-partition clone now run through `wwt`;
+  image conversions and the FAT32 `wbfs/` files run through `wit`/`wdf`;
+  `scripts/wiithon_autodetectar.sh` detects and queries partitions with `wwt`.
+- Tasks may emit two commands per job (clone = extract to a temporary WDF, then
+  add it), treat exit codes 1-3 as finished jobs and ask for explicit format
+  confirmation.
+- Arch `PKGBUILD` depends on `wit` and `libarchive` and no longer compiles or
+  installs anything; `.SRCINFO` resynced. `packaging/debian/build-deb.sh`
+  declares `wit` + `libarchive-tools` in Depends and no longer requires
+  pre-built helpers. `build-packages.yml` dropped the native-helper build step.
+- Versions follow Semantic Versioning (`X.Y.Z`); this release is `0.9.0`
+  (revision `9`).
+
+#### Removed
+
+- The vendored helper sources `libwbfs_binding/`, `wbfs_file_2.9/`,
+  `unrar-nonfree/` and `wiimms-wbfs-tool/`, their `Makefile` compile/install/
+  clean rules and the CI build step. `make compile` is now a no-op.
+- Legacy path constants `config.WBFS_APP`, `config.UNRAR_APP`,
+  `config.WBFS_FILE`, `config.WDF_TO_ISO`, `config.ISO_TO_WDF` and `config.WWT`,
+  the bundled-`wwt` fallback in `toolchain.find()` and the bundled-`unrar`
+  fallback in `archive.available_tools()`.
+- The `make compile` / native-tool instructions from `README.md`,
+  `README_CN.md`, `AGENTS.md`, `docs/TODO-pyside6.md`,
+  `docs/REFACTOR-PLAN.md`, `docs/TESTING.md` and
+  `docs/ACCEPTANCE-hardware.md`, and the `wiithon_wwt` discovery paths of
+  `scripts/wiithon_autodetectar.sh`.
+- `doc/LICENCIA`, `LICENSE` and `recursos/nautilus-wiithon-ng-extension/` are
+  untouched.
+
+#### Tests and documentation
+
+- Full offscreen `pytest -q` → **781 passed, 1 skipped** (`.SRCINFO` check
+  requiring `makepkg`). New `tests/test_toolchain.py`, updated archive/clone/
+  core-path/toolchain cases and two packaging-layout tests that pin the
+  `wit`/`libarchive` dependency and forbid the vendored helpers from coming
+  back.
+- Updated `README.md`/`README_CN.md` (requirements, source and package
+  installation, packaging, versioning), `AGENTS.md` (repository map,
+  environment, boundaries, release steps), `docs/TODO-pyside6.md` (status 0.9.0),
+  `docs/TESTING.md`, `docs/REFACTOR-PLAN.md` and `docs/ACCEPTANCE-hardware.md`.
+
+#### Verification
+
+- `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` → 781 passed, 1 skipped;
+  `compileall`, `make-srcinfo.py --check`, `git diff --check`, shell syntax
+  checks and the isolated headless smoke run all passed.
+- Not verified: this machine has no `wwt`/`wit`/`wdf`/`bsdtar`, so no real
+  add/extract/format/conversion/clone was executed. Real USB/WBFS/FAT32 writes
+  stay in `docs/ACCEPTANCE-hardware.md`; the Arch/deb package installation and
+  the `.qm` loading after installation remain unverified.
+
+### 中文
+
+#### 新增
+
+- 新增 `wiithon_ng/toolchain.py`：系统 Wii 工具的统一适配层。按
+  `WIITHON_NG_WWT`/`WIITHON_NG_WIT`/`WIITHON_NG_WDF`/`WIITHON_NG_BSDTAR` →
+  `PATH` 的顺序发现 `wwt`/`wit`/`wdf`/`bsdtar`，探测版本与所需子命令，映射
+  wiimms 退出码（0-3 表示任务已完成），解析 `wwt` 的列表/空间输出并集中构造
+  argv，调用方不再自行拼 wiimms 命令行。工具缺失时按检测到的发行版给出包名，
+  `toolchain.diagnostics()` 可输出完整报告。
+- `archive.py` 默认使用 `bsdtar`（libarchive）解包 RAR/7z，并保留 `PATH` 上的
+  `unrar` 与 `7z`/`7za`/`7zz` 作为显式回退。
+- 新增 `tests/test_toolchain.py`（发现、能力探测、解析、退出码、argv 构造、
+  格式化安全）以及针对系统工具依赖的打包布局回归测试。
+
+#### 变更
+
+- WBFS 分区操作（列表、空间、添加、提取、删除、重命名、改标题、格式化）与
+  分区到分区的 1:1 克隆改由 `wwt` 执行；镜像转换与 FAT32 `wbfs/` 文件改由
+  `wit`/`wdf` 执行；`scripts/wiithon_autodetectar.sh` 用 `wwt` 检测并查询分区。
+- 任务层允许一个作业发出两条命令（克隆=先导出临时 WDF 再添加），把退出码
+  1-3 视为作业已完成，并要求格式化显式确认。
+- Arch `PKGBUILD` 增加 `wit`、`libarchive` 依赖且不再编译/安装任何二进制，
+  `.SRCINFO` 已同步；`packaging/debian/build-deb.sh` 在 Depends 中声明
+  `wit`、`libarchive-tools`，不再要求预编译辅助程序；
+  `build-packages.yml` 删除了原生工具构建步骤。
+- 版本号改为语义化版本 `X.Y.Z`，本次发布 `0.9.0`（revision `9`）。
+
+#### 移除
+
+- vendored 辅助源码目录 `libwbfs_binding/`、`wbfs_file_2.9/`、
+  `unrar-nonfree/`、`wiimms-wbfs-tool/`，以及 `Makefile` 中对应的编译/安装/
+  清理规则与 CI 构建步骤；`make compile` 现在是空操作。
+- 旧路径常量 `config.WBFS_APP`、`config.UNRAR_APP`、`config.WBFS_FILE`、
+  `config.WDF_TO_ISO`、`config.ISO_TO_WDF`、`config.WWT`，
+  `toolchain.find()` 中随包 `wwt` 的回退，以及
+  `archive.available_tools()` 中随包 `unrar` 的回退。
+- `README.md`、`README_CN.md`、`AGENTS.md`、`docs/TODO-pyside6.md`、
+  `docs/REFACTOR-PLAN.md`、`docs/TESTING.md`、`docs/ACCEPTANCE-hardware.md`
+  中的 `make compile` / 原生工具说明，以及
+  `scripts/wiithon_autodetectar.sh` 中的 `wiithon_wwt` 查找路径。
+- `doc/LICENCIA`、`LICENSE` 与 `recursos/nautilus-wiithon-ng-extension/`
+  保持不变。
+
+#### 测试与文档
+
+- 全量 offscreen `pytest -q` → **781 passed, 1 skipped**（跳过项为需要
+  `makepkg` 的 `.SRCINFO` 检查）。新增 `tests/test_toolchain.py`，更新
+  归档/克隆/核心路径/工具链用例，并新增两个打包布局测试固定
+  `wit`/`libarchive` 依赖、阻止 vendored 辅助工具回归。
+- 更新 `README.md`/`README_CN.md`（环境要求、源码与包安装、打包、版本规则）、
+  `AGENTS.md`（仓库地图、环境、边界、发版步骤）、`docs/TODO-pyside6.md`
+  （状态 0.9.0）、`docs/TESTING.md`、`docs/REFACTOR-PLAN.md` 与
+  `docs/ACCEPTANCE-hardware.md`。
+
+#### 验证
+
+- `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` → 781 passed, 1 skipped；
+  `compileall`、`make-srcinfo.py --check`、`git diff --check`、shell 语法检查与
+  隔离环境无头冒烟均通过。
+- 未验证：本机没有 `wwt`/`wit`/`wdf`/`bsdtar`，因此没有执行真实的添加/提取/
+  格式化/转换/克隆。真实 USB/WBFS/FAT32 写入仍见
+  `docs/ACCEPTANCE-hardware.md`；Arch/deb 包实体安装以及安装后 `.qm` 加载
+  仍待验收。
+
 ## [0.8] - 2026-12-19
 
 ### English

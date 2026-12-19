@@ -619,16 +619,15 @@ def test_convert_precheck_failure_is_reported(make_window, qapp, refresh_mock,
                 repository, 'convert_target',
                 return_value=convert_target(
                     '', predictable=False,
-                    errors=('wiithon_iso2wdf is not available at '
-                            '/usr/share/wiithon-ng/wiithon_iso2wdf; build the '
-                            'bundled tools with make compile',))), \
+                    errors=('wit is not available at /usr/bin/wit; '
+                            'install wit (Debian)',))), \
             mock.patch.object(repository, 'convert_image') as convertir, \
             mock.patch.object(QMessageBox, 'critical') as error:
         window.convert_image()
         qapp.processEvents()
 
     error.assert_called_once()
-    assert 'make compile' in error.call_args[0][2]
+    assert 'install wit' in error.call_args[0][2]
     convertir.assert_not_called()
     assert window._write_thread is None
     refresh_mock.assert_not_called()

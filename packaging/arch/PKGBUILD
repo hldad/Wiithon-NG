@@ -1,14 +1,13 @@
 # Maintainer: Wiithon-NG packaging
 pkgname=wiithon-ng
-pkgver=0.8
+pkgver=0.9.0
 pkgrel=1
 pkgdesc="Gestor de particiones WBFS y copias de seguridad de Wii (Wiithon-NG, PySide6)"
 arch=('x86_64')
 url="https://github.com/hldad/Wiithon-NG"
 license=('GPL3')
 depends=('python' 'pyside6' 'python-sqlalchemy' 'imagemagick' 'wget' 'unzip'
-         'file' 'util-linux' 'xdg-utils' 'systemd')
-makedepends=('gcc' 'make')
+         'file' 'util-linux' 'xdg-utils' 'systemd' 'wit' 'libarchive')
 install="${pkgname}.install"
 options=('!debug')
 source=()
@@ -30,25 +29,6 @@ prepare() {
 	rm -rf "${src}/.bzr" "${src}/.git" "${src}/.github" "${src}/.trae" \
 		"${src}/.venv" "${src}/.pytest_cache" "${src}/packaging"
 	find "${src}" -name '__pycache__' -type d -prune -exec rm -rf {} +
-
-	# binarios y objetos de compilaciones anteriores
-	make -C "${src}/libwbfs_binding" clean >/dev/null 2>&1 || true
-	make -C "${src}/wbfs_file_2.9" clean >/dev/null 2>&1 || true
-	make -C "${src}/unrar-nonfree" clean >/dev/null 2>&1 || true
-}
-
-build() {
-	cd "${srcdir}/${pkgname}-${pkgver}"
-
-	make -C libwbfs_binding
-	make -C wbfs_file_2.9
-	make -C unrar-nonfree
-
-	pushd wiimms-wbfs-tool >/dev/null
-	bash ./setup.sh
-	make clean >/dev/null 2>&1 || true
-	make wwt wdf2iso iso2wdf
-	popd >/dev/null
 }
 
 package() {
@@ -81,13 +61,8 @@ EOF
 	install -m644 wiithon_ng/translations/*.qm \
 		"${pkgdir}/usr/share/${pkgname}/wiithon_ng/translations/"
 
-	# herramientas C que usa la aplicacion
-	install -m755 libwbfs_binding/wiithon_wrapper "${pkgdir}/usr/share/${pkgname}/wiithon_wrapper"
-	install -m755 unrar-nonfree/wiithon_unrar "${pkgdir}/usr/share/${pkgname}/wiithon_unrar"
-	install -m755 wbfs_file_2.9/wiithon_wbfs_file "${pkgdir}/usr/share/${pkgname}/wiithon_wbfs_file"
-	install -m755 wiimms-wbfs-tool/wdf2iso "${pkgdir}/usr/share/${pkgname}/wiithon_wdf2iso"
-	install -m755 wiimms-wbfs-tool/iso2wdf "${pkgdir}/usr/share/${pkgname}/wiithon_iso2wdf"
-	install -m755 wiimms-wbfs-tool/wwt "${pkgdir}/usr/share/${pkgname}/wiithon_wwt"
+	# herramientas externas: wwt/wit/wdf llegan con el paquete 'wit' y bsdtar
+	# con 'libarchive', ambos en depends; el paquete ya no compila helpers.
 
 	# scripts de autodeteccion y depuracion (config los busca en scripts/)
 	install -dm755 "${pkgdir}/usr/share/${pkgname}/scripts"

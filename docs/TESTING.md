@@ -55,10 +55,10 @@ make test        # full suite
 make qt-check    # compileall + headless smoke test
 ```
 
-Expected result for 0.8:
+Expected result for 0.9.0:
 
 ```text
-779 passed, 1 skipped
+781 passed, 1 skipped
 ```
 
 - `tests/conftest.py` redirects `HOME`, `WIITHON_NG_HOME` and all XDG variables
@@ -219,18 +219,19 @@ make run-qt      # start the PySide6 interface: python3 wiithon_ng.py
 make qt-compile  # python3 -m compileall -q wiithon_ng wiithon_ng.py
 ```
 
-- Arch: `packaging/arch/PKGBUILD` depends on `pyside6` and installs
-  `wiithon_ng/` (including the complete `wiithon_ng/core/` package),
+- Arch: `packaging/arch/PKGBUILD` depends on `pyside6`, `wit` and `libarchive`
+  and installs `wiithon_ng/` (including the complete `wiithon_ng/core/` package),
   `wiithon_ng.py`, `wiithon_ng/translations/*.qm`, `scripts/`
-  (`/usr/share/wiithon-ng/scripts/`), the native helpers and a
-  `/usr/bin/wiithon-ng` launcher; there is no GTK launcher, gettext catalogue or
-  man page any more. `tests/test_packaging_layout.py` parses the install rules,
-  simulates the `install` layout and checks that `Makefile`, `build-deb.sh` and
-  `config.DETECTOR_*` agree, so neither the "the source has `.qm` files but the
-  package does not" regression nor a silently dropped `scripts/` path can come
-  back.
+  (`/usr/share/wiithon-ng/scripts/`) and a `/usr/bin/wiithon-ng` launcher; there
+  is no GTK launcher, gettext catalogue or man page any more, and no native
+  helper is compiled or installed. `tests/test_packaging_layout.py` parses the
+  install rules, simulates the `install` layout and checks that `Makefile`,
+  `build-deb.sh` and `config.DETECTOR_*` agree, so neither the "the source has
+  `.qm` files but the package does not" regression, a silently dropped
+  `scripts/` path nor a reintroduced vendored helper can come back.
 - Debian: `packaging/debian/build-deb.sh` stages the same Qt-only layout (no
-  `python3-gi`, `gir1.2-gtk-3.0`, GTK launcher or `legacy/`).
+  `python3-gi`, `gir1.2-gtk-3.0`, GTK launcher or `legacy/`) and declares
+  `wit` + `libarchive-tools` in Depends.
 
 ## 6. Pre-release hardware acceptance
 
@@ -292,10 +293,10 @@ make test        # 全量
 make qt-check    # compileall + 无头冒烟
 ```
 
-当前 0.8 的预期结果：
+当前 0.9.0 的预期结果：
 
 ```text
-779 passed, 1 skipped
+781 passed, 1 skipped
 ```
 
 - `tests/conftest.py` 会把 `HOME` 与 `WIITHON_NG_HOME` 重定向到独立临时目录，
@@ -430,14 +431,15 @@ make run-qt      # 启动 PySide6 界面：python3 wiithon_ng.py
 make qt-compile  # python3 -m compileall -q wiithon_ng wiithon_ng.py
 ```
 
-- Arch：`packaging/arch/PKGBUILD` 依赖已加 `pyside6`，会安装 `wiithon_ng/`
-  （含完整的 `wiithon_ng/core/` 包）、`wiithon_ng.py`、
+- Arch：`packaging/arch/PKGBUILD` 依赖 `pyside6`、`wit` 与 `libarchive`，会安装
+  `wiithon_ng/`（含完整的 `wiithon_ng/core/` 包）、`wiithon_ng.py`、
   `wiithon_ng/translations/*.qm`、`scripts/`（位于
-  `/usr/share/wiithon-ng/scripts/`）、原生工具与 `/usr/bin/wiithon-ng` 启动器；
-  不再有 GTK 启动器、gettext 翻译与 man 手册。`tests/test_packaging_layout.py`
+  `/usr/share/wiithon-ng/scripts/`）与 `/usr/bin/wiithon-ng` 启动器；
+  不再有 GTK 启动器、gettext 翻译、man 手册，也不再编译或安装任何原生辅助工具。
+  `tests/test_packaging_layout.py`
   解析安装规则、模拟 `install` 布局，并校验 `Makefile`、`build-deb.sh` 与
   `config.DETECTOR_*` 一致，既防止“源码有 `.qm`、装好的包却没有”的回归，也防止
-  `scripts/` 路径被静默漏装。
+  `scripts/` 路径被静默漏装或重新引入 vendored 辅助工具。
 - Debian：`packaging/debian/build-deb.sh` 暂存同样的纯 Qt 布局（无 `python3-gi`、
   `gir1.2-gtk-3.0`、GTK 启动器与 `legacy/`）。
 

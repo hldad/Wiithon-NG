@@ -549,3 +549,53 @@
   集成测试；格式化与真机 WBFS/FAT32 写操作仍需按
   `docs/ACCEPTANCE-hardware.md` 人工验收。`packaging/`、`README` 的安装说明
   与 vendored C 目录的清理留给后续打包任务。
+
+### `chore(release): bump version to 0.9.0` 审查
+
+- **Scope:** Merge the system-toolchain migration, delete the vendored helpers and
+  ship 0.9.0: `packaging/arch/PKGBUILD` (+ `.SRCINFO`) and
+  `packaging/debian/build-deb.sh` depend on `wit`/`libarchive(-tools)` and stop
+  compiling helpers, `build-packages.yml` drops the native build step,
+  `libwbfs_binding/`, `wbfs_file_2.9/`, `unrar-nonfree/` and
+  `wiimms-wbfs-tool/` plus their Makefile rules are removed, the legacy
+  `config` helper constants and both bundled fallbacks (`toolchain.find`,
+  `archive.available_tools`) are gone, docs/README/AGENTS/TODO/TESTING/
+  REFACTOR-PLAN/ACCEPTANCE are resynchronised, and the version moves to
+  `0.9.0` (revision `9`, SemVer `X.Y.Z`).
+- **范围：** 合并系统工具链迁移、删除 vendored helper 并发布 0.9.0：
+  `packaging/arch/PKGBUILD`（含 `.SRCINFO`）与 `packaging/debian/build-deb.sh`
+  改为依赖 `wit`/`libarchive(-tools)` 且不再编译辅助程序，
+  `build-packages.yml` 删除原生构建步骤，删除 `libwbfs_binding/`、
+  `wbfs_file_2.9/`、`unrar-nonfree/`、`wiimms-wbfs-tool/` 及其 Makefile 规则，
+  移除 `config` 旧路径常量与两处随包回退（`toolchain.find`、
+  `archive.available_tools`），同步 docs/README/AGENTS/TODO/TESTING/
+  REFACTOR-PLAN/ACCEPTANCE，版本升到 `0.9.0`（revision `9`，SemVer `X.Y.Z`）。
+- **发现：**
+  - `wiithon_ng/toolchain.py:341` 原先在 `PATH` 之后回退 `config.WWT`
+    （`wiithon_wwt`）。被引用的二进制不再编译/安装，若保留会让
+    “缺包”被空路径掩盖，故一并删除 `_BUNDLED_ATTRIBUTE`、`_config_value`、
+    `_is_bundled`、`ToolInfo.bundled` 与诊断里的 `bundled` 标记；
+    `tests/test_toolchain.py` 的对应用例改为验证“环境变量 → PATH”两段解析。
+  - `wiithon_ng/archive.py:122` 的 `_configured_unrar()` 依赖
+    `config.UNRAR_APP`，其目标 `wiithon_unrar` 已随 `unrar-nonfree/` 删除；
+    保留会留下指向不存在文件的死回退，故删除该函数与 `config.UNRAR_APP`，
+    `bsdtar` 默认后端与 `PATH` 上的 `unrar`/7z 回退不变。
+  - `wiithon_ng/tasks.py:134` 的“build the bundled tools with make compile”
+    提示在 0.9.0 已无意义，改为 “check the installation of <tool>”；未知工具名
+    仍走该分支，`tests/test_clone_convert_ui.py` 的错误文案断言同步更新。
+  - `packaging/debian/build-deb.sh:70` 只为 debian/ubuntu 声明
+    `wit`/`libarchive-tools`；UOS 20（Debian 10 基础）没有这两个包，若声明会让
+    安装直接失败，故保留 uos 的 `Recommends: python3-pyside6` 并在注释与
+    报告中标注该组合未经实体安装验证。
+  - `scripts/wiithon_autodetectar.sh:17` 删除 `wiithon_wwt` 的四个查找路径后，
+    仍保留 `WIITHON_NG_WWT` → `PATH` 两段解析，与 `toolchain.find()` 一致。
+  - `config.SEPARADOR` 注释改为只提检测脚本（`repository` 仍解析
+    `;@;` 记录），避免继续暗示 `wiithon_wrapper` 存在。
+- **验证：** `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` 为
+  **781 passed, 1 skipped**（跳过项为无 `makepkg` 的 `.SRCINFO` 检查）；
+  `python3 -m compileall -q wiithon_ng wiithon_ng.py`、
+  `python3 packaging/arch/make-srcinfo.py --check`、`git diff --check` 与
+  `bash -n`（`scripts/*.sh`、`packaging/debian/build-deb.sh`）均通过。
+- **未解决/未验证：** 本机没有 `wwt`/`wit`/`wdf`/`bsdtar`，未执行真实工具
+  集成测试；Arch `makepkg` 实体构建/安装、deb 实体安装、安装后 `.qm` 加载与
+  真机 USB/WBFS/FAT32 写操作仍待按 `docs/ACCEPTANCE-hardware.md` 验收。

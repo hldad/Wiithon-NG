@@ -3,11 +3,11 @@
 
 '''Output parsing and progress values for background tasks.
 
-The bundled helpers (``wiithon_wrapper``, ``wiithon_wbfs_file`` and
-``wiithon_wwt``) answer with ``;@;`` separated records, while long running
-commands print free-form text where a percentage can sometimes be recovered.
-Both parsers live here, free of GTK and SQLAlchemy imports, so task workers
-and tests can use them on their own.
+The retired bundled helpers answered with ``;@;`` separated records (the format
+the detection scripts still print), while long running commands print
+free-form text where a percentage can sometimes be recovered.  Both parsers
+live here, free of GTK and SQLAlchemy imports, so task workers and tests can
+use them on their own.
 '''
 
 import re

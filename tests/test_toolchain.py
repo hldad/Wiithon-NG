@@ -38,16 +38,18 @@ def test_find_ignores_an_override_that_is_not_executable(tmp_path):
         .available('wit') is False
 
 
-def test_find_falls_back_to_the_bundled_wwt(monkeypatch, fake_tool, tmp_path):
-    '''``config.WWT`` is the same program, so it is an accepted fallback.'''
-    bundled = fake_tool('sys.exit(0)\n', name='wiithon_wwt')
-    monkeypatch.setattr(toolchain, '_config_value',
-                        lambda attribute: bundled if attribute == 'WWT' else '')
-    monkeypatch.delenv('WIITHON_NG_WWT', raising=False)
-    monkeypatch.setattr(toolchain.shutil, 'which', lambda _name: None)
+def test_find_only_uses_the_environment_and_path(monkeypatch):
+    '''No bundled helper is shipped any more, so PATH is the last resort.'''
+    for variable in ('WIITHON_NG_WWT', 'WIITHON_NG_WIT'):
+        monkeypatch.delenv(variable, raising=False)
+    monkeypatch.setattr(toolchain.shutil, 'which',
+                        lambda name: '/usr/bin/%s' % name)
 
-    assert toolchain.find('wwt') == bundled
-    assert toolchain.find('wit') == ''
+    assert toolchain.find('wwt') == '/usr/bin/wwt'
+    assert toolchain.find('wit') == '/usr/bin/wit'
+
+    monkeypatch.setattr(toolchain.shutil, 'which', lambda _name: None)
+    assert toolchain.find('wwt') == ''
 
 
 def test_discover_reports_the_version_and_the_missing_subcommands(fake_tool):

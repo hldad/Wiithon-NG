@@ -18,7 +18,6 @@ import zipfile
 
 import pytest
 
-from wiithon_ng.core import config
 import wbfs_stub
 from wiithon_ng import archive, repository
 from wiithon_ng.tasks import (
@@ -173,7 +172,6 @@ def test_archive_tools_find_unrar_and_7z_on_path(monkeypatch, tmp_path):
         ruta = bin_dir / nombre
         ruta.write_text('#!/bin/sh\nexit 0\n')
         ruta.chmod(0o755)
-    monkeypatch.setattr(config, 'UNRAR_APP', str(tmp_path / 'wiithon_unrar'))
     monkeypatch.setenv('PATH', str(bin_dir))
 
     herramientas = repository.archive_tools()
@@ -202,8 +200,6 @@ def test_archive_images_lists_only_supported_members(fake_tool, tmp_path):
 
 def test_add_archive_reports_a_missing_tool(fake_tool, monkeypatch, tmp_path):
     _seed_partition()
-    monkeypatch.setattr(config, 'UNRAR_APP',
-                        str(tmp_path / 'wiithon_unrar'))
     vacio = tmp_path / 'empty-bin'
     vacio.mkdir()
     monkeypatch.setenv('PATH', str(vacio))

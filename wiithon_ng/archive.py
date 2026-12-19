@@ -3,8 +3,8 @@
 
 '''Unpack RAR/7z archives so their images can go through the add flow.
 
-The old GTK front-end shelled out to the bundled ``wiithon_unrar`` and left
-the ISO next to the archive (or in the ``ruta_extraer_rar`` preference).  This
+The old GTK front-end shelled out to a bundled ``unrar`` helper and left the
+ISO next to the archive (or in the ``ruta_extraer_rar`` preference).  This
 module keeps the same idea but is UI-free and GTK-free:
 
 * the extractor is discovered at run time: ``bsdtar`` (libarchive) first, then
@@ -119,21 +119,6 @@ class ArchiveTool:
                 destination + os.sep)
 
 
-def _configured_unrar() -> str:
-    '''Bundled wrapper from ``config``, or an empty string.
-
-    Imported lazily so importing this module never runs ``config``'s setup;
-    the repository already imports ``config`` for the other helpers.  The
-    bundled ``unrar`` stays an explicit fallback: ``bsdtar`` is the default
-    backend because it is part of the distribution (``libarchive``).
-    '''
-    try:
-        from wiithon_ng.core import config
-        return getattr(config, 'UNRAR_APP', '') or ''
-    except Exception:  # noqa: BLE001 - a broken config must not hide the PATH tools
-        return ''
-
-
 def _as_tool(path: str) -> ArchiveTool:
     '''Build an `ArchiveTool` from an executable path (kind from the name).'''
     name = os.path.basename(path)
@@ -160,16 +145,14 @@ def available_tools(preferred: Any = None) -> Tuple[ArchiveTool, ...]:
     '''Every usable extractor, *preferred* first, without duplicates.
 
     The environment override (``WIITHON_NG_BSDTAR``) and ``bsdtar`` on
-    ``PATH`` come next, then the bundled ``config.UNRAR_APP`` and the
-    ``unrar``/7-Zip variants as explicit fallbacks.  An empty tuple means
-    archives cannot be opened on this machine.
+    ``PATH`` come next, then the ``unrar``/7-Zip variants as explicit
+    fallbacks.  An empty tuple means archives cannot be opened on this machine.
     '''
     candidates = []
     if preferred is not None:
         candidates.append(getattr(preferred, 'path', preferred))
     candidates.append(os.environ.get(toolchain.ENV_OVERRIDES['bsdtar'], ''))
     candidates.extend(_PATH_TOOLS)
-    candidates.append(_configured_unrar())
 
     tools = []
     seen = set()

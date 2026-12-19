@@ -3,8 +3,8 @@
 
 '''Tests for cloning every game of a source WBFS partition into a target one.
 
-The bundled wrapper cannot run without ``make compile``/hardware, so the
-stateful stand-in in ``wbfs_stub`` moves a game from the source to the target
+The system ``wwt`` cannot run without a real device, so the stateful stand-in
+in ``wbfs_stub`` moves a game from the source to the target
 on ``clonar`` and answers ``ls`` from the resulting library.  The tests cover
 the batch pre-check, per-game "current / total" progress, skipping games the
 target already has, cancellation (including a running helper) and the failure

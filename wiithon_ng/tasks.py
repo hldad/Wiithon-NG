@@ -110,8 +110,8 @@ class ToolUnavailable(CommandError):
 def tool_available(path: str) -> bool:
     '''True when *path* names an executable tool.
 
-    System tools are usually bare names resolved on ``PATH``; the bundled
-    ``wwt`` build and tests use absolute paths.
+    System tools are usually bare names resolved on ``PATH``; tests use
+    absolute paths.
     '''
     return toolchain.tool_available(path)
 
@@ -123,7 +123,7 @@ def require_tool(path: str, label: Optional[str] = None,
     The message names the missing command and the package that ships it on the
     detected distribution, so a missing ``wit``/``libarchive`` is reported
     instead of a generic spawn failure.  *tool* selects the package hint when
-    the executable name is not the canonical one (``wiithon_wwt``).
+    the executable name is not the canonical one.
     '''
     if tool_available(path):
         return path
@@ -131,7 +131,7 @@ def require_tool(path: str, label: Optional[str] = None,
     if nombre in toolchain.TOOLSPECS:
         detalle = 'install %s' % toolchain.install_hint(nombre)
     else:
-        detalle = 'build the bundled tools with make compile'
+        detalle = 'check the installation of %s' % nombre
     raise ToolUnavailable(
         '%s is not available at %s; %s'
         % (nombre, path or '<unset>', detalle))
@@ -143,7 +143,7 @@ class Invocation:
 
     *tool* is the canonical tool (``wwt``/``wit``/``bsdtar``) so a missing
     executable is reported with its package name even when the resolved path
-    is the bundled ``wiithon_wwt`` copy.
+    is a wrapper script.
     '''
 
     argv: Tuple[str, ...]

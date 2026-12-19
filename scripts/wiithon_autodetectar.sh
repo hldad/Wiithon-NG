@@ -11,12 +11,10 @@ function comprobarTienesUDEV()
 	return $?
 }
 
-# wwt puede estar en la ruta que nos pasa wiithon-ng (WIITHON_NG_WWT), en el
-# PATH del sistema (paquete wit) o en el directorio del script o su padre
-# (ejecucion desde el repositorio, wiithon_wwt compilado con make compile).
+# wwt puede estar en la ruta que nos pasa wiithon-ng (WIITHON_NG_WWT) o en el
+# PATH del sistema (paquete wit); el proyecto ya no compila ayudantes propios.
 function localizarWwt()
 {
-	local candidato
 	if [ -n "$WIITHON_NG_WWT" ] && [ -x "$WIITHON_NG_WWT" ]; then
 		echo "$WIITHON_NG_WWT"
 		return 0
@@ -25,15 +23,6 @@ function localizarWwt()
 		command -v wwt
 		return 0
 	fi
-	for candidato in "$(dirname "$0")/wiithon_wwt" \
-			"$(dirname "$0")/../wiithon_wwt" \
-			/usr/share/wiithon-ng/wiithon_wwt \
-			/usr/games/wiithon_wwt; do
-		if [ -x "$candidato" ]; then
-			echo "$candidato"
-			return 0
-		fi
-	done
 	return 1
 }
 

@@ -114,8 +114,8 @@ verifiable only by importing them on a GTK host.
 | Target(s) | Role | Status |
 | --- | --- | --- |
 | `help`/`ayuda`, `run-qt`, `qt-compile`, `qt-smoke`, `qt-check`, `test` | developer entry points | keep |
-| `compile`, `all` | aggregate build: `gen_rev_now` + `lang` + 6 native tools | keep the native part; drop `gen_rev_now` (Bazaar) and decouple gettext |
-| `wbfs_file_2.9/wiithon_wbfs_file`, `libwbfs_binding/wiithon_wrapper`, `unrar-nonfree/wiithon_unrar`, `wiimms-wbfs-tool/{wwt,wdf2iso,iso2wdf}` | native helpers, required by all packagers and by CI | keep |
+| `compile`, `all` | aggregate build: `gen_rev_now` + `lang` + 6 native tools | native part removed in 0.9.0; `compile` is a no-op, `gen_rev_now` (Bazaar) is gone and gettext is decoupled |
+| ~~`wbfs_file_2.9/wiithon_wbfs_file`, `libwbfs_binding/wiithon_wrapper`, `unrar-nonfree/wiithon_unrar`, `wiimms-wbfs-tool/{wwt,wdf2iso,iso2wdf}`~~ | vendored native helpers | **removed in 0.9.0**: `wiithon_ng/toolchain.py` + the `wit`/`libarchive` packages replace them |
 | `making_directories`, `preinst`, `copy_archives`, `set_permisses`, `postinst`, `install`, `install4ppa`, `install_auto`, `permisos`, `uninstall`, `delete_archives_installation`, `postrm`, `purge` | system install layout for `DESTDIR` builds | keep — **must be updated by every layout phase** |
 | `clean`, `clean_*` | per-tool clean-up | keep |
 | `po/plantilla.pot`, `recursos/glade/%.ui.h`, `po/%.po`, `po/locale/%/…mo`, `lang`, `lang_enable`, `lang_disable`, `fuzzyies`, `clean_gettext` | GTK gettext pipeline; the pot rule depends on `*.py` and `recursos/glade/*.ui` | keep until GTK retires; **breaks if `legacy/` or `recursos/glade/` move without the rule** |
@@ -220,10 +220,11 @@ Three prerequisites come from the code itself:
 1. **`config.WIITHON_FILES` is the anchor of everything.** It is
    `os.path.dirname(config.py)` (`config.py:26`) and is used to derive
    `recursos/` (`models.py:20`, `gui.py`, `animar.py`), `doc/` (`util.py:626`),
-   the native helpers (`WBFS_APP`, `WBFS_FILE`, `WDF_TO_ISO`, `ISO_TO_WDF`,
-   `WWT`, `config.py:36-37,149-152`), the detection scripts and `LOADING_APP`.
-   Moving `config.py` into `wiithon_ng/core/` silently repoints all of them to
-   `/usr/share/wiithon-ng/wiithon_ng/core/…`. A `paths.py` that resolves the
+   the detection scripts and `LOADING_APP`. The helper constants that used to
+   hang off it (`WBFS_APP`, `WBFS_FILE`, `WDF_TO_ISO`, `ISO_TO_WDF`, `WWT`,
+   `config.py:36-37,149-152`) were deleted together with the vendored sources in
+   0.9.0. Moving `config.py` into `wiithon_ng/core/` silently repoints the rest
+   to `/usr/share/wiithon-ng/wiithon_ng/core/…`. A `paths.py` that resolves the
    install root independently (env override → installed root → source root) is
    mandatory, not optional.
 2. **`config` has import-time side effects** (`config.py:140-144`), and
@@ -668,8 +669,8 @@ REFACTOR-PLAN.md §6-§8。
 | 目标 | 作用 | 结论 |
 | --- | --- | --- |
 | `help`/`ayuda`、`run-qt`、`qt-compile`、`qt-smoke`、`qt-check`、`test` | 开发入口 | 保留 |
-| `compile`、`all` | 聚合构建：`gen_rev_now` + `lang` + 6 个原生工具 | 保留原生部分；去掉 `gen_rev_now`（Bazaar）、把 gettext 解耦 |
-| 6 个原生工具规则（`wiithon_wbfs_file`、`wiithon_wrapper`、`wiithon_unrar`、`wwt`、`wdf2iso`、`iso2wdf`） | 打包与 CI 都需要 | 保留 |
+| `compile`、`all` | 聚合构建：`gen_rev_now` + `lang` + 6 个原生工具 | 原生部分已在 0.9.0 移除；`compile` 变为空操作，`gen_rev_now`（Bazaar）已删除，gettext 已解耦 |
+| ~~6 个原生工具规则（`wiithon_wbfs_file`、`wiithon_wrapper`、`wiithon_unrar`、`wwt`、`wdf2iso`、`iso2wdf`）~~ | 打包与 CI 原来都需要 | **0.9.0 已删除**：改由 `wiithon_ng/toolchain.py` + 发行版包 `wit`/`libarchive` 提供 |
 | `making_directories`、`preinst`、`copy_archives`、`set_permisses`、`postinst`、`install`、`install4ppa`、`install_auto`、`permisos`、`uninstall`、`delete_archives_installation`、`postrm`、`purge` | `DESTDIR` 系统安装布局 | 保留，但**每个布局阶段都必须同步修改** |
 | `clean`、`clean_*` | 各工具清理 | 保留 |
 | `po/plantilla.pot`、`recursos/glade/%.ui.h`、`po/%.po`、`po/locale/%/…mo`、`lang*`、`fuzzyies`、`clean_gettext` | GTK gettext 流水线；pot 规则依赖 `*.py` 与 `recursos/glade/*.ui` | GTK 退役前保留；**`legacy/` 或 `recursos/glade/` 移动后不同步修改会漏字符串** |
@@ -766,9 +767,10 @@ doc/ docs/ packaging/ tests/ po/ Makefile
 
 1. **`config.WIITHON_FILES` 是全局锚点。** 它等于 `os.path.dirname(config.py)`
    （`config.py:26`），并用它派生 `recursos/`（`models.py:20`、`gui.py`、
-   `animar.py`）、`doc/`（`util.py:626`）、原生工具（`WBFS_APP`、`WBFS_FILE`、
-   `WDF_TO_ISO`、`ISO_TO_WDF`、`WWT`，`config.py:36-37,149-152`）、检测脚本与
-   `LOADING_APP`。把 `config.py` 移进 `wiithon_ng/core/` 会让它们全部静默指向
+   `animar.py`）、`doc/`（`util.py:626`）、检测脚本与 `LOADING_APP`。原先挂在它
+   下面的原生工具常量（`WBFS_APP`、`WBFS_FILE`、`WDF_TO_ISO`、`ISO_TO_WDF`、
+   `WWT`，`config.py:36-37,149-152`）已在 0.9.0 随 vendored 源码一起删除。把
+   `config.py` 移进 `wiithon_ng/core/` 会让其余引用静默指向
    `/usr/share/wiithon-ng/wiithon_ng/core/…`。因此 `paths.py`（env 覆盖 → 安装
    根 → 源码根）是**必需项**，不是可选项。
 2. **`config` 有导入期副作用**（`config.py:140-144`），而

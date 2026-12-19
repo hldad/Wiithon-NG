@@ -6,9 +6,11 @@ Wiithon-NG 是 GNU/Linux 上的 Wii 备份管理工具：把 ISO/WBFS/WDF 镜像
 FAT32 分区的 `wbfs/` 目录，并管理其中的游戏（重命名、删除、提取、克隆、封面与
 元数据）。
 
-当前版本 **0.8**。项目已是单一的 **PySide6** 桌面程序：`wiithon_ng.py` 是唯一
+当前版本 **0.9.0**。项目已是单一的 **PySide6** 桌面程序：`wiithon_ng.py` 是唯一
 入口，整个项目不再依赖 GTK。旧 GTK3 界面与命令行在 0.5 中退役；共享业务层在
-0.6 迁入 `wiithon_ng/core/`。路线图与剩余工作
+0.6 迁入 `wiithon_ng/core/`。自 0.9.0 起 Wii 工具链不再随源码附带：
+`wiithon_ng/toolchain.py` 统一驱动发行版包 `wit`（`wwt`/`wit`/`wdf`）与
+`libarchive`（`bsdtar`）。版本号遵循语义化版本（`X.Y.Z`）。路线图与剩余工作
 见 [docs/TODO-pyside6.md](docs/TODO-pyside6.md)。
 
 ## 功能
@@ -31,10 +33,9 @@ FAT32 分区的 `wbfs/` 目录，并管理其中的游戏（重命名、删除�
 | 路径 | 说明 |
 | --- | --- |
 | `wiithon_ng.py` | PySide6 入口（开发期直接运行） |
-| `wiithon_ng/` | Qt 外壳：主窗口、模型、数据访问、任务队列、封面、WIITDB、设置、主题、翻译 |
+| `wiithon_ng/` | Qt 外壳：主窗口、模型、数据访问、任务队列、封面、WIITDB、设置、主题、翻译、`toolchain.py` |
 | `wiithon_ng/core/` | 共享的无 GTK `config`、`util`、`wiitdb_schema`、XDG 与资源路径模块 |
 | `scripts/` | 由 `config.DETECTOR_*` 解析的检测/调试脚本 |
-| `libwbfs_binding/`、`wbfs_file_2.9/`、`unrar-nonfree/`、`wiimms-wbfs-tool/` | 随源码附带的 C 辅助工具 |
 | `tests/` | pytest 套件（数据层、任务层、无头 UI） |
 | `packaging/arch/` | Arch `PKGBUILD` 与 `.SRCINFO` |
 | `packaging/debian/build-deb.sh` | Debian/Ubuntu `.deb` 构建脚本 |
@@ -47,8 +48,9 @@ FAT32 分区的 `wbfs/` 目录，并管理其中的游戏（重命名、删除�
 - Python 依赖：`PySide6`、`SQLAlchemy`。
 - Qt 运行库：`libEGL.so.1`、`libGL.so.1`
   （Debian/Ubuntu：`libegl1 libgl1`；Arch：`mesa`）。
-- 原生辅助工具（`wiithon_wrapper`、`wiithon_wbfs_file`、`wiithon_unrar`、
-  `wwt`、`wdf2iso`、`iso2wdf`）：由源码编译，见下文。
+- Wii 工具链由发行版提供：`wwt`/`wit`/`wdf`（Arch/Debian 包名 `wit`）与
+  `bsdtar`（Arch：`libarchive`，Debian/Ubuntu：`libarchive-tools`）。项目不再
+  附带或编译任何原生辅助程序。
 - 其他运行时工具：`wget`、`unzip`、`file`、`util-linux`、`imagemagick`、
   `xdg-utils`、`systemd`。
 - 访问磁盘设备需要当前用户在 `disk` 组：`sudo gpasswd -a $USER disk`（重新登录生效）。
@@ -65,18 +67,19 @@ python3 -m venv .venv
 pip install -U pip
 pip install PySide6 SQLAlchemy pytest
 
-# 编译随源码附带的 C 辅助工具（与 CI 相同的目标集合）
-make libwbfs_binding/wiithon_wrapper unrar-nonfree/wiithon_unrar \
-     wbfs_file_2.9/wiithon_wbfs_file wiimms-wbfs-tool/wwt \
-     wiimms-wbfs-tool/wdf2iso wiimms-wbfs-tool/iso2wdf
+# 安装提供 Wii 工具链的发行版包（任选其一）
+sudo apt install wit libarchive-tools     # Debian/Ubuntu
+sudo pacman -S wit libarchive             # Arch
 
 # 启动 PySide6 界面
 python3 wiithon_ng.py
 # 或 make run-qt
 ```
 
-不需要辅助工具也能启动界面与跑测试（测试使用假 detector/wrapper），但添加、
-提取、格式化等真实写操作需要上面编译出的二进制。
+没有这些工具也能启动界面与跑测试（测试通过
+`WIITHON_NG_WWT`/`WIITHON_NG_WIT`/`WIITHON_NG_WDF`/`WIITHON_NG_BSDTAR` 注入假
+实现），但添加/提取/格式化需要 `wwt`、镜像转换需要 `wit`、RAR/7z 导入需要
+`bsdtar`。工具缺失时会提示当前发行版对应的包名。
 
 已不再提供命令行界面：所有操作都在 Qt 窗口中完成。
 
@@ -89,7 +92,8 @@ makepkg -si
 
 包会安装 `/usr/bin/wiithon-ng`，以及 `/usr/share/wiithon-ng/` 下的 Qt 入口、
 `wiithon_ng/core/` 与 `wiithon_ng/` 其余模块（含 `.qm` 翻译）、`scripts/`（检测/调试脚本，位于
-`/usr/share/wiithon-ng/scripts/`）、`recursos/` 与原生工具。PKGBUILD 里的
+`/usr/share/wiithon-ng/scripts/`）与 `recursos/`。包依赖 `wit` 与 `libarchive`
+提供 Wii 工具链，不再编译或安装任何原生辅助程序。PKGBUILD 里的
 `pkgver` 是静态占位值，CI 会按 tag 覆盖；本地打包需要时先手动改
 `pkgver`/`pkgrel`。`.SRCINFO` 需与 PKGBUILD 保持同步：
 
@@ -100,20 +104,18 @@ python3 packaging/arch/make-srcinfo.py --write   # 无 makepkg 时
 
 ### Debian/Ubuntu
 
-`packaging/debian/build-deb.sh` 只打包 Qt 应用（不含 GTK，也不含 Python 2）：
+`packaging/debian/build-deb.sh` 只打包 Qt 应用（不含 GTK、不含 Python 2、不含
+随源码附带的原生工具）；生成的包依赖 `wit` 与 `libarchive-tools` 提供 Wii
+工具链：
 
 ```bash
-make libwbfs_binding/wiithon_wrapper unrar-nonfree/wiithon_unrar \
-     wbfs_file_2.9/wiithon_wbfs_file wiimms-wbfs-tool/wwt \
-     wiimms-wbfs-tool/wdf2iso wiimms-wbfs-tool/iso2wdf
-
 bash packaging/debian/build-deb.sh \
-  --distro debian --suite trixie --version 0.8 --output dist
+  --distro debian --suite trixie --version 0.9.0 --output dist
 ```
 
 ## 只读资源路径
 
-`config.WIITHON_FILES` 是 `recursos/`、`doc/`、原生工具与检测脚本的根锚点。
+`config.WIITHON_FILES` 是 `recursos/`、`doc/` 与检测脚本的根锚点。
 `wiithon_ng.core.paths` 依次解析：非空 `WIITHON_NG_FILES`；包含 `wiithon_ng`
 包的目录（源码树或 `/usr/share/wiithon-ng`）；site-packages 安装时的
 `$sys.prefix/share/wiithon-ng` 与 `/usr/share/wiithon-ng`。
@@ -172,18 +174,19 @@ make qt-check
 ## 版本与发布
 
 - 版本号由 `doc/VERSION`（按 `doc/REVISION` 的修订号映射到版本）与
-  `doc/REVISION` 共同决定，当前为 `0.8`（revision `8`）。
+  `doc/REVISION` 共同决定，当前为 `0.9.0`（revision `9`）。版本号遵循语义化
+  版本（`X.Y.Z`）：向后兼容的新功能提升次版本号。
 - 版本变更记录在 [CHANGELOG.md](CHANGELOG.md)，格式为 Added / Changed / Fixed /
   Removed，最新版本在最上面。
 - 发版步骤：
-  1. 在 `CHANGELOG.md` 顶部新增 `## [X] - YYYY-MM-DD` 段落；
+  1. 在 `CHANGELOG.md` 顶部新增 `## [X.Y.Z] - YYYY-MM-DD` 段落；
   2. 更新 `doc/VERSION` 的修订映射与 `doc/REVISION`；
-  3. 提交：`chore(release): bump version to X`；
-  4. 在 `main` 最新提交上打 annotated tag：`git tag -a vX -m "Wiithon-NG X"`，
-     先推 `main` 再推 tag；
+  3. 提交：`chore(release): bump version to X.Y.Z`；
+  4. 在 `main` 最新提交上打 annotated tag：
+     `git tag -a vX.Y.Z -m "Wiithon-NG X.Y.Z"`，先推 `main` 再推 tag；
   5. tag 触发 `build-packages.yml` 构建并发布，Release 正文自动取
-     `CHANGELOG.md` 的 `## [X]` 段落。
-- tag 命名统一为 `vX`（如 `v0.5`）。已有 tag 不要复用或移动。
+     `CHANGELOG.md` 的 `## [X.Y.Z]` 段落。
+- tag 命名统一为 `vX.Y.Z`（如 `v0.8`、`v0.9.0`）。已有 tag 不要复用或移动。
 - 仓库 Actions 需要 Read and write 权限，`release` job 依赖
   `permissions: contents: write`。
 

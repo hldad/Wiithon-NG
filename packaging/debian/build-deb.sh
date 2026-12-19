@@ -5,11 +5,9 @@
 # Debian, Ubuntu and UOS containers without pulling a modern debhelper stack
 # into old releases.
 #
-# The native helpers (wiithon_wrapper, wiithon_wbfs_file, wiithon_unrar, wwt,
-# wdf2iso, iso2wdf) must be built beforehand, for example with:
-#   make libwbfs_binding/wiithon_wrapper unrar-nonfree/wiithon_unrar \
-#        wbfs_file_2.9/wiithon_wbfs_file wiimms-wbfs-tool/wwt \
-#        wiimms-wbfs-tool/wdf2iso wiimms-wbfs-tool/iso2wdf
+# The native helpers are no longer built from the source tree: the application
+# drives the distribution packages instead (``wit`` for wwt/wit/wdf and
+# ``libarchive-tools`` for bsdtar), which are declared in Depends below.
 
 set -euo pipefail
 
@@ -62,16 +60,19 @@ fi
 [[ -n "$VERSION" ]] || die "cannot determine the package version"
 
 # Per-distribution runtime metadata. The Qt UI is the only front-end, so no GTK
-# or PyGObject dependency is needed any more.
+# or PyGObject dependency is needed any more.  The Wii tooling comes from the
+# distribution: `wit` ships wwt/wit/wdf and `libarchive-tools` ships bsdtar.
 # UOS 20 (Debian 10 base) ships neither PySide6 nor SQLAlchemy >= 1.4, so the
-# Qt binding is a Recommends there and the SQLAlchemy constraint is relaxed.
+# Qt binding is a Recommends there and the SQLAlchemy constraint is relaxed;
+# it also lacks the wiimms/libarchive packages, so the adapter reports the
+# missing tool and its install hint when a write is attempted.
 case "$DISTRO" in
 	debian)
-		DEPENDS="python3, python3-sqlalchemy (>= 1.4), python3-pyside6.qtwidgets, unzip, wget, file, util-linux, xdg-utils"
+		DEPENDS="python3, python3-sqlalchemy (>= 1.4), python3-pyside6.qtwidgets, wit, libarchive-tools, unzip, wget, file, util-linux, xdg-utils"
 		RECOMMENDS=""
 		;;
 	ubuntu)
-		DEPENDS="python3, python3-sqlalchemy (>= 1.4), python3-pyside6.qtwidgets, unzip, wget, file, util-linux, xdg-utils"
+		DEPENDS="python3, python3-sqlalchemy (>= 1.4), python3-pyside6.qtwidgets, wit, libarchive-tools, unzip, wget, file, util-linux, xdg-utils"
 		RECOMMENDS=""
 		;;
 	uos)
@@ -106,29 +107,6 @@ find "$ROOT/usr/share/wiithon-ng" -name '__pycache__' -type d -prune -exec rm -r
 find "$ROOT/usr/share/wiithon-ng" -type d -exec chmod 755 {} +
 find "$ROOT/usr/share/wiithon-ng" -type f -exec chmod 644 {} +
 chmod 755 "$ROOT/usr/share/wiithon-ng/wiithon_ng.py"
-
-# Native helpers built from the bundled C/C++ sources.
-NATIVE=(
-	"libwbfs_binding/wiithon_wrapper:wiithon_wrapper"
-	"unrar-nonfree/wiithon_unrar:wiithon_unrar"
-	"wbfs_file_2.9/wiithon_wbfs_file:wiithon_wbfs_file"
-	"wiimms-wbfs-tool/wwt:wiithon_wwt"
-	"wiimms-wbfs-tool/wdf2iso:wiithon_wdf2iso"
-	"wiimms-wbfs-tool/iso2wdf:wiithon_iso2wdf"
-)
-missing=()
-for item in "${NATIVE[@]}"; do
-	src="${item%%:*}"
-	dst="${item##*:}"
-	if [[ ! -x "$REPO_ROOT/$src" ]]; then
-		missing+=("$src")
-		continue
-	fi
-	install -m755 "$REPO_ROOT/$src" "$ROOT/usr/share/wiithon-ng/$dst"
-done
-if (( ${#missing[@]} )); then
-	die "missing native helpers: ${missing[*]} (build them with make first)"
-fi
 
 # Detection and debug shell scripts: config resolves them through
 # WIITHON_NG_SCRIPTS_DIR / <root>/scripts, so they are installed below scripts/.
@@ -198,9 +176,8 @@ INSTALLED_SIZE="$(du -sk "$ROOT" | cut -f1)"
 	printf 'X-Wiithon-NG-Suite: %s\n' "$SUITE"
 	printf 'Description: WBFS partition manager and Wii backup manager (PySide6)\n'
 	printf ' Wiithon-NG manages Wii backup games stored on WBFS and FAT32 partitions.\n'
-	printf ' This build ships the PySide6 desktop interface and the bundled native\n'
-	printf ' helpers (wiithon_wrapper, wiithon_wbfs_file, wiithon_unrar, wwt,\n'
-	printf ' wdf2iso, iso2wdf).\n'
+	printf ' This build ships the PySide6 desktop interface; the Wii tooling is\n'
+	printf ' provided by the wit and libarchive-tools packages.\n'
 } > "$ROOT/DEBIAN/control"
 chmod 644 "$ROOT/DEBIAN/control"
 

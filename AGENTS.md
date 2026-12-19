@@ -39,7 +39,11 @@ there (rename, delete, extract, clone, covers, metadata).
 | `Makefile`, `.github/workflows/` | Build helpers (`run-qt`, `qt-check`, `test`) and CI/release workflows. |
 | `CHANGELOG.md`, `doc/VERSION`, `doc/REVISION`, `NOTES.md` | Release notes, version mapping, and the append-only code review log. |
 | `doc/`, `recursos/` | Historical Spanish documentation (plus the runtime `VERSION`/`REVISION` files) and the bundled images, icons and GNOME Files extension. |
-| `libwbfs_binding/`, `wbfs_file_2.9/`, `unrar-nonfree/`, `wiimms-wbfs-tool/` | Bundled C/C++ helper sources; build inputs only unless a task explicitly targets them. |
+
+The vendored C/C++ helper sources (`libwbfs_binding/`, `wbfs_file_2.9/`,
+`unrar-nonfree/`, `wiimms-wbfs-tool/`) were removed in 0.9.0. Never re-add them:
+the Wii tooling comes from the distribution (`wit` for `wwt`/`wit`/`wdf`,
+`libarchive` for `bsdtar`) and is driven only by `wiithon_ng/toolchain.py`.
 
 ## Environment
 
@@ -56,22 +60,22 @@ pip install PySide6 SQLAlchemy pytest
 - Qt runtime libraries: `libegl1 libgl1` on Debian/Ubuntu (`mesa` on Arch).
   They are required even for headless Qt runs. GTK3/PyGObject is **not** required
   and is no longer shipped or imported anywhere.
-- Native helpers (`wiithon_wrapper`, `wiithon_unrar`, `wiithon_wbfs_file`,
-  `wwt`, `wdf2iso`, `iso2wdf`) are built from the bundled C/C++ sources.
-  `make compile` builds all six; the explicit CI-aligned target set is:
+- The Wii tooling comes from the distribution: `wit` (Arch/Debian) provides
+  `wwt`/`wit`/`wdf`, and `libarchive` (`libarchive-tools` on Debian/Ubuntu)
+  provides `bsdtar`. Nothing is compiled from this repository any more;
+  `make compile` is kept as a no-op for old scripts. Tests fake the tools
+  through the `WIITHON_NG_*` overrides, and real add/extract/format and
+  conversion operations need the packages installed:
 
 ```bash
-make libwbfs_binding/wiithon_wrapper unrar-nonfree/wiithon_unrar \
-     wbfs_file_2.9/wiithon_wbfs_file wiimms-wbfs-tool/wwt \
-     wiimms-wbfs-tool/wdf2iso wiimms-wbfs-tool/iso2wdf
+sudo pacman -S wit libarchive                 # Arch
+sudo apt install wit libarchive-tools         # Debian/Ubuntu
 ```
 
-- Tests do not require the native helpers or the system tools (they install
-  fake `wwt`/`wit`/`bsdtar` executables through the `WIITHON_NG_*` overrides).
-  Real add/extract/format operations need the system tools (`wiithon_ng/toolchain.py`):
-  `wwt` for WBFS partitions, `wit` for image conversions and FAT32 `wbfs/`
-  files, `bsdtar` for RAR/7z unpacking. The bundled `wiithon_wwt` build is
-  accepted as a `wwt` fallback.
+- Tests do not require the system tools (they install fake
+  `wwt`/`wit`/`bsdtar` executables through the `WIITHON_NG_*` overrides).
+  Real add/extract/format operations need `wwt` for WBFS partitions, `wit` for
+  image conversions and FAT32 `wbfs/` files, and `bsdtar` for RAR/7z unpacking.
 - Accessing raw block devices requires membership in the `disk` group.
 
 ## Commands
@@ -104,7 +108,7 @@ for f in scripts/*.sh packaging/debian/build-deb.sh; do
 done
 ```
 
-- Expected result (0.8): `779 passed, 1 skipped` (the skip is the real
+- Expected result (0.9.0): `781 passed, 1 skipped` (the skip is the real
   `.SRCINFO` check when `makepkg` is unavailable).
 - Known flaky test: `tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   may fail under heavy load; rerun in isolation before investigating.
@@ -141,15 +145,16 @@ done
 
 ## Boundaries
 
-- Do not modify the C source directories (`libwbfs_binding/`, `wbfs_file_2.9/`,
-  `unrar-nonfree/`, `wiimms-wbfs-tool/`), `recursos/` or the historical `doc/`
-  files unless the task explicitly asks for it.
+- The vendored C/C++ helper directories (`libwbfs_binding/`, `wbfs_file_2.9/`,
+  `unrar-nonfree/`, `wiimms-wbfs-tool/`) were deleted in 0.9.0; do not restore
+  them. `recursos/` and the historical `doc/` files must not be modified unless
+  the task explicitly asks for it.
 - Do not delete user data: never remove the XDG user directories (`~/.config`,
   `~/.local/share`, `~/.cache`, `~/.local/state` entries for `wiithon-ng`) or
   device contents as a side effect, and keep confirmation prompts for
   destructive operations such as delete and format.
-- Do not commit virtualenvs, `__pycache__`, build outputs, native helper
-  binaries, packaging artifacts, secrets, or tokens. `.gitignore` already covers
+- Do not commit virtualenvs, `__pycache__`, build outputs, native binaries,
+  packaging artifacts, secrets, or tokens. `.gitignore` already covers
   these paths.
 - `.bzr/` is gone; do not recreate Bazaar metadata or attempt bzr-to-git history
   conversion. The root `.bzrignore` was deleted in 0.7 and is not referenced
@@ -159,21 +164,22 @@ done
 
 ## Version and release
 
-- Current version: `0.8` (`doc/VERSION` maps revision `8` to `0.8`; see
-  `doc/REVISION`). Next release: `0.9` (increment by `0.1`).
+- Current version: `0.9.0` (`doc/VERSION` maps revision `9` to `0.9.0`; see
+  `doc/REVISION`). Versions use Semantic Versioning (`X.Y.Z`); a
+  backward-compatible feature release raises the minor number.
 - Every push to `main` must ship a release. On top of the latest `main`:
-  1. Add the new `## [X] - YYYY-MM-DD` section at the top of `CHANGELOG.md`.
+  1. Add the new `## [X.Y.Z] - YYYY-MM-DD` section at the top of `CHANGELOG.md`.
   2. Update the revision mapping in `doc/VERSION` and bump `doc/REVISION`.
-  3. Commit with `chore(release): bump version to X`.
-  4. Create an annotated tag: `git tag -a vX -m "Wiithon-NG X"` (for example
-     `v0.5`). Push `main` first, then push the tag.
+  3. Commit with `chore(release): bump version to X.Y.Z`.
+  4. Create an annotated tag: `git tag -a vX.Y.Z -m "Wiithon-NG X.Y.Z"` (for
+     example `v0.9.0`). Push `main` first, then push the tag.
   5. Never move or reuse an existing tag.
 - The `build-packages.yml` workflow extracts the GitHub Release body from the
-  matching `## [X]` section of `CHANGELOG.md`; update the changelog before
+  matching `## [X.Y.Z]` section of `CHANGELOG.md`; update the changelog before
   tagging. The release job requires `contents: write` permission.
 - Fast-forward pushes only. Never force-push, and never commit directly to
   `main`; use a branch and merge back.
-- Keep the remote clean: only `main` and official `vX` tags remain after a
+- Keep the remote clean: only `main` and official `vX.Y.Z` tags remain after a
   release; delete temporary feature branches once merged.
 - Before pushing, run the full offscreen pytest suite, `compileall`, and the
   headless smoke check.

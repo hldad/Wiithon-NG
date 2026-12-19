@@ -21,20 +21,7 @@ po/locale/
 *.mo
 *.pot
 
-# --- native helper binaries (built from bundled C sources) ---
-libwbfs_binding/wiithon_wrapper
-libwbfs_binding/wiithon_wrapper.686
-libwbfs_binding/wiithon_wrapper.k8
-unrar-nonfree/wiithon_unrar
-wbfs_file_2.9/wiithon_wbfs_file
-wiimms-wbfs-tool/wwt
-wiimms-wbfs-tool/wdf2iso
-wiimms-wbfs-tool/iso2wdf
-wiimms-wbfs-tool/*.d
-unrar-nonfree/*.o
-wbfs_file_2.9/*.o
-libwbfs_binding/*.o
-libwbfs_binding/libwbfs/*.o
+# --- native build leftovers (*.o/*.a; the helper sources were removed in 0.9.0) ---
 *.o
 *.a
 

@@ -26,8 +26,6 @@ WIITHON_FILES_RECURSOS = os.path.join(WIITHON_FILES, "recursos")
 WIITHON_FILES_RECURSOS_IMAGENES = os.path.join(WIITHON_FILES_RECURSOS, "imagenes")
 
 ICONO = os.path.join(WIITHON_FILES_RECURSOS, "icons", "wiithon-ng.png")
-WBFS_APP = os.path.join(WIITHON_FILES, "wiithon_wrapper")
-UNRAR_APP = os.path.join(WIITHON_FILES, "wiithon_unrar")
 
 APP = "wiithon-ng"
 VER, REV = read_version_revision(WIITHON_FILES)
@@ -167,15 +165,11 @@ if not SCRIPTS_DIR:
 DETECTOR_WBFS = os.path.join(SCRIPTS_DIR, "wiithon_autodetectar.sh")
 DETECTOR_WBFS_LECTOR = os.path.join(SCRIPTS_DIR, "wiithon_autodetectar_lector.sh")
 DETECTOR_WBFS_FAT32 = os.path.join(SCRIPTS_DIR, "wiithon_autodetectar_fat32.sh")
-WBFS_FILE = os.path.join(WIITHON_FILES, "wiithon_wbfs_file")
-WDF_TO_ISO = os.path.join(WIITHON_FILES, "wiithon_wdf2iso")
-ISO_TO_WDF = os.path.join(WIITHON_FILES, "wiithon_iso2wdf")
-WWT = os.path.join(WIITHON_FILES, "wiithon_wwt")
 
 # Definido en libwbfs, longitud maxima de un titulo
 TITULO_LONGITUD_MAX = 0x80
 
-# Separador para la interactividad con wiithon_wrapper
+# Separador de los registros de los scripts de deteccion
 # OJO, si se modifica hay que modificar los wiithon_autodetectar*.sh
 SEPARADOR = ";@;"
 

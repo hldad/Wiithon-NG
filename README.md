@@ -7,12 +7,14 @@ to a WBFS partition or to the `wbfs/` directory of a FAT32 partition, and
 manages the games stored there (rename, delete, extract, clone, covers and
 metadata).
 
-Current version **0.8**. The application is a single **PySide6** desktop
+Current version **0.9.0**. The application is a single **PySide6** desktop
 program: `wiithon_ng.py` is the only entry point and nothing in the project
 depends on GTK. The GTK3 interface and the old command line were retired in
-0.5; the shared business layer moved to `wiithon_ng/core/` in 0.6. The roadmap
-and remaining work are tracked in
-[docs/TODO-pyside6.md](docs/TODO-pyside6.md).
+0.5; the shared business layer moved to `wiithon_ng/core/` in 0.6. Since 0.9.0
+the Wii tooling is no longer vendored: `wiithon_ng/toolchain.py` drives the
+distribution packages `wit` (`wwt`/`wit`/`wdf`) and `libarchive` (`bsdtar`).
+Versions follow Semantic Versioning (`X.Y.Z`). The roadmap and remaining work
+are tracked in [docs/TODO-pyside6.md](docs/TODO-pyside6.md).
 
 ## Features
 
@@ -39,10 +41,9 @@ and remaining work are tracked in
 | Path | Purpose |
 | --- | --- |
 | `wiithon_ng.py` | PySide6 entry point (run directly during development) |
-| `wiithon_ng/` | Qt shell: main window, models, data access, task queue, covers, WIITDB, settings, theme, translations |
+| `wiithon_ng/` | Qt shell: main window, models, data access, task queue, covers, WIITDB, settings, theme, translations, `toolchain.py` |
 | `wiithon_ng/core/` | Shared, GTK-free `config`, `util`, `wiitdb_schema`, XDG and resource-path modules |
 | `scripts/` | Detection/debug scripts resolved by `config.DETECTOR_*` |
-| `libwbfs_binding/`, `wbfs_file_2.9/`, `unrar-nonfree/`, `wiimms-wbfs-tool/` | C helper tools shipped with the source |
 | `tests/` | pytest suite (data layer, task layer, headless UI) |
 | `packaging/arch/` | Arch `PKGBUILD` and `.SRCINFO` |
 | `packaging/debian/build-deb.sh` | Debian/Ubuntu `.deb` build script |
@@ -55,8 +56,9 @@ and remaining work are tracked in
 - Python dependencies: `PySide6`, `SQLAlchemy`.
 - Qt runtime libraries: `libEGL.so.1`, `libGL.so.1`
   (Debian/Ubuntu: `libegl1 libgl1`; Arch: `mesa`).
-- Native helper tools (`wiithon_wrapper`, `wiithon_wbfs_file`, `wiithon_unrar`,
-  `wwt`, `wdf2iso`, `iso2wdf`): built from source, see below.
+- Wii tooling from the distribution: `wwt`/`wit`/`wdf` (Arch/Debian: `wit`)
+  and `bsdtar` (Arch: `libarchive`, Debian/Ubuntu: `libarchive-tools`).
+  Wiithon-NG ships no native helpers of its own and compiles nothing.
 - Other runtime tools: `wget`, `unzip`, `file`, `util-linux`, `imagemagick`,
   `xdg-utils`, `systemd`.
 - Accessing disk devices requires the current user to be in the `disk` group:
@@ -74,19 +76,20 @@ python3 -m venv .venv
 pip install -U pip
 pip install PySide6 SQLAlchemy pytest
 
-# Build the C helper tools shipped with the source (same target set as CI)
-make libwbfs_binding/wiithon_wrapper unrar-nonfree/wiithon_unrar \
-     wbfs_file_2.9/wiithon_wbfs_file wiimms-wbfs-tool/wwt \
-     wiimms-wbfs-tool/wdf2iso wiimms-wbfs-tool/iso2wdf
+# Distribution packages with the Wii tooling (choose one)
+sudo apt install wit libarchive-tools     # Debian/Ubuntu
+sudo pacman -S wit libarchive             # Arch
 
 # Start the PySide6 interface
 python3 wiithon_ng.py
 # or make run-qt
 ```
 
-The interface and the tests start without the helper tools (tests use a fake
-detector/wrapper), but real write operations such as add, extract and format
-need the binaries built above.
+The interface and the tests start without those tools (tests fake them through
+`WIITHON_NG_WWT`/`WIITHON_NG_WIT`/`WIITHON_NG_WDF`/`WIITHON_NG_BSDTAR`), but
+real add/extract/format operations need `wwt`, image conversion needs `wit` and
+RAR/7z import needs `bsdtar`. A missing tool is reported with the package that
+ships it on the detected distribution.
 
 There is no command-line interface any more: every operation runs from the Qt
 window.
@@ -101,10 +104,11 @@ makepkg -si
 The package installs `/usr/bin/wiithon-ng` and, under
 `/usr/share/wiithon-ng/`, the Qt entry point, `wiithon_ng/core/` and the rest
 of `wiithon_ng/` (including the `.qm` translations), `scripts/` (the
-detection/debug scripts, `/usr/share/wiithon-ng/scripts/`), `recursos/` and the
-native tools. `pkgver` in the PKGBUILD is a static placeholder that CI
-overrides from the tag; for local packaging adjust `pkgver`/`pkgrel` manually.
-`.SRCINFO` must stay in sync with the PKGBUILD:
+detection/debug scripts, `/usr/share/wiithon-ng/scripts/`) and `recursos/`.
+It depends on `wit` and `libarchive` for the Wii tooling and does not build or
+install any native helper. `pkgver` in the PKGBUILD is a static placeholder
+that CI overrides from the tag; for local packaging adjust `pkgver`/`pkgrel`
+manually. `.SRCINFO` must stay in sync with the PKGBUILD:
 
 ```bash
 makepkg --printsrcinfo > .SRCINFO          # on Arch
@@ -114,21 +118,18 @@ python3 packaging/arch/make-srcinfo.py --write   # when makepkg is unavailable
 ### Debian/Ubuntu
 
 `packaging/debian/build-deb.sh` stages the Qt application only (no GTK, no
-Python 2):
+Python 2, no vendored helpers); the generated package depends on `wit` and
+`libarchive-tools` for the Wii tooling:
 
 ```bash
-make libwbfs_binding/wiithon_wrapper unrar-nonfree/wiithon_unrar \
-     wbfs_file_2.9/wiithon_wbfs_file wiimms-wbfs-tool/wwt \
-     wiimms-wbfs-tool/wdf2iso wiimms-wbfs-tool/iso2wdf
-
 bash packaging/debian/build-deb.sh \
-  --distro debian --suite trixie --version 0.8 --output dist
+  --distro debian --suite trixie --version 0.9.0 --output dist
 ```
 
 ## Read-only resource paths
 
-`config.WIITHON_FILES` anchors `recursos/`, `doc/`, the native helpers and the
-detection scripts. `wiithon_ng.core.paths` resolves it in this order:
+`config.WIITHON_FILES` anchors `recursos/`, `doc/` and the detection scripts.
+`wiithon_ng.core.paths` resolves it in this order:
 non-empty `WIITHON_NG_FILES`; the directory containing the `wiithon_ng` package
 (source checkout or `/usr/share/wiithon-ng`); then
 `$sys.prefix/share/wiithon-ng` and `/usr/share/wiithon-ng` for site-packages
@@ -196,20 +197,22 @@ are verified manually according to
 
 - The version is derived from `doc/VERSION` (which maps the revision number in
   `doc/REVISION` to a version) together with `doc/REVISION`; the current one is
-  `0.8` (revision `8`).
+  `0.9.0` (revision `9`). Versions follow Semantic Versioning (`X.Y.Z`):
+  backward-compatible features raise the minor number.
 - Version changes are recorded in [CHANGELOG.md](CHANGELOG.md) with Added /
   Changed / Fixed / Removed sections, newest version first.
 - Release steps:
-  1. add a `## [X] - YYYY-MM-DD` section at the top of `CHANGELOG.md`;
+  1. add a `## [X.Y.Z] - YYYY-MM-DD` section at the top of `CHANGELOG.md`;
   2. update the revision mapping in `doc/VERSION` and `doc/REVISION`;
-  3. commit: `chore(release): bump version to X`;
+  3. commit: `chore(release): bump version to X.Y.Z`;
   4. create an annotated tag on the latest `main` commit:
-     `git tag -a vX -m "Wiithon-NG X"`, push `main` first and then the tag;
+     `git tag -a vX.Y.Z -m "Wiithon-NG X.Y.Z"`, push `main` first and then the
+     tag;
   5. the tag triggers `build-packages.yml`, which builds and publishes the
-     packages; the release body is taken automatically from the `## [X]`
+     packages; the release body is taken automatically from the `## [X.Y.Z]`
      section of `CHANGELOG.md`.
-- Tags are always named `vX` (for example `v0.5`). Never reuse or move an
-  existing tag.
+- Tags are always named `vX.Y.Z` (for example `v0.8`, `v0.9.0`). Never reuse or
+  move an existing tag.
 - The repository Actions need Read and write permissions; the `release` job
   depends on `permissions: contents: write`.
 

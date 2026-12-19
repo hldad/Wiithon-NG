@@ -66,9 +66,10 @@ def test_source_tree_is_the_resource_root():
 
     assert Path(config.WIITHON_FILES) == ROOT
     assert Path(config.SCRIPTS_DIR) == ROOT / 'scripts'
-    assert config.WBFS_APP == str(ROOT / 'wiithon_wrapper')
-    assert config.WBFS_FILE == str(ROOT / 'wiithon_wbfs_file')
-    assert config.WWT == str(ROOT / 'wiithon_wwt')
+    for retired in ('WBFS_APP', 'WBFS_FILE', 'WDF_TO_ISO', 'ISO_TO_WDF',
+                    'UNRAR_APP', 'WWT'):
+        assert not hasattr(config, retired), (
+            'config.%s referenced a helper removed in 0.9.0' % retired)
     assert util.getVersionRevision() == expected
 
 
@@ -125,7 +126,7 @@ def test_wiithon_files_env_override_controls_all_anchors(tmp_path):
         'print(json.dumps({\n'
         '  "root": config.WIITHON_FILES,\n'
         '  "scripts": config.SCRIPTS_DIR,\n'
-        '  "wrapper": config.WBFS_APP,\n'
+        '  "detector": config.DETECTOR_WBFS,\n'
         '  "version": util.getVersionRevision(),\n'
         '}))\n',
         cwd=tmp_path, env=env)
@@ -133,7 +134,8 @@ def test_wiithon_files_env_override_controls_all_anchors(tmp_path):
     expected = _expected_version_revision()
     assert paths['root'] == str(resource_root)
     assert paths['scripts'] == str(resource_root / 'scripts')
-    assert paths['wrapper'] == str(resource_root / 'wiithon_wrapper')
+    assert paths['detector'] == str(resource_root / 'scripts'
+                                    / 'wiithon_autodetectar.sh')
     assert tuple(paths['version']) == expected
 
 

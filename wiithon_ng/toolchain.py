@@ -6,7 +6,9 @@
 Wiithon-NG used to drive four bundled C helpers (``wiithon_wrapper``,
 ``wiithon_wbfs_file``, ``wiithon_iso2wdf``/``wiithon_wdf2iso`` and
 ``wiithon_unrar``).  This module replaces that private ABI with the upstream
-command line interfaces of the Wiimms tools and of libarchive:
+command line interfaces of the Wiimms tools and of libarchive.  The bundled
+helper sources were removed in 0.9.0, so the distribution packages below are
+the only providers:
 
 ===========  ==========================================================
 tool         used for
@@ -22,9 +24,9 @@ tool         used for
 
 Resolution order for every tool is the environment override
 (``WIITHON_NG_WWT``/``WIITHON_NG_WIT``/``WIITHON_NG_WDF``/
-``WIITHON_NG_BSDTAR``), then ``PATH``; ``wwt`` additionally falls back to the
-bundled copy built by ``make compile`` (``config.WWT``, installed as
-``wiithon_wwt``), because it is the same program with the same command line.
+``WIITHON_NG_BSDTAR``), then ``PATH``; Wiithon-NG no longer ships or builds
+its own helpers, so a missing distribution package is reported instead of
+being masked by a bundled binary.
 
 Command semantics that used to live in the C wrappers (output formats, exit
 codes, confirmation/force rules) are mapped here, so callers such as
@@ -101,11 +103,6 @@ TOOLSPECS: Dict[str, ToolSpec] = {
         packages=(('arch', 'libarchive'), ('debian', 'libarchive-tools')),
     ),
 }
-
-# Bundled fallbacks: the only helper that keeps a checkout usable without the
-# distribution package is the ``wwt`` build shipped by ``make compile``.  It is
-# the same upstream program, so its command line is identical.
-_BUNDLED_ATTRIBUTE = {'wwt': 'WWT'}
 
 # ``/dev`` entries that are never a removable drive.
 _FORBIDDEN_FORMAT_TARGETS = frozenset((
@@ -186,7 +183,6 @@ class ToolInfo:
     capabilities: Tuple[str, ...] = ()
     missing_capabilities: Tuple[str, ...] = ()
     packages: Tuple[Tuple[str, str], ...] = ()
-    bundled: bool = False
 
     @property
     def available(self) -> bool:
@@ -314,20 +310,11 @@ class Toolchain:
 
 # ------------------------------------------------------------------ discovery
 
-def _config_value(attribute: str) -> str:
-    '''Value of ``config.<attribute>``, or '' when config cannot be imported.'''
-    try:
-        from wiithon_ng.core import config
-        return str(getattr(config, attribute, '') or '')
-    except Exception:  # noqa: BLE001 - a broken config must not hide PATH tools
-        return ''
-
-
 def tool_available(path: str) -> bool:
     '''True when *path* names an executable file.
 
     A bare command name is looked up on ``PATH`` so a system installation and
-    a checkout-local build are both accepted.
+    an absolute override are both accepted.
     '''
     if not path:
         return False
@@ -339,8 +326,7 @@ def tool_available(path: str) -> bool:
 def find(name: str, env: Optional[Dict[str, str]] = None) -> str:
     '''Resolve *name* to an executable path, or '' when it is not installed.
 
-    Order: ``WIITHON_NG_<NAME>`` environment override, ``PATH`` and, for
-    ``wwt`` only, the bundled build from ``config.WWT``.
+    Order: ``WIITHON_NG_<NAME>`` environment override, then ``PATH``.
     '''
     if name not in TOOLSPECS:
         raise ValueError('unknown tool: %s' % name)
@@ -350,25 +336,7 @@ def find(name: str, env: Optional[Dict[str, str]] = None) -> str:
     if override:
         return override if tool_available(override) else ''
 
-    encontrado = shutil.which(name)
-    if encontrado:
-        return encontrado
-
-    atributo = _BUNDLED_ATTRIBUTE.get(name)
-    if atributo:
-        candidato = _config_value(atributo)
-        if tool_available(candidato):
-            return candidato
-    return ''
-
-
-def _is_bundled(name: str, path: str) -> bool:
-    '''True when *path* is the copy built by ``make compile``.'''
-    atributo = _BUNDLED_ATTRIBUTE.get(name)
-    if not atributo or not path:
-        return False
-    candidato = _config_value(atributo)
-    return bool(candidato) and os.path.realpath(candidato) == os.path.realpath(path)
+    return shutil.which(name) or ''
 
 
 _PROBE_CACHE: Dict[Tuple[str, str], ToolInfo] = {}
@@ -458,7 +426,6 @@ def discover(name: str, path: Optional[str] = None) -> ToolInfo:
         capabilities=presentes,
         missing_capabilities=faltan,
         packages=spec.packages,
-        bundled=_is_bundled(name, ruta),
     )
     _PROBE_CACHE[clave] = info
     return info
@@ -543,8 +510,6 @@ def diagnostics(toolchain: Optional[Toolchain] = None) -> str:
                           % (nombre, install_hint(nombre)))
             continue
         detalle = info.version or 'unknown version'
-        if info.bundled:
-            detalle += ', bundled'
         lineas.append('%s: %s (%s)' % (nombre, info.path, detalle))
         if info.error:
             lineas.append('  error: %s' % info.error)
