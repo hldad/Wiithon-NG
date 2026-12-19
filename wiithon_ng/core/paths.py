@@ -69,6 +69,44 @@ def resolve_doc_dir(resource_root):
     return os.path.join(resource_root, 'doc')
 
 
+def _installed_version(package_name='wiithon-ng-core'):
+    """Return the installed distribution version, or ``''`` in a checkout."""
+    try:
+        from importlib.metadata import PackageNotFoundError, version
+    except ImportError:  # pragma: no cover - Python 3.7 compatibility only
+        return ''
+    try:
+        return version(package_name)
+    except PackageNotFoundError:
+        if package_name != 'wiithon-ng':
+            try:
+                return version('wiithon-ng')
+            except PackageNotFoundError:
+                return ''
+        return ''
+    except (OSError, ValueError):
+        return ''
+
+
+def get_version_revision(resource_root=None):
+    """Return ``(version, revision)`` with installed metadata first.
+
+    ``importlib.metadata`` is authoritative for wheel installs.  The legacy
+    ``doc/VERSION`` + ``doc/REVISION`` lookup remains a source/application-tree
+    fallback; it is never required inside a core wheel.
+    """
+    installed = _installed_version()
+    if installed:
+        return installed, ''
+    root = resolve_resource_root() if resource_root is None else resource_root
+    return read_version_revision(root)
+
+
+def get_version(resource_root=None):
+    """Public distribution/source version string, or ``'?'`` if unavailable."""
+    return get_version_revision(resource_root)[0]
+
+
 def read_version_revision(resource_root):
     '''Return ``(version, revision)`` using the resource root's ``doc/``.
 

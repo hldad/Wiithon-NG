@@ -1114,11 +1114,19 @@ _session_factory = None
 _session_factory_lock = threading.Lock()
 
 
+def reset_default_session_factory():
+    """Forget the cached factory after storage reconfiguration."""
+    global _session_factory
+    with _session_factory_lock:
+        _session_factory = None
+
+
 def default_session_factory():
-    '''Return a new session bound to the shared WIITDB engine.'''
+    '''Return a new session bound to the explicitly configured engine.'''
     global _session_factory
     with _session_factory_lock:
         if _session_factory is None:
+            engine = wiitdb_schema.require_engine()
             _session_factory = sessionmaker(
-                bind=wiitdb_schema.db, expire_on_commit=False)
+                bind=engine, expire_on_commit=False)
     return _session_factory()

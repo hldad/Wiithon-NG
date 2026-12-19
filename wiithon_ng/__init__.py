@@ -1,19 +1,21 @@
 #!/usr/bin/python3
 # -*- coding: utf-8 -*-
 
-'''PySide6 application of Wiithon-NG.
+"""Toolkit-free Wiithon-NG core library.
 
-The Qt shell talks to the services in ``wiithon_ng.services`` and the shared
-business modules in ``wiithon_ng.core``; it never imports GTK.
-'''
+Importing this package is side-effect free: it does not create XDG directories,
+open a database, install logging, import Qt or delete/copy user data.  Call
+:func:`wiithon_ng.services.repository.initialize` before using database-backed
+operations.  The PySide6 application performs that step explicitly in
+``wiithon_ng.ui.app.main``.
 
-import os
+The supported common entry point is :mod:`wiithon_ng.api`; existing ``core``
+and ``services`` modules remain available for advanced callers.
+"""
 
-# Importing config used to delete old database files and copy bundled covers.
-# The Qt application disables that at import time (an external script may be
-# running at the same time) and only creates the profile folders it needs.
-os.environ['WIITHON_NG_CONFIG_AUTOINIT'] = '0'
+from wiithon_ng.core.paths import get_version
 
-from wiithon_ng.core import config  # noqa: E402,F401  (after AUTOINIT switch)
+__all__ = ['__version__']
 
-config.inicializar_almacenamiento(migrar_bdd=False, copiar_elementos=False)
+# Metadata first, source-tree doc/VERSION as the checkout/application fallback.
+__version__ = get_version()

@@ -1,3 +1,121 @@
+## [0.12.0] - 2026-12-19
+
+### English
+
+#### Added
+
+- L1 core-library packaging under the distribution name
+  **`wiithon-ng-core`**. Its only required Python dependency is
+  `SQLAlchemy>=1.4`; `PySide6` moved to the `gui` extra. Setuptools ships only
+  `wiithon_ng`, `wiithon_ng.core` and `wiithon_ng.services`; the core wheel and
+  sdist exclude `ui/`, translations, `resources/`, desktop files, scripts and
+  GUI tests. Arch/deb application packaging is unchanged.
+- `wiithon_ng.api`, a documented common façade with `__all__`, existing typed
+  dataclasses/result models and explicit exception classes. It covers storage
+  lifecycle, partition/game/detail reads, preferences, sync, image checks and
+  add/archive/folder/extract/delete/rename/format, clone/convert, covers,
+  WIITDB validation/download/import/update, progress and `TaskManager`. No API
+  freeze is claimed for 1.0; the underlying module paths remain importable.
+- `repository.initialize(paths=None, database_path=None,
+  create_schema=False, engine=None)` and `reset_storage()`. Initialization is
+  explicit and idempotent for the active default database, creates tables only
+  when requested, never deletes old database versions and never copies covers.
+  Failed path/DDL initialization restores the previous path/engine state.
+- `docs/LIBRARY.md` and bilingual README library sections: installation, XDG
+  isolation, temporary databases, external tools/detector scripts, cancellation
+  and progress, thread/session and non-cross-process-lock limits.
+
+#### Changed
+
+- **Imports are side-effect free.** `wiithon_ng/__init__.py` no longer calls
+  `inicializar_almacenamiento()`; `wiitdb_schema` no longer calls `crearBDD` at
+  import; `repository` no longer constructs a default `_engine`/`_Session`;
+  `config` no longer executes historical directory/database/cover setup or
+  `logging.basicConfig` based on `WIITHON_NG_DEBUG`. `AUTOINIT` remains a
+  deprecated, always-false compatibility constant and the old environment
+  switch is ignored.
+- `ui/app.py` calls `repository.initialize(create_schema=True)` before
+  configuring logging and building the main window, preserving desktop startup.
+  The test session fixture and benchmark initialize their isolated storage
+  explicitly. The destructive `migrar_bdd_antigua()` is no longer reachable from
+  import or normal startup and remains only an explicit legacy helper.
+- Version resolution uses `importlib.metadata` for `wiithon-ng-core` (then the
+  legacy `wiithon-ng` distribution), falling back to source-tree
+  `doc/VERSION`/`doc/REVISION`. Installed wheels no longer need `doc/` or the
+  source layout.
+- Version `0.12.0` (revision `17`); `pyproject.toml`, Arch `PKGBUILD` and
+  `.SRCINFO` are aligned. PyPI name `wiithon-ng-core` returned 404 on
+  2026-12-19; nothing was uploaded.
+
+#### Verification and known limitations
+
+- Full offscreen suite, compileall, headless smoke, `make-srcinfo.py --check`,
+  maintained-script `bash -n` and `git diff --check`; actual results are
+  recorded in `NOTES.md` and `docs/TESTING.md`.
+- `python -m build` produced wheel/sdist and `twine check` passed. A clean venv
+  without PySide6 installed the wheel, read the distribution version and
+  created/read a temporary SQLite library. Wheel contents were inspected for
+  absent Qt/resources/translations.
+- Automated coverage still uses fake detectors/tools and cannot verify real
+  USB/WBFS/FAT32 writes. Automatic hardware detection in an installed core
+  wheel requires the separate application `scripts/` tree via
+  `WIITHON_NG_SCRIPTS_DIR`/`WIITHON_NG_FILES`. The `gui` extra adds only PySide6;
+  it does not install the excluded desktop UI into the core wheel. No GUI
+  package split, 1.0 freeze or PyPI publication was done.
+
+### 中文
+
+#### 新增
+
+- 以 **`wiithon-ng-core`** 分发名完成 L1 核心库打包：唯一必需 Python 依赖为
+  `SQLAlchemy>=1.4`，`PySide6` 移入 `gui` extra。setuptools 只打包
+  `wiithon_ng`、`wiithon_ng.core`、`wiithon_ng.services`；核心 wheel/sdist
+  不含 `ui/`、翻译、`resources/`、桌面文件、脚本与 GUI 测试。Arch/deb 桌面
+  应用打包方式不变。
+- `wiithon_ng.api` 提供带 `__all__`、文档与兼容说明的常用 façade，聚合现有类型化
+  dataclass/结果模型和明确异常，覆盖存储生命周期、分区/游戏/详情读取、偏好、
+  同步、镜像检查与添加/压缩包/目录/提取/删除/重命名/格式化、克隆/转换、封面、
+  WIITDB 校验/下载/导入/更新、进度和 `TaskManager`。不承诺冻结 1.0 API，原内部
+  模块路径仍可导入。
+- 新增 `repository.initialize(paths=None, database_path=None,
+  create_schema=False, engine=None)` 与 `reset_storage()`。初始化必须显式调用；
+  默认库重复调用可复用，只有请求时才建表；绝不删除旧版数据库或复制封面。路径/
+  DDL 初始化失败会恢复旧路径和旧引擎状态。
+- 新增 `docs/LIBRARY.md`，README/README_CN 增加 Library usage：安装、XDG 隔离、
+  临时 DB、外部工具/检测脚本、取消与进度、线程/session 与非跨进程锁边界。
+
+#### 变更
+
+- **导入零副作用**：`wiithon_ng/__init__.py` 不再调用
+  `inicializar_almacenamiento()`；`wiitdb_schema` 不再在导入时 `crearBDD`；
+  `repository` 不再创建默认 `_engine/_Session`；`config` 不再因历史初始化或
+  `WIITHON_NG_DEBUG` 创建目录、删库、复制封面或调用 `logging.basicConfig`。
+  `AUTOINIT` 保留为始终 false 的废弃兼容常量，旧环境开关不再生效。
+- `ui/app.py` 在配置日志和创建主窗口前显式调用
+  `repository.initialize(create_schema=True)`，保持桌面启动行为；测试 session
+  fixture 与基准脚本也显式初始化隔离存储。破坏性的 `migrar_bdd_antigua()` 不再
+  由导入或正常启动触发，只能作为显式遗留辅助函数调用。
+- 版本解析优先读取 `wiithon-ng-core` 的 `importlib.metadata`（随后兼容旧
+  `wiithon-ng` 分发名），源码树再回退到 `doc/VERSION`/`doc/REVISION`；wheel
+  安装后不再依赖 `doc/` 或源码目录布局。
+- 版本升至 `0.12.0`（revision `17`），同步 `pyproject.toml`、Arch `PKGBUILD`
+  与 `.SRCINFO`。2026-12-19 查询 PyPI，`wiithon-ng-core` 返回 404；未上传任何
+  分发包。
+
+#### 验证与已知限制
+
+- 完整无头测试、compileall、无头冒烟、`make-srcinfo.py --check`、维护脚本
+  `bash -n`、`git diff --check`；实际结果记录于 `NOTES.md` 与
+  `docs/TESTING.md`。
+- `python -m build` 生成 wheel/sdist，`twine check` 通过；无 PySide6 的干净
+  venv 成功安装 wheel、读取分发版本并用临时 SQLite 库建表/读取。已检查 wheel
+  清单不含 Qt/资源/翻译。
+- 自动化仍使用假检测器/工具，不能证明真实 USB/WBFS/FAT32 写入。核心 wheel
+  安装后的自动硬件检测需要单独的应用 `scripts/` 目录，并通过
+  `WIITHON_NG_SCRIPTS_DIR`/`WIITHON_NG_FILES` 指定。`gui` extra 只安装 PySide6，
+  不会把排除的桌面 UI 装入核心 wheel。未做 GUI 包拆分、1.0 API 冻结或 PyPI
+  发布。
+
 ## [0.11.0] - 2026-12-19
 
 ### English

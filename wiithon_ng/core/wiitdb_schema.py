@@ -8,7 +8,9 @@ Documentación: http://www.sqlalchemy.org/docs/05/ormtutorial.html
 #define-and-create-a-table
 http://www.sqlalchemy.org/trac/wiki/05Migration
 
-The tables are created at import time, like the GTK front-end always did.
+Importing this module only declares the ORM metadata.  No engine or session is
+created and no table is written.  ``repository.initialize()`` configures the
+process engine and can create the schema explicitly.
 '''
 
 from sqlalchemy import *
@@ -17,8 +19,53 @@ from sqlalchemy.orm import declarative_base, relationship
 from . import util
 from .util import SintaxisInvalida
 
-db =        util.getBDD()
-session =   util.getSesionBDD(db)
+# Process-wide compatibility handles.  They remain ``None`` until
+# repository.initialize()/configure_engine() has configured storage.
+db = None
+session = None
+_Session = None
+_session_lock = None
+
+
+def remove_current_session():
+    """Remove this thread's scoped session, if storage is configured."""
+    if _Session is not None:
+        _Session.remove()
+
+
+def configure_engine(engine):
+    """Bind the legacy module-level ``db`` and scoped ``session`` handles.
+
+    New code should use ``repository._session()`` (one session per thread and
+    transaction).  These handles exist for older helpers such as
+    ``Juego.getJuegoWIITDB`` and ``Particion.refrescarEspacioLibreUsado``.
+    """
+    global db, session, _Session, _session_lock
+    import threading
+    from sqlalchemy.orm import scoped_session, sessionmaker
+
+    if engine is None:
+        db = None
+        remove_current_session()
+        session = None
+        _Session = None
+        _session_lock = None
+        return
+    db = engine
+    _Session = scoped_session(sessionmaker(bind=engine, autoflush=True))
+    session = _Session()
+    _session_lock = threading.Lock()
+    return db
+
+
+def require_engine():
+    """Return the configured engine or raise a clear initialization error."""
+    if db is None:
+        raise util.StorageNotInitialized(
+            'Wiithon-NG storage is not initialized; call '
+            'wiithon_ng.api.initialize() or repository.initialize() first')
+    return db
+
 
 ###############################################
 
@@ -371,6 +418,7 @@ class Juego(Base):
         return "%s (ID: %s) %.2f GB (%s)" % (self.title, self.idgame, self.size, self.particion.device)
 
     def getJuegoWIITDB(self):
+        require_engine()
         sql = util.decode("juego_wiitdb.idgame=='%s'" % (self.idgame))
         return session.query(JuegoWIITDB).filter(util.sql_text(sql)).first()
 
@@ -441,6 +489,7 @@ class Particion(Base):
             return core.prefs.COLOR_BACKGROUND3
 
     def refrescarEspacioLibreUsado(self, core):
+        require_engine()
         cachos = core.getEspacioLibreUsado(self)
         self.usado = float(cachos[0])
         self.libre = float(cachos[1])
@@ -450,5 +499,3 @@ class Particion(Base):
 Index('idUnico_particion', Particion.device, unique=True)
 
 #############################################################################
-
-util.crearBDD(Base.metadata)

@@ -88,9 +88,11 @@ def test_pyproject_version_matches_doc_version():
     assert match.group(1) == version
 
 
-def test_source_tree_is_the_resource_root():
-    from wiithon_ng.core import config, util
+def test_source_tree_is_the_resource_root(monkeypatch):
+    pytest.importorskip('PySide6', reason='resource assertion uses ui.models')
+    from wiithon_ng.core import config, paths, util
 
+    monkeypatch.setattr(paths, '_installed_version', lambda name='': '')
     expected = _expected_version_revision()
 
     assert Path(config.WIITHON_FILES) == ROOT
@@ -109,6 +111,7 @@ RESOURCE_ENTRIES = (
 
 def test_resource_tree_lives_under_resources():
     '''The bundle was renamed ``recursos/`` -> ``resources/`` in 0.9.2.'''
+    pytest.importorskip('PySide6', reason='resource assertion uses ui.models')
     from wiithon_ng.core import config
     from wiithon_ng.ui.models import PLACEHOLDER_IMAGE
 
@@ -148,7 +151,8 @@ def test_installed_application_layout_resolves_the_bundled_assets(tmp_path):
     env['PYTHONPATH'] = str(installed)
     code = (
         'import json, os\n'
-        'from wiithon_ng.core import config, util\n'
+        'from wiithon_ng.core import config, util, paths\n'
+        'paths._installed_version = lambda package_name="": ""\n'
         'print(json.dumps({\n'
         '  "root": config.WIITHON_FILES,\n'
         '  "icon": config.ICONO,\n'
@@ -256,8 +260,7 @@ def test_version_falls_back_to_prefix_share_doc(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize('preset', [None, '1'], ids=['unset', 'enabled'])
-def test_qt_package_disables_legacy_config_side_effects_before_import(
-        tmp_path, preset):
+def test_package_import_never_initialises_legacy_storage(tmp_path, preset):
     profile = tmp_path / 'profile'
     database_dir = profile / 'data' / 'bdd'
     database_dir.mkdir(parents=True)
@@ -281,7 +284,8 @@ def test_qt_package_disables_legacy_config_side_effects_before_import(
 
     assert result.returncode == 0, result.stderr
     assert legacy_db.read_bytes() == b'keep'
-    assert (profile / 'cache' / 'covers').is_dir()
+    assert not (profile / 'cache' / 'covers').exists()
+    assert not (database_dir / 'wiithon-ng_db_ver-7.db').exists()
 
 
 def test_installed_site_packages_layout_uses_prefix_share(tmp_path):
@@ -305,7 +309,8 @@ def test_installed_site_packages_layout_uses_prefix_share(tmp_path):
     code = (
         'import json, sys\n'
         'sys.prefix = %r\n'
-        'from wiithon_ng.core import config, util\n'
+        'from wiithon_ng.core import config, util, paths\n'
+        'paths._installed_version = lambda package_name="": ""\n'
         'print(json.dumps({\n'
         '  "root": config.WIITHON_FILES,\n'
         '  "scripts": config.SCRIPTS_DIR,\n'

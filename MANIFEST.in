@@ -1,0 +1,15 @@
+# Source distributions for the core library.  setuptools includes the Python
+# packages listed in pyproject.toml and LICENSE automatically; keep the source
+# version fallback and library guide, and exclude desktop-only assets/tests.
+include README.md
+include docs/LIBRARY.md
+include doc/VERSION
+include doc/REVISION
+prune tests
+prune wiithon_ng/ui
+prune wiithon_ng/translations
+prune resources
+prune scripts
+prune packaging
+prune .github
+global-exclude *.py[cod] __pycache__ *.qm

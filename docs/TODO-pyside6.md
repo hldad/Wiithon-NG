@@ -7,15 +7,16 @@
 > The GTK3 interface was retired in 0.5: `wiithon_ng.py` is the only entry point
 > and the project no longer ships or imports GTK.
 
-## 0. Current status (0.11.0)
+## 0. Current status (0.12.0)
 
-- Version `0.11.0` (`doc/REVISION` 16), Semantic Versioning `X.Y.Z`; public
+- Version `0.12.0` (`doc/REVISION` 17), Semantic Versioning `X.Y.Z`; public
   documentation is bilingual with English first: `README.md` (English) and
   `README_CN.md` (Chinese), `CHANGELOG.md` with `### English` / `### 中文`
   subsections per version, and complete English versions ahead of the Chinese
   text in the `docs/` files.
 - Tests: `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` →
-  **883 passed, 1 skipped** (the skip is `makepkg` being unavailable).
+  **897 passed, 1 skipped** (the skip is `makepkg` being unavailable; final
+  post-review run is recorded in `docs/TESTING.md`).
 - The GTK/CLI front-end, the gettext catalogues and the Python 2 packaging are
   gone (`docs/REFACTOR-PLAN.md` phases 1-5). All P0, P1 and P2 items are
   complete: FAT32 `wbfs/` library write wiring, light/dark theme adaptation,
@@ -62,6 +63,12 @@
   and `_log_task_final()` writes one structured line per finished/cancelled task
   with duration, exit code and throughput. The switch stays **off** until the
   real two-drive acceptance (HW-70) passes.
+- 0.12.0 adds the L1 library boundary: imports are inert,
+  `repository.initialize()` is explicit (called by Qt startup and the isolated
+  test fixture), `wiithon_ng.api` is the common façade, and
+  `wiithon-ng-core` builds a SQLAlchemy-only wheel/sdist without `ui/`,
+  translations or resources. See [`LIBRARY.md`](LIBRARY.md); GUI package
+  splitting and a 1.0 API freeze remain out of scope.
 - 0.9.5 is a documentation and planning patch: §5A audits the project against a
   generic optimisation checklist and lists the real gaps (T0-T7), and
   `docs/REFACTOR-PLAN.md` gains phase 7 (performance and observability). No
@@ -465,7 +472,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   shell, shared layer, tests, build scripts) and asserts that the retired
   `legacy/`, `wiithon_ng_gtk.py`, `resources/glade/`, `po/`, `debian/`,
   `python2_pkgs/` and `wiithon_extract.sh` are gone and unreferenced.
-- Current expectation: **883 passed, 1 skipped** (no `makepkg`). The skip in
+- Current expectation: **897 passed, 1 skipped** (no `makepkg`). The skip in
   `tests/test_srcinfo.py` really runs on an Arch host with `makepkg`.
 - `tests/test_core_paths.py` pins the `resources/` rename: the source tree is
   the resource root, `config.ICONO`/`PLACEHOLDER_IMAGE` resolve inside
@@ -642,14 +649,15 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
 > 旧 GTK3 界面已在 0.5 退役：`wiithon_ng.py` 是唯一入口，项目不再随包发布或导入
 > GTK。
 
-## 0. 当前状态（0.11.0）
+## 0. 当前状态（0.12.0）
 
-- 版本 `0.11.0`（`doc/REVISION` 16），采用语义化版本 `X.Y.Z`；对外文档双语、
+- 版本 `0.12.0`（`doc/REVISION` 17），采用语义化版本 `X.Y.Z`；对外文档双语、
   英语为主：`README.md`（英文）与
   `README_CN.md`（中文），`CHANGELOG.md` 每个版本分 `### English` / `### 中文`，
   `docs/` 下文档在中文正文前提供英文摘要。
 - 测试：`QT_QPA_PLATFORM=offscreen python3 -m pytest -q`
-  → **883 passed, 1 skipped**（跳过项为环境无 `makepkg`）。
+  → **897 passed, 1 skipped**（跳过项为环境无 `makepkg`；审查修复后的最终
+  全量结果以 `docs/TESTING.md` 为准）。
 - GTK/CLI 前端、gettext 目录与 Python 2 打包已移除
   （`docs/REFACTOR-PLAN.md` 阶段 1-5）。P0、P1、P2 已全部完成：FAT32 `wbfs/`
   库写操作接线、浅/深色主题适配、键盘导航/快捷键与拖放导入均已在 0.8 落地。
@@ -686,6 +694,10 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
   `PartitionLocks` 串行），窗口用 `WIITHON_NG_PARALLEL_DEVICES=1` 打开；同时
   `_log_task_final()` 为每个完成/取消任务输出一行结构化日志，含耗时、退出码与
   吞吐。在真机双盘验收（HW-70）通过前该开关保持**关闭**。
+- 0.12.0 落地 L1 库边界：导入零副作用，`repository.initialize()` 显式初始化
+  （Qt 启动与隔离测试 fixture 调用），`wiithon_ng.api` 作为常用 façade，
+  `wiithon-ng-core` 只依赖 SQLAlchemy，wheel/sdist 不含 `ui/`、翻译与资源。
+  详见 [`LIBRARY.md`](LIBRARY.md)；GUI 拆包与 1.0 API 冻结不在本次范围。
 - 0.9.5 是文档与规划补丁：§5A 对照通用优化清单完成审计并列出真实缺口（T0-T7），
   `docs/REFACTOR-PLAN.md` 新增阶段 7（性能与可观测性）。未改业务代码、测试或依赖。
 - 发布前仍需真机验收与 PKGBUILD 实体安装验证，见 §8、§9。
@@ -1017,7 +1029,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
 - `tests/test_no_gtk_in_qt.py` 扫描全仓 Python 源码（Qt 外壳、共享层、测试与构建
   脚本），并断言 `legacy/`、`wiithon_ng_gtk.py`、`resources/glade/`、`po/`、
   `debian/`、`python2_pkgs/`、`wiithon_extract.sh` 已删除且无人引用。
-- 当前预期：**883 passed, 1 skipped**（无 `makepkg`）。`tests/test_srcinfo.py`
+- 当前预期：**897 passed, 1 skipped**（无 `makepkg`）。`tests/test_srcinfo.py`
   的跳过项在有 `makepkg` 的 Arch 环境会真正执行。
 - `tests/test_core_paths.py` 固定 `resources/` 改名：源码树即资源根，
   `config.ICONO`/`PLACEHOLDER_IMAGE` 落在 `resources/` 内；模拟

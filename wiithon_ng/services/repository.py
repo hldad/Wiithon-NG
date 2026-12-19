@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from sqlalchemy.orm import sessionmaker
 
 from wiithon_ng.core import config, util
-from wiithon_ng.services import archive, toolchain
+from wiithon_ng.services import archive, toolchain, wiitdb_import
 from wiithon_ng.services.device import shared_locks
 from wiithon_ng.services.progress import Progress, parse_progress
 from wiithon_ng.services.tasks import (
@@ -35,14 +35,168 @@ from wiithon_ng.services.tasks import (
 from wiithon_ng.services.toolchain import (
     ToolNotAvailable, Toolchain, parse_listing, parse_space,
 )
+from wiithon_ng.core import wiitdb_schema
 from wiithon_ng.core.wiitdb_schema import (
     Juego, JuegoDescripcion, JuegoWIITDB, Particion, Preferencia,
 )
 
 _LOG = logging.getLogger(__name__)
 
-_engine = util.getBDD()
-_Session = sessionmaker(bind=_engine, expire_on_commit=False)
+# Configured by initialize(); importing the library never opens the default DB.
+_engine = None
+_Session = None
+_initialization_lock = threading.RLock()
+
+
+@dataclass(frozen=True)
+class StorageInfo:
+    """Effective storage locations after :func:`initialize`."""
+
+    database_path: str
+    database_url: str
+    data_dir: str
+    cache_dir: str
+    state_dir: str
+    runtime_dir: str
+    schema_created: bool = False
+
+
+def initialize(paths=None, database_path=None, create_schema=False,
+               engine=None):
+    """Configure database-backed services for this process.
+
+    This is the single explicit initialization entry point.  It never deletes
+    old database versions and never copies bundled covers.
+
+    :param paths: optional profile root (``config``/``data``/``cache``/
+        ``state``/``runtime`` children) or a mapping of those directory names.
+        When omitted, the XDG paths resolved at import time are used.
+    :param database_path: optional SQLite file path.  It overrides only the
+        database location; no unrelated XDG directories are created.
+    :param create_schema: create all ORM tables with ``checkfirst`` semantics.
+        This is safe for an existing compatible schema but is not a migration.
+    :param engine: optional pre-built SQLAlchemy engine for embedding/tests.
+    :returns: :class:`StorageInfo` describing the active configuration.
+    :raises TypeError: if *paths* has an unsupported type.
+    :raises OSError: if a required parent directory cannot be created.
+    """
+    global _engine, _Session, COVER_DIRS
+
+    with _initialization_lock:
+        if engine is None and database_path is None and paths is None \
+                and _engine is not None and not create_schema \
+                and (_engine.url.database or '') == config.HOME_WIITHON_BDD_BDD:
+            return StorageInfo(
+                database_path=str(_engine.url.database or ''),
+                database_url=str(_engine.url), data_dir=config.DATA_DIR,
+                cache_dir=config.CACHE_DIR, state_dir=config.STATE_DIR,
+                runtime_dir=config.RUNTIME_DIR, schema_created=False)
+        schema_created = False
+        old_paths = config.snapshot_paths()
+        old_cover_dirs = COVER_DIRS
+        candidate_engine = None
+        published = False
+        try:
+            if paths is not None:
+                config.configure_paths(paths)
+                config.crear_directorios()
+                if database_path is None:
+                    database_path = config.HOME_WIITHON_BDD_BDD
+            elif database_path is None and engine is None:
+                # Application default: prepare the complete XDG profile, as
+                # 0.11 did at startup, but only after this explicit call.
+                config.crear_directorios()
+                database_path = config.HOME_WIITHON_BDD_BDD
+            elif database_path is not None:
+                database_path = os.path.abspath(os.path.expanduser(
+                    os.fspath(database_path)))
+                parent = os.path.dirname(database_path)
+                if parent:
+                    os.makedirs(parent, exist_ok=True)
+
+            if engine is None:
+                candidate_engine = util.getBDD(database_path)
+                new_engine = candidate_engine
+            else:
+                new_engine = engine
+            if database_path is None:
+                try:
+                    database_path = new_engine.url.database or ''
+                except AttributeError:
+                    database_path = ''
+
+            # Create/check the schema before publishing a new engine.  A
+            # failed connect/DDL therefore leaves the old storage usable.
+            if create_schema:
+                wiitdb_schema.Base.metadata.create_all(new_engine)
+                schema_created = True
+
+            previous_engine = _engine
+            if previous_engine is not None and previous_engine is not new_engine:
+                try:
+                    wiitdb_schema.remove_current_session()
+                except Exception:
+                    _LOG.debug('could not remove legacy scoped session',
+                               exc_info=True)
+            _engine = new_engine
+            _Session = sessionmaker(bind=_engine, expire_on_commit=False)
+            wiitdb_schema.configure_engine(_engine)
+            wiitdb_import.reset_default_session_factory()
+            published = True
+
+            if previous_engine is not None and previous_engine is not new_engine:
+                try:
+                    previous_engine.dispose()
+                except Exception:
+                    _LOG.debug('could not dispose previous database engine',
+                               exc_info=True)
+        except Exception:
+            config.restore_paths(old_paths)
+            COVER_DIRS = old_cover_dirs
+            if not published and candidate_engine is not None:
+                candidate_engine.dispose()
+            raise
+
+        COVER_DIRS = (
+            config.HOME_WIITHON_CARATULAS_3D,
+            config.HOME_WIITHON_CARATULAS,
+            config.HOME_WIITHON_CARATULAS_TOTAL,
+        )
+        return StorageInfo(
+            database_path=str(database_path or ''),
+            database_url=str(_engine.url),
+            data_dir=config.DATA_DIR,
+            cache_dir=config.CACHE_DIR,
+            state_dir=config.STATE_DIR,
+            runtime_dir=config.RUNTIME_DIR,
+            schema_created=schema_created,
+        )
+
+
+def reset_storage():
+    """Dispose and detach the process engine (primarily for tests).
+
+    Does not delete any database file or user directory.  Database operations
+    raise :class:`wiithon_ng.core.util.StorageNotInitialized` afterwards until
+    :func:`initialize` is called again.
+    """
+    global _engine, _Session
+    with _initialization_lock:
+        previous = _engine
+        _engine = None
+        _Session = None
+        wiitdb_schema.configure_engine(None)
+        wiitdb_import.reset_default_session_factory()
+        if previous is not None:
+            previous.dispose()
+
+
+def _require_session_factory():
+    if _Session is None:
+        raise util.StorageNotInitialized(
+            'Wiithon-NG storage is not initialized; call '
+            'wiithon_ng.api.initialize() or repository.initialize() first')
+    return _Session
 
 # Serialises the database transaction itself, never the external tool or the
 # device.  Device access is serialised per partition through the registry the
@@ -419,7 +573,7 @@ class DirectoryScan:
 
 @contextmanager
 def _session():
-    session = _Session()
+    session = _require_session_factory()()
     try:
         yield session
         session.commit()

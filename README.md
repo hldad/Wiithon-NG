@@ -7,7 +7,7 @@ to a WBFS partition or to the `wbfs/` directory of a FAT32 partition, and
 manages the games stored there (rename, delete, extract, clone, covers and
 metadata).
 
-Current version **0.11.0**. The application is a single **PySide6** desktop
+Current version **0.12.0**. The application is a single **PySide6** desktop
 program: `wiithon_ng.py` is the only entry point and nothing in the project
 depends on GTK. The GTK3 interface and the old command line were retired in
 0.5; the shared business layer moved to `wiithon_ng/core/` in 0.6. Since 0.9.0
@@ -121,7 +121,33 @@ ships it on the detected distribution.
 There is no command-line interface any more: every operation runs from the Qt
 window.
 
-### Arch Linux
+### Library usage
+
+Since **0.12.0**, `core/` + `services/` can be installed as the Qt-free
+`wiithon-ng-core` distribution (SQLAlchemy is its only required Python
+dependency). Importing `wiithon_ng.api` has no XDG/database/logging side
+effects; initialize explicit storage before database reads or writes:
+
+```python
+import wiithon_ng.api as api
+
+api.initialize(database_path="/tmp/wiithon/library.db", create_schema=True)
+print(api.load_partitions())
+print(api.load_games())
+```
+
+Use `paths=...` for an isolated config/data/cache/state/runtime profile, or
+no arguments for the normal XDG profile. The façade exports typed dataclasses,
+repository read/write operations, clone/convert/cover/WIITDB helpers, progress
+and the task manager; existing internal module paths remain available.
+`pip install 'wiithon-ng-core[gui]'` only adds PySide6—it does **not** add the
+excluded desktop UI to the core wheel. See [docs/LIBRARY.md](docs/LIBRARY.md)
+for installation, external `wwt`/`wit`/`wdf`/`bsdtar` and detector-script
+requirements, cancellation/progress contracts and thread/process-lock limits.
+The core distribution was not uploaded to PyPI; the name was checked as
+available on 2026-12-19.
+
+## Arch Linux
 
 ```bash
 cd packaging/arch
@@ -151,7 +177,7 @@ Python 2, no vendored helpers); the generated package depends on `wit` and
 
 ```bash
 bash packaging/debian/build-deb.sh \
-  --distro debian --suite trixie --version 0.11.0 --output dist
+  --distro debian --suite trixie --version 0.12.0 --output dist
 ```
 
 ## Read-only resource paths
@@ -206,7 +232,7 @@ make qt-check
 
 Expected results are documented in [docs/TESTING.md](docs/TESTING.md)
 (currently `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` reports
-`883 passed, 1 skipped`). The tests isolate `HOME` and the XDG directories
+`897 passed, 1 skipped`). The tests isolate `HOME` and the XDG directories
 (config/data/cache/state/runtime), so they never read or write the real user
 directories or the old `~/.wiithon-ng`; they also run without GTK/PyGObject.
 Write operations, cancellation and failure recovery on real USB/WBFS/FAT32 media
@@ -229,7 +255,9 @@ are verified manually according to
 
 - The version is derived from `doc/VERSION` (which maps the revision number in
   `doc/REVISION` to a version) together with `doc/REVISION`; the current one is
-  `0.11.0` (revision `16`). These two files are the single source of truth; the
+  `0.12.0` (revision `17`). These two files are the single source of truth for
+  source/application versioning; installed core distributions prefer
+  `importlib.metadata` as described in [docs/LIBRARY.md](docs/LIBRARY.md). The
   `version` field in `pyproject.toml` only feeds Python tooling and is kept in
   sync in the same release commit (a test fails when they differ). Versions
   follow Semantic Versioning (`X.Y.Z`): backward-compatible features raise the

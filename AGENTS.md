@@ -4,7 +4,9 @@ This file is the entry point for AI coding agents and human contributors. Read i
 before changing code, docs, or packaging. For detailed status and procedures see
 [`docs/TODO-pyside6.md`](docs/TODO-pyside6.md),
 [`docs/TESTING.md`](docs/TESTING.md), and
-[`docs/ACCEPTANCE-hardware.md`](docs/ACCEPTANCE-hardware.md).
+[`docs/ACCEPTANCE-hardware.md`](docs/ACCEPTANCE-hardware.md). Library consumers
+and core-only packaging rules are documented in
+[`docs/LIBRARY.md`](docs/LIBRARY.md).
 
 ## Project
 
@@ -30,6 +32,7 @@ there (rename, delete, extract, clone, covers, metadata).
 | Path | Purpose |
 | --- | --- |
 | `wiithon_ng.py` | PySide6 entry point; calls `wiithon_ng.ui.app.main()`. |
+| `wiithon_ng/api.py` | Since 0.12.0, documented common core-library façade and `__all__`; it imports no Qt and is not a frozen 1.0 API. |
 | `wiithon_ng/ui/` | Qt shell: `app.py`, `main_window.py`, `models.py`, `settings_dialog.py`, `theme.py`, `i18n.py`, `cover_ui.py`, `wiitdb_ui.py`, `task_qt.py`. |
 | `wiithon_ng/services/` | GTK-free services: `repository.py`, `tasks.py`, `toolchain.py`, `device.py`, `progress.py`, `covers.py`, `archive.py`, `wiitdb_import.py`. They may import `core` and each other, never `ui`. |
 | `wiithon_ng/translations/` | Qt translation source and compiled catalogue; stays at the package root. |
@@ -111,8 +114,8 @@ for f in scripts/*.sh packaging/debian/build-deb.sh; do
 done
 ```
 
-- Expected result (0.11.0): `883 passed, 1 skipped` (the skip is the real
-  `.SRCINFO` check when `makepkg` is unavailable).
+- Expected result (0.12.0): `897 passed, 1 skipped` (the skip is the real
+  `.SRCINFO` check when `makepkg` is unavailable; 898 tests collected).
 - Known flaky test: `tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   may fail under heavy load; rerun in isolation before investigating.
 - The manual headless smoke snippet and scenario matrix are in
@@ -122,6 +125,15 @@ done
 
 ## Architecture rules
 
+- **Core imports stay inert.** `import wiithon_ng`, `wiithon_ng.api`,
+  `wiithon_ng.core.*` and `wiithon_ng.services.*` must not create XDG
+  directories, open/create the default database, configure logging, migrate or
+  delete old databases, copy assets or import Qt. Database consumers call
+  `repository.initialize(...)`; the Qt application does so explicitly in
+  `ui/app.py`. Do not restore module-level engines/sessions or the old
+  `AUTOINIT` import hook. The `wiithon-ng-core` wheel contains only the root,
+  `core` and `services` packages; do not add UI/resources/translations to it.
+  `PySide6` belongs to the `gui` extra/source application, not core dependencies.
 - **No GTK anywhere.** Every Python source in the repository (Qt shell, shared
   layer, tests, build scripts) must never import `gi`, `gtk`, `gobject`, `pango`
   or `gi_compat`, and the retired `legacy` package must not come back. This is
@@ -178,7 +190,7 @@ done
 
 ## Version and release
 
-- Current version: `0.11.0` (`doc/VERSION` maps revision `16` to `0.11.0`; see
+- Current version: `0.12.0` (`doc/VERSION` maps revision `17` to `0.12.0`; see
   `doc/REVISION`). Versions use Semantic Versioning (`X.Y.Z`); a
   backward-compatible feature release raises the minor number.
 - `doc/VERSION` + `doc/REVISION` are the single source of truth for the version;

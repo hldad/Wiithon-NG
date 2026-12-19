@@ -300,6 +300,10 @@ def decode(s, code = 'utf-8'):
         return s.decode(code, 'replace')
 
 
+class StorageNotInitialized(RuntimeError):
+    '''A database operation was used before ``repository.initialize()``.'''
+
+
 class CauseException(Exception):
     '''Raised to signal a condition handled by a caller's broad except.'''
 
@@ -309,23 +313,34 @@ class SintaxisInvalida(Exception):
     '''A partition/game record does not have the expected fields.'''
 
 
-def getBDD():
-    '''Engine of the legacy SQLite library.'''
-    url = config.database_url().update_query_dict(
-        {'check_same_thread': 'False'})
-    db = create_engine(url, poolclass=QueuePool, pool_size=20)
-    return db
+def getBDD(database_path=None):
+    '''Create a SQLite engine without creating directories or opening it.
+
+    Callers normally use ``repository.initialize()`` rather than constructing
+    another engine.  ``database_path`` accepts a filesystem path; an existing
+    SQLAlchemy URL object is also accepted for advanced embedding.
+    '''
+    if database_path is not None and not isinstance(database_path, str):
+        url = database_path
+    else:
+        url = config.database_url(database_path)
+    url = url.update_query_dict({'check_same_thread': 'False'})
+    return create_engine(url, poolclass=QueuePool, pool_size=20)
 
 
-def crearBDD(metadatos):
-    '''Create every table of *metadatos* in the legacy library.'''
-    db = getBDD()
+def crearBDD(metadatos, db=None):
+    '''Create every table of *metadatos* on *db* or the configured engine.'''
+    if db is None:
+        from . import wiitdb_schema
+        db = wiitdb_schema.require_engine()
     metadatos.create_all(db)
 
 
-def borrarBDD(metadatos):
-    '''Drop every table of *metadatos* from the legacy library.'''
-    db = getBDD()
+def borrarBDD(metadatos, db=None):
+    '''Drop every table of *metadatos* on *db* or the configured engine.'''
+    if db is None:
+        from . import wiitdb_schema
+        db = wiitdb_schema.require_engine()
     metadatos.drop_all(db)
 
 
@@ -515,9 +530,9 @@ def check_gids():
 
 
 def getVersionRevision():
-    '''``(VERSION, REVISION)`` from this resource root or system docs.'''
-    from .paths import read_version_revision
-    return read_version_revision(config.WIITHON_FILES)
+    '''Installed distribution version, or source ``(VERSION, REVISION)``.'''
+    from .paths import get_version_revision
+    return get_version_revision(config.WIITHON_FILES)
 
 
 class SesionWiiTDB:

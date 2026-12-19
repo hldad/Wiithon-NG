@@ -523,6 +523,24 @@ images, `donate.html`, the bundled covers) plus the untouched XDG user-data
 locations. A real `makepkg` install and the hardware checklist are still
 pending.
 
+### Phase 8 — L1 core-library boundary (shipped in 0.12.0)
+
+**Status (0.12.0):** implemented as a source-distribution boundary, not a GUI
+package split. `wiithon_ng`, `core` and `services` import without creating XDG
+directories, a database, logs or Qt; `repository.initialize()` owns explicit
+engine/session/schema setup and is called by `ui/app.py`. `wiithon_ng.api`
+aggregates the existing common dataclasses and operations with `__all__` and
+compatibility docstrings. `pyproject.toml` builds `wiithon-ng-core` with only
+`SQLAlchemy>=1.4`, moves PySide6 to the `gui` extra and excludes
+`ui/`/translations/resources from the wheel and sdist. Version metadata comes
+from `importlib.metadata` first. [`LIBRARY.md`](LIBRARY.md) records embedding,
+XDG, tool/detector, cancellation/progress and lock semantics.
+
+Not done: separate GUI/Arch/deb binary packages, a cross-process device lock,
+a stable 1.0 API or a PyPI release. Automatic detection still needs the
+application `scripts/` directory outside the core wheel. Real USB/WBFS/FAT32
+acceptance remains manual and unchanged.
+
 ### Phase 7 — performance and observability (T0-T7 shipped in 0.11.0)
 
 **Status (0.11.0):** 7.0 (T0), 7.1 (T1), 7.2 (T2 + T3), 7.3 (T4), 7.4 (T5 +
@@ -1202,6 +1220,21 @@ UI 组，并在 0.9.4 将服务组迁入 `wiithon_ng/services/`，两批均无�
 `git diff --check`；另外运行 `build-deb.sh` 并解包生成的 `.deb`，确认
 `/usr/share/wiithon-ng/resources/`（图标、图片、`donate.html`、随包封面）以及
 XDG 用户数据位置未被改动。`makepkg` 实体安装与真机验收仍待执行。
+
+**阶段 8 —— L1 核心库边界（0.12.0 交付）**
+
+**状态（0.12.0）：** 已完成源码分发边界，不是 GUI 拆包。`wiithon_ng`、`core`、
+`services` 导入时不再创建 XDG 目录、数据库、日志或导入 Qt；
+`repository.initialize()` 统一显式配置引擎/session/schema，`ui/app.py` 在启动时
+调用。`wiithon_ng.api` 以 `__all__` 和兼容文档聚合常用 dataclass 与操作。
+`pyproject.toml` 构建 `wiithon-ng-core`，只依赖 `SQLAlchemy>=1.4`，PySide6 移至
+`gui` extra，wheel/sdist 排除 `ui/`、翻译与资源；版本优先读取
+`importlib.metadata`。嵌入、XDG、工具/检测脚本、取消/进度与锁边界见
+[`LIBRARY.md`](LIBRARY.md)。
+
+未做：独立 GUI/Arch/deb 二进制包、跨进程设备锁、稳定 1.0 API 或 PyPI 发布。
+核心 wheel 不含自动检测脚本，仍需应用 `scripts/` 目录；真实 USB/WBFS/FAT32
+验收继续按硬件清单人工执行。
 
 **阶段 7 —— 性能与可观测性（T0-T7 已在 0.11.0 交付）**
 

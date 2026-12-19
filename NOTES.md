@@ -1001,3 +1001,67 @@
     （HW-68）、Arch `makepkg`/`dpkg` 实体安装均未执行。
   - 已知偶发 `tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
     与 `test_high_priority_jumps_the_queue` 本次全量未复现失败，仍按 flaky 记录。
+
+### 0.12.0 — L1 core library / explicit storage initialization / public façade
+
+- **提交范围：** `wiithon_ng/__init__.py`、`api.py`（新增）、`core/config.py`、
+  `core/paths.py`、`core/util.py`、`core/wiitdb_schema.py`、
+  `services/repository.py`、`services/wiitdb_import.py`、`ui/app.py`、
+  `scripts/benchmark.py`；`pyproject.toml`、`MANIFEST.in`（新增）、
+  `tests/test_core_library.py`（新增）与受影响的 XDG/版本/布局/启动测试；
+  `docs/LIBRARY.md`（新增）、README/README_CN、CHANGELOG、AGENTS、TODO、
+  TESTING、REFACTOR-PLAN、ACCEPTANCE-hardware 及 0.12.0 版本元数据。
+- **数据/API 契约：** 导入不再创建 XDG/DB、建表、安装日志、删除旧库、复制资源
+  或导入 Qt。`repository.initialize(paths=None, database_path=None,
+  create_schema=False, engine=None)` 显式发布引擎/session；仅传
+  `database_path` 时只创建 DB 父目录。`reset_storage()` 只 detach/dispose，
+  不删除文件。`api.__all__` 聚合现有 dataclass、异常和已实现操作，未为占位
+  功能新增 API；不承诺 1.0 冻结。
+- **独立审查发现与处理：**
+  - 中：路径切换/建目录失败会留下新路径与旧引擎的分裂状态
+    （`repository.py:94-157`）。已保存路径快照，在发布新引擎前完成目录、
+    engine 与 schema 准备；失败时恢复路径/cover 配置并释放候选 engine。新增
+    `test_failed_path_initialization_restores_previous_storage` 验证旧引擎和
+    失败前后的游戏列表不变。
+  - 低：`wiitdb_schema.session` 是普通 `Session`，旧清理代码调用不存在的
+    `remove()`（`wiitdb_schema.py:30-52`）。已保留 `scoped_session` 注册表并
+    通过 `remove_current_session()` 清理当前线程；新增
+    `test_reset_storage_removes_scoped_session_before_dispose`。其他线程的
+    session 仍须在停止 worker 后由其自身线程清理，文档明确要求先停止工作。
+  - 低：源码版本测试可能被已安装 distribution 元数据干扰。相关进程内/子进程
+    测试现在显式屏蔽 `_installed_version`，生产逻辑仍为 metadata 优先、
+    `doc/VERSION` 回退。
+  - 自查补齐 façade 的 `Task`/`TaskEvent`/`JobKind`/`Priority`/`Toolchain` 等
+    构造队列作业所需类型；73 个导出名均有 docstring 和 0.12 compatibility
+    note，测试逐一断言。
+- **复审结果：** 最终差异未发现新的阻断问题。初始化保持进程内锁和每线程
+  session 约定；未改设备锁、任务调度、外部 argv 或数据库 schema。无性能提升
+  声明。版本 `0.12.0` / revision `17`、pyproject、PKGBUILD 与 `.SRCINFO` 一致。
+- **实际验证：**
+  - 最终冻结代码全量 `LD_LIBRARY_PATH=/tmp/wiithon-qt-libs/...
+    QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q`
+    → **897 passed, 1 skipped in 152.78s**；共收集 898 项，唯一 skip 为无
+    `makepkg` 的 `.SRCINFO` 检查。
+  - `python -m compileall -q wiithon_ng wiithon_ng.py` 通过；直接运行 Makefile
+    等价无头冒烟 `pytest -q tests/test_smoke_offscreen.py` → **3 passed**。
+    沙箱没有 `make`，因此 `make qt-check` 本身未执行（command not found）。
+  - `packaging/arch/make-srcinfo.py --check`、`bash -n scripts/*.sh
+    packaging/debian/build-deb.sh`、`git diff --check` 通过。
+  - `.venv/bin/python -m build --outdir /tmp/wiithon-dist-012` 成功生成
+    `wiithon_ng_core-0.12.0-py3-none-any.whl` 与 `.tar.gz`；
+    `twine check` 两者均 **PASSED**。wheel 23 个文件，无 `ui/`、translations、
+    resources/scripts/tests；sdist 39 个文件，仅核心源码、LICENSE/README、
+    `doc/VERSION`/`REVISION` 与 `docs/LIBRARY.md` 等。
+  - 新建无 PySide6 venv 安装最终 wheel：`__version__` 与 metadata 均为 0.12.0，
+    导入前/后无 XDG 创建，临时 DB 建表、空分区/游戏读取、偏好写入通过；
+    `import PySide6` 确认不存在。另用 SQLAlchemy **1.4.54** 验证初始化、
+    建表、读取和偏好通过。
+  - `bash packaging/debian/build-deb.sh --distro debian --suite trixie
+    --version 0.12.0 --output /tmp/wiithon-deb-review` 成功；`dpkg-deb -c`
+    确认仍含 `wiithon_ng/ui/app.py`、`api.py` 和 translations。Arch PKGBUILD
+    直接复制 `ui/*.py`，不经过 core-only 包列表；未执行 `makepkg` 实体安装。
+- **数据风险/未验证：** 未运行真实 USB/WBFS/FAT32 添加、删除、格式化、克隆、
+  取消或故障恢复，不能由假工具测试推断硬件通过。未执行 Arch 实体安装、真机
+  双盘并行或 PyPI 上传。`wiithon-ng-core` 于 2026-12-19 查询 PyPI 为 404
+  （未占用），未改名、未发布。核心 wheel 不含自动检测脚本，嵌入方需提供应用
+  `scripts/` 路径；`gui` extra 仅添加 PySide6，不包含被排除的桌面 UI。

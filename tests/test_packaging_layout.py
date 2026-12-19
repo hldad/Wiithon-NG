@@ -14,6 +14,8 @@ import os
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from wiithon_ng.core import config
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,12 +31,21 @@ def _catalogues():
     return sorted(TRANSLATIONS.glob('*.qm'))
 
 
-def test_pyproject_packages_include_ui_services_and_core():
-    source = (ROOT / 'pyproject.toml').read_text(encoding='utf-8')
-    assert '"wiithon_ng.ui"' in source
-    assert '"wiithon_ng.services"' in source
-    assert '"wiithon_ng.core"' in source
-    assert 'wiithon_ng = ["translations/*.qm"]' in source
+def test_pyproject_builds_core_only_distribution_with_gui_extra():
+    try:
+        import tomllib
+    except ImportError:  # pragma: no cover
+        pytest.skip('tomllib requires Python 3.11')
+    metadata = tomllib.loads(
+        (ROOT / 'pyproject.toml').read_text(encoding='utf-8'))
+    project = metadata['project']
+    assert project['name'] == 'wiithon-ng-core'
+    assert project['dependencies'] == ['SQLAlchemy>=1.4']
+    assert 'PySide6' in project['optional-dependencies']['gui']
+    assert metadata['tool']['setuptools']['packages'] == [
+        'wiithon_ng', 'wiithon_ng.services', 'wiithon_ng.core']
+    assert 'package-data' not in metadata['tool']['setuptools']
+
 
 
 def test_pkgbuild_installs_the_compiled_qt_catalogues():

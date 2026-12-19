@@ -207,6 +207,7 @@ def main(argv=None):
         parser.error('--workdir does not exist: %s' % workdir)
 
     from wiithon_ng.services import repository
+    repository.initialize(create_schema=True)
 
     from PySide6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])

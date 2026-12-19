@@ -57,10 +57,10 @@ make test        # full suite
 make qt-check    # compileall + headless smoke test
 ```
 
-Expected result for 0.11.0:
+Expected result for 0.12.0 (898 tests collected):
 
 ```text
-883 passed, 1 skipped
+897 passed, 1 skipped
 ```
 
 - `tests/test_tasks_runtime.py` covers the T6 switch: the manager defaults to a
@@ -78,9 +78,11 @@ Expected result for 0.11.0:
 - `tests/conftest.py` redirects `HOME`, `WIITHON_NG_HOME` and all XDG variables
   (`XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_STATE_HOME`,
   `XDG_RUNTIME_DIR`) to isolated temporary directories, so the real
-  `~/.config`, `~/.cache`, `~/.local` and the delete/create side effects of
-  importing `wiithon_ng.core.config` are avoided. `tests/test_config_paths.py`
-  covers absolute values, empty/relative fallbacks, missing HOME, the
+  `~/.config`, `~/.cache` and `~/.local` are never touched. Since 0.12 importing
+  `wiithon_ng.core.config` has no delete/create side effects; the session
+  fixture explicitly calls `repository.initialize(create_schema=True)`.
+  `tests/test_config_paths.py` covers absolute values, empty/relative
+  fallbacks, missing HOME, the
   application single-root override and the derived locations.
 - `tests/test_core_paths.py` pins the absence of root-level
   `config.py`/`util.py`/`wiitdb_schema.py`/`xdg_paths.py`, source and
@@ -107,8 +109,11 @@ Expected result for 0.11.0:
 - `tests/test_packaging_layout.py` also asserts that the `Makefile`, `PKGBUILD`
   and `build-deb.sh` install `resources/` (icons included) and never mention
   the old `recursos/` name, that `PKGBUILD` ships `wiithon_ng/ui/*.py` and
-  `wiithon_ng/services/*.py`, and that `pyproject.toml` lists
-  `wiithon_ng.ui` and `wiithon_ng.services`.
+  `wiithon_ng/services/*.py`, and that the `pyproject.toml` core package list
+  contains only `wiithon_ng`, `core` and `services`, with PySide6 in the `gui`
+  extra. `tests/test_core_library.py` additionally pins inert imports, explicit
+  temporary-DB initialization, failed-initialization rollback, scoped-session
+  cleanup, documented façade exports and metadata-first version resolution.
 - `tests/test_no_gtk_in_qt.py` scans every Python source of the repository (Qt
   shell, shared layer, tests and build scripts) for `gi`/`gtk`/`gobject`/`pango`/
   `gi_compat` imports, asserts that the retired `legacy/`, `wiithon_ng_gtk.py`,
@@ -388,10 +393,10 @@ make test        # 全量
 make qt-check    # compileall + 无头冒烟
 ```
 
-当前 0.11.0 的预期结果：
+当前 0.12.0 的预期结果（共收集 898 个测试）：
 
 ```text
-883 passed, 1 skipped
+897 passed, 1 skipped
 ```
 
 - `tests/test_tasks_runtime.py` 覆盖 T6 开关：管理器默认单 worker，
@@ -406,7 +411,8 @@ make qt-check    # compileall + 无头冒烟
 - `tests/conftest.py` 会把 `HOME` 与 `WIITHON_NG_HOME` 重定向到独立临时目录，
   并设置 `XDG_CONFIG_HOME`、`XDG_DATA_HOME`、`XDG_CACHE_HOME`、
   `XDG_STATE_HOME`、`XDG_RUNTIME_DIR`，避免污染真实 `~/.config`、`~/.cache`、
-  `~/.local` 以及 `wiithon_ng.core.config` 导入时的删库/建目录副作用。
+  `~/.local`；0.12 起导入 `wiithon_ng.core.config` 本身不再删库/建目录，session
+  fixture 显式调用 `repository.initialize(create_schema=True)`。
   `tests/test_config_paths.py` 覆盖各变量的绝对路径、空值/相对路径回退、HOME
   缺失、应用单根覆盖和实际派生路径。
 - `tests/test_core_paths.py` 断言根目录不再保留
@@ -427,7 +433,9 @@ make qt-check    # compileall + 无头冒烟
 - `tests/test_packaging_layout.py` 另断言 `Makefile`、`PKGBUILD` 与
   `build-deb.sh` 安装 `resources/`（含图标）且不再出现旧的 `recursos/`，
   `PKGBUILD` 安装 `wiithon_ng/ui/*.py` 与 `wiithon_ng/services/*.py`，且
-  `pyproject.toml` 包含 `wiithon_ng.ui` 与 `wiithon_ng.services`。
+  `pyproject.toml` 的核心包列表只含 `wiithon_ng`、`core`、`services`，GUI 由
+  `gui` extra 提供 PySide6；`tests/test_core_library.py` 覆盖导入零副作用、
+  临时 DB、初始化失败回滚、façade 导出文档和版本元数据优先。
 - `tests/test_no_gtk_in_qt.py` 扫描全仓 Python 源码（Qt 外壳、共享层、测试与构建
   脚本）禁止 `gi`/`gtk`/`gobject`/`pango`/`gi_compat` 导入，断言
   `legacy/`、`wiithon_ng_gtk.py`、`resources/glade/`、`po/`、`debian/`、

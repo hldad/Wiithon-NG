@@ -6,7 +6,7 @@ Wiithon-NG 是 GNU/Linux 上的 Wii 备份管理工具：把 ISO/WBFS/WDF 镜像
 FAT32 分区的 `wbfs/` 目录，并管理其中的游戏（重命名、删除、提取、克隆、封面与
 元数据）。
 
-当前版本 **0.11.0**。项目已是单一的 **PySide6** 桌面程序：`wiithon_ng.py` 是唯一
+当前版本 **0.12.0**。项目已是单一的 **PySide6** 桌面程序：`wiithon_ng.py` 是唯一
 入口，整个项目不再依赖 GTK。旧 GTK3 界面与命令行在 0.5 中退役；共享业务层在
 0.6 迁入 `wiithon_ng/core/`。自 0.9.0 起 Wii 工具链不再随源码附带：
 `wiithon_ng/services/toolchain.py` 统一驱动发行版包 `wit`（`wwt`/`wit`/`wdf`）与
@@ -103,6 +103,29 @@ python3 wiithon_ng.py
 
 已不再提供命令行界面：所有操作都在 Qt 窗口中完成。
 
+### 作为核心库使用
+
+自 **0.12.0** 起，`core/` + `services/` 可作为无 Qt 的
+`wiithon-ng-core` 分发安装，唯一必需 Python 依赖是 SQLAlchemy。导入
+`wiithon_ng.api` 不会创建 XDG 目录、打开数据库或安装日志；数据库读写前需显式
+初始化：
+
+```python
+import wiithon_ng.api as api
+
+api.initialize(database_path="/tmp/wiithon/library.db", create_schema=True)
+print(api.load_partitions())
+print(api.load_games())
+```
+
+`paths=...` 可指定独立的 config/data/cache/state/runtime profile；不传参数则
+使用正常 XDG profile。façade 提供类型化 dataclass、仓库读写、克隆/转换/封面/
+WIITDB、进度与任务管理器，原内部模块路径仍可使用。
+`pip install 'wiithon-ng-core[gui]'` 只增加 PySide6，**不会**把已从核心 wheel
+排除的桌面 UI 装回来。安装、外部 `wwt`/`wit`/`wdf`/`bsdtar` 与检测脚本要求、
+取消/进度契约以及线程/进程锁边界见 [docs/LIBRARY.md](docs/LIBRARY.md)（英文）。
+该核心分发包未上传 PyPI；2026-12-19 查询名称 `wiithon-ng-core` 尚未被占用。
+
 ### Arch Linux
 
 ```bash
@@ -131,7 +154,7 @@ python3 packaging/arch/make-srcinfo.py --write   # 无 makepkg 时
 
 ```bash
 bash packaging/debian/build-deb.sh \
-  --distro debian --suite trixie --version 0.11.0 --output dist
+  --distro debian --suite trixie --version 0.12.0 --output dist
 ```
 
 ## 只读资源路径
@@ -180,7 +203,7 @@ make qt-check
 ```
 
 预期结果见 [docs/TESTING.md](docs/TESTING.md)（当前
-`QT_QPA_PLATFORM=offscreen python3 -m pytest -q` 为 `883 passed, 1 skipped`）。
+`QT_QPA_PLATFORM=offscreen python3 -m pytest -q` 为 `897 passed, 1 skipped`）。
 测试会隔离 `HOME` 与 XDG 目录（config/data/cache/state/runtime），不读写真实
 用户目录或旧 `~/.wiithon-ng`，也不依赖 GTK/PyGObject。真实 USB/WBFS/FAT32
 介质上的写操作、取消与失败恢复按
@@ -198,8 +221,10 @@ make qt-check
 ## 版本与发布
 
 - 版本号由 `doc/VERSION`（按 `doc/REVISION` 的修订号映射到版本）与
-  `doc/REVISION` 共同决定，当前为 `0.11.0`（revision `16`）。这两个文件是唯一
-  事实来源；`pyproject.toml` 的 `version` 只供 Python 工具使用，在同一次发布
+  `doc/REVISION` 共同决定，当前为 `0.12.0`（revision `17`）。这两个文件是源码/
+  应用版本的唯一事实来源；已安装核心分发优先使用 `importlib.metadata`，见
+  [docs/LIBRARY.md](docs/LIBRARY.md)。`pyproject.toml` 的 `version` 只供 Python
+  工具使用，在同一次发布
   提交中同步（两者不一致时测试会失败）。版本号遵循语义化版本（`X.Y.Z`）：
   向后兼容的新功能提升次版本号。
 - 版本变更记录在 [CHANGELOG.md](CHANGELOG.md)，格式为 Added / Changed / Fixed /

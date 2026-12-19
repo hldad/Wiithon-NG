@@ -251,7 +251,7 @@ detector 与假 `wwt`/`wit`/`bsdtar`，只能证明逻辑与界面接线正确�
 
 | ID | 步骤 | 期望结果 | 结果 |
 | --- | --- | --- | --- |
-| HW-00 | 从安装包（Arch/deb 或 `make install`）启动，先取消 `WIITHON_NG_FILES`；也可将 `PYTHONPATH` 指向安装后的应用，检查 `config.WIITHON_FILES`、`config.SCRIPTS_DIR` 与 `util.getVersionRevision()` | `WIITHON_FILES` 为 `/usr/share/wiithon-ng`（或所选前缀），脚本位于 `scripts/`，随包图标/图片从 `<root>/resources/` 读取，封面与版本数据可读取，版本辅助函数返回 0.11.0；不会导入已删除的根目录 `config.py` | ☐ |
+| HW-00 | 从安装包（Arch/deb 或 `make install`）启动，先取消 `WIITHON_NG_FILES`；也可将 `PYTHONPATH` 指向安装后的应用，检查 `config.WIITHON_FILES`、`config.SCRIPTS_DIR` 与 `util.getVersionRevision()` | `WIITHON_FILES` 为 `/usr/share/wiithon-ng`（或所选前缀），脚本位于 `scripts/`，随包图标/图片从 `<root>/resources/` 读取，封面与版本数据可读取，版本辅助函数返回 0.12.0（或已安装分发的元数据版本）；不会导入已删除的根目录 `config.py` | ☐ |
 | HW-01 | 插入 A、B 后启动 `python3 wiithon_ng.py` | 主窗口正常显示；侧栏列出两个分区及容量；A 显示游戏，B 显示 `wbfs/` 内游戏；状态栏计数正确；无异常日志 | ☐ |
 | HW-02 | 在无任何 Wii 分区时启动，随后重新扫描 | 显示空状态“未找到 WBFS 分区”；不崩溃；已有库不被清空 | ☐ |
 | HW-03 | 选中 A，检查菜单/工具栏/详情按钮 | 添加、提取、重命名、删除可用；格式化为不可用（WBFS 不支持此操作） | ☐ |

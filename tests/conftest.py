@@ -3,12 +3,11 @@
 
 '''Shared fixtures for the whole Wiithon-NG test suite (Qt shell + data layer).
 
-`config` has import-time side effects (it creates the per-user directories,
-deletes older database versions and copies bundled covers), so HOME, all XDG
-base directories and WIITHON_NG_HOME are redirected to throw-away locations
-before any project module is imported.  ``util`` loads GTK lazily, therefore no
-PyGObject/GTK3 stand-in is needed here: the Qt front-end and the tests run on
-GTK-free hosts.
+Importing ``config`` is side-effect free since 0.12, but HOME, all XDG base
+directories and WIITHON_NG_HOME are still redirected to throw-away locations
+before any project module is imported.  The session fixture then calls
+``repository.initialize(create_schema=True)`` explicitly.  No PyGObject/GTK3
+stand-in is needed: the Qt front-end and tests run on GTK-free hosts.
 '''
 
 import os
@@ -49,6 +48,14 @@ def _throwaway_home():
     yield
     shutil.rmtree(_HOME, ignore_errors=True)
     shutil.rmtree(_RUNTIME, ignore_errors=True)
+
+
+@pytest.fixture(scope='session', autouse=True)
+def _initialized_repository():
+    """Use the isolated XDG database explicitly for every test."""
+    from wiithon_ng.services import repository
+    repository.initialize(create_schema=True)
+    yield repository
 
 
 @pytest.fixture(scope='session')

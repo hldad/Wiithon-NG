@@ -347,6 +347,8 @@ def test_app_main_bootstraps_qapplication_theme_and_translators():
     with mock.patch.object(
             app_module, 'QApplication', return_value=fake_app) as qapp_cls, \
             mock.patch.object(
+                app_module.repository, 'initialize') as initialize, \
+            mock.patch.object(
                 app_module, 'MainWindow', return_value=fake_window), \
             mock.patch.object(
                 app_module, 'apply_theme',
@@ -357,6 +359,7 @@ def test_app_main_bootstraps_qapplication_theme_and_translators():
         assert app_module.main(['wiithon_ng.py']) == 0
 
     qapp_cls.assert_called_once_with(['wiithon_ng.py'])
+    initialize.assert_called_once_with(create_schema=True)
     assert events == [('theme', fake_app), ('i18n', fake_app)]
     fake_window.show.assert_called_once_with()
     fake_app.exec.assert_called_once_with()

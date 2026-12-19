@@ -39,6 +39,8 @@ from wiithon_ng.core import config  # noqa: E402
 import wiithon_ng.services.repository as repository  # noqa: E402
 from wiithon_ng.core.wiitdb_schema import Juego, Particion  # noqa: E402
 
+repository.initialize(create_schema=True)
+
 FAKE_TOOL = '''#!/usr/bin/env python3
 import json, os, sys
 
