@@ -9,12 +9,14 @@ and a populated library. Always run with QT_QPA_PLATFORM=offscreen.
 '''
 
 import time
+from unittest import mock
 
 import pytest
 
 pytest.importorskip('PySide6', reason='PySide6 is not installed')
 
 from wiithon_ng.core import config  # noqa: E402
+from wiithon_ng import repository  # noqa: E402
 from wiithon_ng.main_window import MainWindow  # noqa: E402
 from wiithon_ng.theme import apply_theme  # noqa: E402
 
@@ -50,6 +52,35 @@ def test_main_window_offscreen_empty_library(
     assert window.status_counts.text().startswith('0 partitions')
     assert window.stack.currentIndex() == 0
 
+    window.close()
+    qapp.processEvents()
+
+
+def test_refresh_failure_keeps_current_rows_and_reports_the_error(
+        qapp, empty_library, monkeypatch):
+    games = [repository.GameInfo(
+        'RMGE01', 'Metroid Prime 3', 4.2, '/dev/sdb1')]
+    monkeypatch.setattr(repository, 'load_partitions', lambda: [])
+    monkeypatch.setattr(repository, 'load_games', lambda device=None: games)
+    apply_theme(qapp)
+    with mock.patch.object(MainWindow, 'refresh_library'):
+        window = MainWindow()
+    window._on_refreshed(False, [], games)
+    qapp.processEvents()
+
+    with mock.patch.object(
+            repository, 'sync_library',
+            side_effect=repository.RepositoryError(
+                'Could not read the FAT32 game directory')):
+        MainWindow.refresh_library(window)
+        assert _run_refresh(qapp, window), 'refresh thread did not finish'
+
+    assert window.model.rowCount() == 1
+    assert window._games == games
+    assert 'Refresh failed:' in window.statusBar().currentMessage()
+    assert 'Could not read the FAT32 game directory' \
+        in window.statusBar().currentMessage()
+    assert window.status_busy.isHidden() is True
     window.close()
     qapp.processEvents()
 

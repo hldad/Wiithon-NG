@@ -15,6 +15,8 @@ scenario matrix runs without hardware:
 * `ls` failure        -> space data updated but games are not wiped
 '''
 
+import os
+
 import pytest
 
 from wiithon_ng.core import config
@@ -160,6 +162,224 @@ def test_fat32_and_wbfs_partitions_are_listed_separately(
     assert {g.device for g in games} == {'/dev/sdc1', '/dev/sdb1'}
     assert [g.title for g in repository.load_games('/dev/sdc1')] == ['Mario Kart Wii']
     assert [g.title for g in repository.load_games('/dev/sdb1')] == ['Wii Fit']
+
+
+def _seed_fat32_library(library, games=(('RMGE01', 'Metroid Prime 3'),)):
+    _seed(repository, DEVICE,
+          [(idgame, title, '1.0') for idgame, title in games], kind='fat32')
+    for idgame, title in games:
+        folder = library / ('%s [%s]' % (title, idgame))
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / ('%s.wbfs' % idgame)).write_bytes(
+            b'WBFS' + bytes([9, 6, 0, 0]) + b'\0' * 60)
+    return str(library)
+
+
+def _fat32_detected(library):
+    return [PartitionInfo(
+        DEVICE, 'fat32', 3.5, 4.5, 8.0, 'Vendor',
+        library_path=str(library), mount_point=str(library.parent),
+        has_wbfs_library=True)]
+
+
+@pytest.mark.parametrize('partial', [False, True])
+def test_fat32_scan_error_keeps_all_stored_games_and_reports_failure(
+        partial, tmp_path, monkeypatch):
+    mount = tmp_path / 'mount'
+    library = mount / 'wbfs'
+    inaccessible = library / 'Broken [BRKE01]'
+    accessible = library / 'Accessible [PLAY01]'
+    _seed_fat32_library(library)
+    accessible.mkdir(parents=True)
+    (accessible / 'PLAY01.wbfs').write_bytes(b'WBFS' + b'\0' * 60)
+    if partial:
+        inaccessible.mkdir(parents=True)
+        (inaccessible / 'BRKE01.wbfs').write_bytes(b'WBFS' + b'\0' * 60)
+
+    monkeypatch.setattr(repository, 'detect_partitions',
+                        lambda: _fat32_detected(library))
+    real_scandir = os.scandir
+    target = str(inaccessible if partial else library)
+
+    def _scandir_with_error(path='.'):
+        if os.path.abspath(os.fspath(path)) == target:
+            raise PermissionError(13, 'Permission denied', target)
+        return real_scandir(path)
+
+    monkeypatch.setattr(repository.os, 'scandir', _scandir_with_error)
+
+    with pytest.raises(repository.RepositoryError) as error:
+        repository.sync_library()
+
+    assert 'Could not read' in str(error.value)
+    assert str(inaccessible if partial else library) in str(error.value)
+    assert [game.idgame for game in repository.load_games(DEVICE)] == [
+        'RMGE01']
+    assert [game.idgame for game in repository.load_games()] == ['RMGE01']
+    assert repository.load_partitions()[0].used_gb == 1.0
+
+
+def test_unreadable_fat32_root_fails_during_real_detection_and_keeps_games(
+        tmp_path, monkeypatch):
+    mount = tmp_path / 'mount'
+    library = mount / 'wbfs'
+    _seed_fat32_library(library)
+    monkeypatch.setattr(repository, '_MEDIA_ROOTS',
+                        (str(mount) + os.sep,))
+    monkeypatch.setattr(repository, '_mount_table',
+                        lambda path='/proc/mounts': [
+                            (DEVICE, str(mount), 'vfat')])
+    monkeypatch.setattr(repository, '_run',
+                        lambda command, **kwargs: (0, []))
+    real_scandir = os.scandir
+
+    def _scandir_with_error(path='.'):
+        if os.path.abspath(os.fspath(path)) == str(library):
+            raise PermissionError(13, 'Permission denied', str(library))
+        return real_scandir(path)
+
+    monkeypatch.setattr(repository.os, 'scandir', _scandir_with_error)
+
+    with pytest.raises(repository.RepositoryError) as error:
+        repository.sync_library()
+
+    assert 'Could not read' in str(error.value)
+    assert [game.idgame for game in repository.load_games(DEVICE)] == [
+        'RMGE01']
+
+
+class _FailingStatEntry:
+    '''DirEntry wrapper whose directory metadata cannot be read.'''
+
+    def __init__(self, entry, target):
+        self._entry = entry
+        self._target = target
+
+    def __getattr__(self, name):
+        return getattr(self._entry, name)
+
+    def is_dir(self, *, follow_symlinks=True):
+        if os.path.abspath(self._entry.path) == self._target:
+            raise PermissionError(13, 'Permission denied', self._entry.path)
+        return self._entry.is_dir(follow_symlinks=follow_symlinks)
+
+
+def test_fat32_child_stat_error_keeps_games_and_reports_failure(
+        tmp_path, monkeypatch):
+    library = tmp_path / 'mount' / 'wbfs'
+    broken = library / 'Broken [BRKE01]'
+    _seed_fat32_library(library)
+    broken.mkdir()
+    real_scandir = os.scandir
+
+    class _FailingEntries:
+        def __init__(self, entries):
+            self._entries = entries
+
+        def __enter__(self):
+            self._entries.__enter__()
+            return self
+
+        def __exit__(self, *args):
+            return self._entries.__exit__(*args)
+
+        def __iter__(self):
+            return self
+
+        def __next__(self):
+            entry = next(self._entries)
+            return _FailingStatEntry(entry, str(broken))
+
+    def _scandir(path='.'):
+        return _FailingEntries(real_scandir(path))
+
+    monkeypatch.setattr(repository.os, 'scandir', _scandir)
+    monkeypatch.setattr(repository, 'detect_partitions',
+                        lambda: _fat32_detected(library))
+
+    with pytest.raises(repository.RepositoryError) as error:
+        repository.sync_library()
+
+    assert str(broken) in str(error.value)
+    assert [game.idgame for game in repository.load_games(DEVICE)] == [
+        'RMGE01']
+
+
+def test_fat32_file_stat_failure_keeps_games_and_reports_failure(
+        tmp_path, monkeypatch):
+    library = tmp_path / 'mount' / 'wbfs'
+    _seed_fat32_library(library)
+    monkeypatch.setattr(repository, 'detect_partitions',
+                        lambda: _fat32_detected(library))
+    real_getsize = repository.os.path.getsize
+    image = next(library.rglob('*.wbfs'))
+
+    def _getsize(path):
+        if os.path.abspath(os.fspath(path)) == str(image):
+            raise PermissionError(13, 'Permission denied', str(image))
+        return real_getsize(path)
+
+    monkeypatch.setattr(repository.os.path, 'getsize', _getsize)
+
+    with pytest.raises(repository.RepositoryError) as error:
+        repository.sync_library()
+
+    assert str(image) in str(error.value)
+    assert [game.idgame for game in repository.load_games(DEVICE)] == [
+        'RMGE01']
+
+
+def test_missing_game_subdir_during_detection_is_a_failed_scan(
+        tmp_path, monkeypatch):
+    mount = tmp_path / 'mount'
+    library = mount / 'wbfs'
+    _seed_fat32_library(library)
+    missing = library / 'Vanished [VANI01]'
+    missing.mkdir()
+    monkeypatch.setattr(repository, '_MEDIA_ROOTS',
+                        (str(mount.parent) + os.sep,))
+    monkeypatch.setattr(repository, '_mount_table',
+                        lambda path='/proc/mounts': [
+                            (DEVICE, str(mount), 'vfat')])
+    monkeypatch.setattr(repository, '_run',
+                        lambda command, **kwargs: (0, []))
+    real_scandir = os.scandir
+
+    def _scandir(path='.'):
+        if os.path.abspath(os.fspath(path)) == str(missing):
+            raise FileNotFoundError(2, 'No such file or directory', str(missing))
+        return real_scandir(path)
+
+    monkeypatch.setattr(repository.os, 'scandir', _scandir)
+
+    with pytest.raises(repository.RepositoryError) as error:
+        repository.sync_library()
+
+    assert str(missing) in str(error.value)
+    assert [game.idgame for game in repository.load_games(DEVICE)] == [
+        'RMGE01']
+
+
+def test_successful_fat32_scan_still_replaces_the_stored_games(
+        tmp_path, monkeypatch):
+    library = tmp_path / 'mount' / 'wbfs'
+    _seed_fat32_library(library)
+    # The stale row no longer has a matching file; a complete scan may and
+    # must replace it with the game actually present in the library.
+    with repository._session() as session:
+        particion = session.query(Particion).filter(
+            Particion.device == DEVICE).first()
+        session.query(Juego).filter(Juego.idgame == 'RMGE01').delete()
+        stale = Juego(['OLD01', 'Stale record', '1.0'])
+        stale.particion = particion
+        session.add(stale)
+    monkeypatch.setattr(repository, 'detect_partitions',
+                        lambda: _fat32_detected(library))
+
+    refreshed, _partitions, games = repository.sync_library()
+
+    assert refreshed is True
+    assert [game.idgame for game in games] == ['RMGE01']
 
 
 def test_ls_failure_does_not_wipe_games(

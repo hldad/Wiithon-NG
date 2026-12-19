@@ -40,6 +40,16 @@ def _seed_partition(device=DEVICE, kind='wbfs', free='9G'):
         session.add(Particion([device, kind, '1G', free, '10G', 'Fake', '']))
 
 
+def _seed_existing_game(idgame):
+    with repository._session() as session:
+        from wiithon_ng.core.wiitdb_schema import Juego, Particion
+        particion = session.query(Particion).filter(
+            Particion.device == DEVICE).one()
+        juego = Juego([idgame, 'Existing', '1.0'])
+        juego.particion = particion
+        session.add(juego)
+
+
 def _wii_header(idgame):
     return (idgame.encode('ascii') + b'\0' * 18
             + repository.WII_MAGIC.to_bytes(4, 'big') + b'\0' * 4)
@@ -275,6 +285,92 @@ def test_add_archive_rejects_a_missing_or_pre_cancelled_archive(
 
 # ---------------------------------------------------------- duplicates/cancel
 
+def _blocking_wbfs_add(fake_tool, tmp_path):
+    '''Fake WBFS writer that reports progress and blocks until killed/released.'''
+    pidfile = tmp_path / 'wbfs-pid'
+    release = tmp_path / 'wbfs-release'
+    finished = tmp_path / 'wbfs-finished'
+    calls = tmp_path / 'wbfs-calls'
+    ruta = fake_tool(
+        "args = sys.argv[1:]\n"
+        "if 'ls' in args:\n"
+        "    sys.exit(0)\n"
+        "if 'df' in args:\n"
+        "    print('1.0G;@;8.0G;@;9.0G')\n"
+        "    sys.exit(0)\n"
+        "if not any(item in args for item in ('add', 'add_wbfs', 'ADD')):\n"
+        "    sys.exit(0)\n"
+        "with open(%r, 'a') as fichero:\n"
+        "    fichero.write(os.path.basename(args[-1]) + '\\n')\n"
+        "with open(%r, 'w') as fichero:\n"
+        "    fichero.write(str(os.getpid()))\n"
+        "print('25;@;0;@;0;@;0', flush=True)\n"
+        "limite = time.time() + 30\n"
+        "while not os.path.exists(%r) and time.time() < limite:\n"
+        "    time.sleep(0.02)\n"
+        "if os.path.exists(%r):\n"
+        "    open(%r, 'w').close()\n"
+        % (str(calls), str(pidfile), str(release), str(release),
+           str(finished)))
+    return ruta, pidfile, release, finished, calls
+
+
+def test_wbfs_add_forwards_cancel_and_progress_to_the_write_command(
+        fake_tool, monkeypatch, tmp_path):
+    _seed_partition()
+    _seed_existing_game(THIRD_IDGAME)
+    herramienta, pidfile, release, finished, _calls = _blocking_wbfs_add(
+        fake_tool, tmp_path)
+    monkeypatch.setattr(config, 'WBFS_APP', herramienta)
+    imagen = tmp_path / 'game.iso'
+    imagen.write_bytes(_iso_bytes(IDGAME))
+    cancel = threading.Event()
+    progress_seen = threading.Event()
+    progresos = []
+
+    def _on_progress(progress):
+        progresos.append(progress)
+        if progress.percent == 25.0:
+            progress_seen.set()
+
+    resultados = []
+
+    def _add():
+        try:
+            resultados.append(repository.add_game(
+                DEVICE, str(imagen), cancel_event=cancel,
+                on_progress=_on_progress))
+        except BaseException as error:  # noqa: BLE001 - asserted below
+            resultados.append(error)
+
+    hilo = threading.Thread(target=_add, daemon=True)
+    hilo.start()
+    assert _wait_until(
+        lambda: pidfile.exists() and pidfile.read_text().strip().isdigit())
+    pid = int(pidfile.read_text())
+    progress_seen.wait(1.0)
+
+    cancel.set()
+    hilo.join(5)
+    terminated_promptly = not hilo.is_alive()
+    if not terminated_promptly:
+        # Let the unfixed baseline finish so this failing test cannot leak a
+        # daemon thread or the partition lock into the rest of the suite.
+        release.touch()
+    hilo.join(15)
+
+    assert not hilo.is_alive()
+    assert terminated_promptly, 'cancel did not stop the WBFS writer'
+    assert len(resultados) == 1
+    assert isinstance(resultados[0], repository.RepositoryCancelled)
+    assert _wait_until(lambda: not _alive(pid))
+    assert not finished.exists()
+    assert any(progress.percent == 25.0 for progress in progresos)
+    assert [game.idgame for game in repository.load_games(DEVICE)] == [
+        THIRD_IDGAME]
+    _assert_lock_released()
+
+
 def test_add_archive_skips_a_game_already_in_the_partition(
         fake_tool, tmp_path):
     _seed_partition()
@@ -336,6 +432,60 @@ def test_add_archive_cancel_stops_the_tool_and_cleans_up(
     assert _wait_until(lambda: not _alive(pid))
     assert list(temp_parent.iterdir()) == []
     assert repository.load_games(DEVICE) == []
+    _assert_lock_released()
+
+
+def test_archive_cancel_during_wbfs_write_stops_later_images_and_cleans_up(
+        fake_tool, monkeypatch, tmp_path):
+    _seed_partition()
+    _seed_existing_game(THIRD_IDGAME)
+    herramienta, pidfile, release, finished, calls = _blocking_wbfs_add(
+        fake_tool, tmp_path)
+    monkeypatch.setattr(config, 'WBFS_APP', herramienta)
+    rar = _zip_archive(tmp_path, (
+        ('game1.iso', _iso_bytes(IDGAME)),
+        ('game2.iso', _iso_bytes(OTHER_IDGAME)),
+    ))
+    extractor = _unrar_tool(fake_tool)
+    temp_parent = tmp_path / 'tmp'
+    tarea = repository.rar_add_task(
+        DEVICE, rar, tool=extractor, temp_parent=str(temp_parent))
+    chain = Toolchain(herramienta, herramienta, herramienta, herramienta,
+                      herramienta)
+    manager = TaskManager(chain, max_workers=1)
+    eventos = []
+    manager.add_listener(eventos.append)
+    manager.submit(tarea)
+
+    assert _wait_until(
+        lambda: pidfile.exists() and pidfile.read_text().strip().isdigit())
+    pid = int(pidfile.read_text())
+    assert manager.cancel(tarea.id)
+    finished_promptly = manager.wait_for_idle(5)
+    if not finished_promptly:
+        # Avoid a leaked worker in the red baseline run.
+        release.touch()
+    assert manager.wait_for_idle(15)
+    manager.shutdown()
+
+    assert finished_promptly, 'archive cancellation did not reach WBFS add'
+    assert tarea.status is TaskStatus.CANCELLED
+    assert isinstance(tarea.result, repository.ArchiveAddResult)
+    assert tarea.result.cancelled is True
+    assert tarea.result.errors == ()
+    assert tarea.result.added == ()
+    assert calls.read_text().splitlines() == ['game1.iso']
+    assert _wait_until(lambda: not _alive(pid))
+    assert not finished.exists()
+    assert [game.idgame for game in repository.load_games(DEVICE)] == [
+        THIRD_IDGAME]
+    assert list(temp_parent.iterdir()) == []
+    assert any(getattr(evento.progress, 'percent', None) == 12.5
+               for evento in eventos)
+    assert not any(
+        getattr(evento.progress, 'percent', None) == 100.0
+        and getattr(evento.progress, 'message', '').startswith('Added ')
+        for evento in eventos)
     _assert_lock_released()
 
 
