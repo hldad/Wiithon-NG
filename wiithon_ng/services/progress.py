@@ -50,10 +50,17 @@ class GameRecord:
 
 @dataclass(frozen=True)
 class Progress:
-    '''Completion percentage plus the output line it was parsed from.'''
+    '''Completion percentage, output line and optional byte counters.
+
+    ``bytes_done``/``bytes_total`` are filled by the chunked FAT32 copies so
+    the task log can report throughput; percentage-only helpers leave them
+    as None.
+    '''
 
     percent: float
     message: str = ''
+    bytes_done: Optional[int] = None
+    bytes_total: Optional[int] = None
 
 
 def split_fields(line: str) -> List[str]:

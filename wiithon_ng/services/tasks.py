@@ -736,6 +736,45 @@ _STOP = object()
 # always delivered by `TaskManager._complete`.
 _PROGRESS_INTERVAL = 0.1
 
+# Worker slots used when cross-device parallelism is requested.  The default
+# stays at one worker until the two-drive acceptance (HW-70) passes.
+PARALLEL_DEVICE_WORKERS = 4
+
+_MIB = 1024.0 * 1024.0
+
+
+def _task_duration(task: 'Task') -> float:
+    '''Wall-clock seconds between the start and the final state of *task*.'''
+    if task.started_at is None or task.finished_at is None:
+        return 0.0
+    return max(0.0, task.finished_at - task.started_at)
+
+
+def _log_task_final(task: 'Task', status: 'TaskStatus') -> None:
+    '''Log one summary line with duration, exit code and optional throughput.
+
+    Byte counters come from `Progress` objects that carry them (the chunked
+    FAT32 copies); command-line helpers only print percentages, so those jobs
+    log no throughput instead of inventing one.
+    '''
+    duracion = _task_duration(task)
+    campos = ['duration=%.3fs' % duracion, 'exit=%s' % task.returncode]
+    progreso = task.progress
+    if progreso is not None and getattr(progreso, 'bytes_done', None) is not None:
+        campos.append('bytes=%d' % progreso.bytes_done)
+        total = getattr(progreso, 'bytes_total', None)
+        if total:
+            campos.append('total=%d' % total)
+        if duracion > 0:
+            campos.append('throughput=%.1fMiB/s' % (
+                progreso.bytes_done / _MIB / duracion))
+    verbo = ('cancelled' if status is TaskStatus.CANCELLED
+             else 'finished')
+    _LOG.info('task %s id=%s kind=%s status=%s devices=%s %s error=%r',
+              verbo, task.id, task.kind.value,
+              status.value, ','.join(task.lock_devices) or '-',
+              ' '.join(campos), task.error or '')
+
 
 def _progress_milestone(progress: Progress) -> Tuple[Any, Any, Any]:
     '''Stage identity of *progress*; clone-all steps must never be throttled.'''
@@ -753,14 +792,25 @@ class TaskManager:
 
     A manager instance is single-use per lifecycle: ``shutdown()`` stops its
     threads, after which ``submit()`` starts a fresh set of threads.
+
+    *parallel_devices* is the explicit cross-device switch.  It defaults to
+    False so a single worker keeps the historical sequential behaviour; jobs
+    for the same partition are always serialised by `PartitionLocks`, even when
+    the switch is on.  Do not enable it in the UI until the two-drive hardware
+    acceptance (HW-70) has passed.
     '''
 
     def __init__(self, toolchain: Toolchain,
                  locks: Optional[PartitionLocks] = None,
-                 max_workers: int = 2,
-                 runner: Optional[CommandRunner] = None) -> None:
+                 max_workers: Optional[int] = None,
+                 runner: Optional[CommandRunner] = None,
+                 parallel_devices: bool = False) -> None:
         self.toolchain = toolchain
         self.locks = locks if locks is not None else shared_locks()
+        self.parallel_devices = bool(parallel_devices)
+        if max_workers is None:
+            max_workers = (PARALLEL_DEVICE_WORKERS if self.parallel_devices
+                           else 1)
         self.max_workers = max(1, int(max_workers))
         # A job only leaves the pending queue when a worker can run it.  If a
         # dispatch sat in the ready queue until a busy worker was free, it
@@ -963,9 +1013,7 @@ class TaskManager:
                 task.status = TaskStatus.CANCELLED
                 task.finished_at = time.time()
                 cancelled.append(task)
-                _LOG.info('task cancelled id=%s kind=%s devices=%s',
-                          task.id, task.kind.value,
-                          ','.join(task.lock_devices) or '-')
+                _log_task_final(task, TaskStatus.CANCELLED)
                 continue
             if not self._acquire_all(task.lock_devices):
                 continue
@@ -1148,7 +1196,10 @@ class TaskManager:
         '''Deliver the closing 100 % event when the job reported progress.'''
         if task.progress is None or task.progress.percent >= 100.0:
             return
-        final = Progress(100.0, task.progress.message)
+        anterior = task.progress
+        final = Progress(100.0, anterior.message,
+                         getattr(anterior, 'bytes_done', None),
+                         getattr(anterior, 'bytes_total', None))
         task.progress = final
         task._progress_emitted_at = time.monotonic()
         task._progress_sent = final
@@ -1163,15 +1214,7 @@ class TaskManager:
         task.finished_at = time.time()
         if status is TaskStatus.DONE:
             self._emit_final_progress(task)
-        if status is TaskStatus.CANCELLED:
-            _LOG.info('task cancelled id=%s kind=%s devices=%s',
-                      task.id, task.kind.value,
-                      ','.join(task.lock_devices) or '-')
-        else:
-            _LOG.info('task finished id=%s kind=%s status=%s devices=%s '
-                      'exit=%s error=%r', task.id, task.kind.value,
-                      status.value, ','.join(task.lock_devices) or '-',
-                      task.returncode, task.error or '')
+        _log_task_final(task, status)
         event_type = (TaskEventType.CANCELLED if status is TaskStatus.CANCELLED
                       else TaskEventType.FINISHED)
         self._emit(TaskEvent(event_type, task))

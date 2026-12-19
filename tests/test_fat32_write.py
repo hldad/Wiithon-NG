@@ -673,6 +673,9 @@ def test_chunked_copy_reports_bytes_and_finishes_at_100(tmp_path):
     assert destino.read_bytes() == origen.read_bytes()
     assert vistos
     assert vistos[-1].percent == 100.0
+    assert vistos[-1].bytes_done == origen.stat().st_size
+    assert vistos[-1].bytes_total == origen.stat().st_size
+    assert all(progreso.bytes_done is not None for progreso in vistos)
     assert [progreso.percent for progreso in vistos] == sorted(
         progreso.percent for progreso in vistos)
 

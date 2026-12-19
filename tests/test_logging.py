@@ -5,12 +5,14 @@
 
 import logging
 import os
+import time
 from logging.handlers import RotatingFileHandler
 
 from wiithon_ng.core import config
 from wiithon_ng.core.logging_setup import (
     DEFAULT_LEVEL, LEVEL_ENV, configure_logging, resolve_level,
 )
+from wiithon_ng.services.progress import Progress
 from wiithon_ng.services.tasks import (
     JobKind, Task, TaskManager, Toolchain,
 )
@@ -104,3 +106,59 @@ def test_task_lifecycle_is_logged(fake_tool, caplog):
     assert 'task finished' in caplog.text
     assert 'kind=list' in caplog.text
     assert 'exit=0' in caplog.text
+
+
+def test_finished_task_logs_duration_and_throughput(fake_tool, caplog):
+    caplog.set_level(logging.INFO, logger='wiithon_ng')
+
+    def _handler(cancel_event, on_progress):
+        on_progress(Progress(
+            50.0, 'copy', bytes_done=1024 * 1024,
+            bytes_total=2 * 1024 * 1024))
+        time.sleep(0.05)
+        return None
+
+    manager = TaskManager(
+        Toolchain(wwt=fake_tool('sys.exit(0)\n')), max_workers=1)
+    manager.submit(Task(JobKind.COVER, handler=_handler))
+    assert manager.wait_for_idle(10)
+    manager.shutdown()
+
+    assert 'task finished' in caplog.text
+    assert 'status=done' in caplog.text
+    assert 'duration=' in caplog.text
+    assert 'exit=None' in caplog.text
+    assert 'bytes=1048576' in caplog.text
+    assert 'total=2097152' in caplog.text
+    assert 'MiB/s' in caplog.text
+
+
+def test_cancelled_task_logs_status_duration_and_exit(fake_tool, caplog):
+    caplog.set_level(logging.INFO, logger='wiithon_ng')
+
+    def _handler(cancel_event, on_progress):
+        while not cancel_event.is_set():
+            time.sleep(0.01)
+        return None
+
+    manager = TaskManager(
+        Toolchain(wwt=fake_tool('sys.exit(0)\n')), max_workers=1)
+    tarea = manager.submit(Task(JobKind.COVER, handler=_handler))
+    assert _wait_until(lambda: tarea.started_at is not None)
+    assert manager.cancel(tarea.id)
+    assert manager.wait_for_idle(10)
+    manager.shutdown()
+
+    assert 'task cancelled' in caplog.text
+    assert 'status=cancelled' in caplog.text
+    assert 'duration=' in caplog.text
+    assert 'exit=None' in caplog.text
+
+
+def _wait_until(predicado, timeout=5.0):
+    limite = time.monotonic() + timeout
+    while time.monotonic() < limite:
+        if predicado():
+            return True
+        time.sleep(0.01)
+    return False

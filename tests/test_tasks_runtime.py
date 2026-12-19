@@ -263,3 +263,127 @@ def test_commands_receive_paths_as_single_arguments(fake_tool, tmp_path):
     assert registro.read_text().splitlines() == [
         '-p', '/dev/fake1', '-q', 'settitle', 'RMGE01=%s' % titulo]
     manager.shutdown()
+
+
+# --------------------------------------------------- cross-device switch (T6)
+
+def test_parallel_devices_defaults_to_a_single_worker(fake_tool):
+    manager = TaskManager(Toolchain(wwt=fake_tool('sys.exit(0)\n')))
+    assert manager.parallel_devices is False
+    assert manager.max_workers == 1
+
+
+def test_default_single_worker_serialises_different_partitions(
+        fake_tool, tmp_path):
+    registro = tmp_path / 'log'
+    puerta = tmp_path / 'gate'
+    manager, _ = _manager(
+        fake_tool, _gated_device_tool_body(registro, puerta))
+    primera = manager.submit(Task(JobKind.LIST, ('/dev/a',)))
+    assert _wait_until(lambda: registro.exists())
+    segunda = manager.submit(Task(JobKind.LIST, ('/dev/b',)))
+
+    time.sleep(0.3)
+    assert registro.read_text().splitlines() == ['start /dev/a']
+    assert segunda.started_at is None
+
+    puerta.touch()
+    assert manager.wait_for_idle(10)
+    assert primera.status is TaskStatus.DONE
+    assert segunda.status is TaskStatus.DONE
+    assert registro.read_text().splitlines() == [
+        'start /dev/a', 'end /dev/a', 'start /dev/b', 'end /dev/b']
+    manager.shutdown()
+
+
+def _gated_device_tool_body(registro, puerta):
+    '''Python body shared by the gated helper (fake_tool prepends imports).'''
+    return (
+        'dispositivo = sys.argv[sys.argv.index("-p") + 1]\n'
+        'with open(%r, "a") as f:\n'
+        '    f.write("start %%s\\n" %% dispositivo)\n'
+        'if dispositivo == "/dev/a":\n'
+        '    while not os.path.exists(%r):\n'
+        '        time.sleep(0.01)\n'
+        'with open(%r, "a") as f:\n'
+        '    f.write("end %%s\\n" %% dispositivo)\n'
+        % (str(registro), str(puerta), str(registro)))
+
+
+def test_parallel_devices_runs_different_partitions_concurrently(
+        fake_tool, tmp_path):
+    registro = tmp_path / 'log'
+    puerta = tmp_path / 'gate'
+    manager, _ = _manager(
+        fake_tool, _gated_device_tool_body(registro, puerta),
+        parallel_devices=True)
+    assert manager.max_workers > 1
+
+    primera = manager.submit(Task(JobKind.LIST, ('/dev/a',)))
+    assert _wait_until(lambda: registro.exists())
+    segunda = manager.submit(Task(JobKind.LIST, ('/dev/b',)))
+
+    assert _wait_until(
+        lambda: 'start /dev/b' in registro.read_text().splitlines())
+    assert primera.started_at is not None
+    assert segunda.started_at is not None
+
+    puerta.touch()
+    assert manager.wait_for_idle(10)
+    assert primera.status is TaskStatus.DONE
+    assert segunda.status is TaskStatus.DONE
+    manager.shutdown()
+
+
+def test_parallel_devices_keep_the_same_partition_serial(fake_tool, tmp_path):
+    registro = tmp_path / 'log'
+    manager, _ = _manager(
+        fake_tool,
+        'dispositivo = sys.argv[sys.argv.index("-p") + 1]\n'
+        'with open(%r, "a") as f:\n'
+        '    f.write("start %%s\\n" %% dispositivo)\n'
+        'time.sleep(0.2)\n'
+        'with open(%r, "a") as f:\n'
+        '    f.write("end %%s\\n" %% dispositivo)\n'
+        % (str(registro), str(registro)),
+        parallel_devices=True)
+    primera = manager.submit(Task(JobKind.LIST, ('/dev/same',)))
+    segunda = manager.submit(Task(JobKind.LIST, ('/dev/same',)))
+
+    assert manager.wait_for_idle(10)
+    assert primera.status is TaskStatus.DONE
+    assert segunda.status is TaskStatus.DONE
+    assert registro.read_text().splitlines() == [
+        'start /dev/same', 'end /dev/same',
+        'start /dev/same', 'end /dev/same']
+    manager.shutdown()
+
+
+def test_parallel_devices_isolate_cancellation_and_failure(fake_tool):
+    manager, _ = _manager(
+        fake_tool,
+        'dispositivo = sys.argv[sys.argv.index("-p") + 1]\n'
+        'if dispositivo == "/dev/slow":\n'
+        '    time.sleep(30)\n'
+        'elif dispositivo == "/dev/broken":\n'
+        '    sys.exit(4)\n'
+        'print("ok", flush=True)\n',
+        parallel_devices=True)
+    lenta = manager.submit(Task(JobKind.LIST, ('/dev/slow',)))
+    rota = manager.submit(Task(JobKind.LIST, ('/dev/broken',)))
+    buena = manager.submit(Task(JobKind.LIST, ('/dev/ok',)))
+
+    assert _wait_until(lambda: lenta.started_at is not None)
+    assert _wait_until(lambda: manager.active_count == 3)
+    assert manager.cancel(lenta.id)
+    assert manager.wait_for_idle(10)
+
+    assert lenta.status is TaskStatus.CANCELLED
+    assert rota.status is TaskStatus.FAILED
+    assert rota.returncode == 4
+    assert buena.status is TaskStatus.DONE
+    # A cancelled or failed worker must release its partition for the next job.
+    for device in ('/dev/slow', '/dev/broken', '/dev/ok'):
+        assert manager.locks.try_acquire(device)
+        manager.locks.release(device)
+    manager.shutdown()

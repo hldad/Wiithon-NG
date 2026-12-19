@@ -366,9 +366,16 @@ class MainWindow(QMainWindow):
         self.model = GameTableModel(self, covers=self.covers)
 
         # One worker keeps hardware writes strictly sequential; progress and
-        # cancel events are re-emitted as Qt signals by the bridge.
+        # cancel events are re-emitted as Qt signals by the bridge.  Cross-
+        # device parallelism is opt-in (WIITHON_NG_PARALLEL_DEVICES=1) until
+        # the two-drive hardware acceptance (HW-70) passes; same-partition
+        # jobs stay serialised either way.
+        paralelo = os.environ.get(
+            'WIITHON_NG_PARALLEL_DEVICES', '').strip().lower() in (
+                '1', 'true', 'yes', 'on')
         self.tasks = TaskBridge(
-            TaskManager(Toolchain.from_config(), max_workers=1), self)
+            TaskManager(Toolchain.from_config(),
+                        parallel_devices=paralelo), self)
         self.tasks.taskStarted.connect(self._on_task_started)
         self.tasks.taskProgress.connect(self._on_task_progress)
         self.tasks.taskFinished.connect(self._complete_batch_task)

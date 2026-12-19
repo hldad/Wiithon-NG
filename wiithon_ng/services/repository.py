@@ -2409,7 +2409,9 @@ def _copy_file(origen, destino, cancel_event=None, on_progress=None,
             if on_progress is not None and total > 0:
                 porcentaje = 100.0 * min(
                     1.0, (progress_base + copiado) / float(total))
-                on_progress(Progress(porcentaje, origen))
+                on_progress(Progress(porcentaje, origen,
+                                     bytes_done=progress_base + copiado,
+                                     bytes_total=total))
     except RepositoryCancelled:
         try:
             os.remove(destino)
