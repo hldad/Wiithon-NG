@@ -7,14 +7,14 @@
 > The GTK3 interface was retired in 0.5: `wiithon_ng.py` is the only entry point
 > and the project no longer ships or imports GTK.
 
-## 0. Current status (0.7)
+## 0. Current status (0.7.1)
 
-- Version `0.7` (`doc/REVISION` 6); public documentation is bilingual with
+- Version `0.7.1` (`doc/REVISION` 7); public documentation is bilingual with
   English first: `README.md` (English) and `README_CN.md` (Chinese),
   `CHANGELOG.md` with `### English` / `### 中文` subsections per version, and
   complete English versions ahead of the Chinese text in the `docs/` files.
 - Tests: `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` →
-  **687 passed, 1 skipped** (the skip is `makepkg` being unavailable).
+  **688 passed, 1 skipped** (the skip is `makepkg` being unavailable).
 - The GTK/CLI front-end, the gettext catalogues and the Python 2 packaging are
   gone (`docs/REFACTOR-PLAN.md` phases 1-5). All P0 items are complete; P1 only
   lacks the FAT32 `wbfs/` library UI wiring; P2 still has application style /
@@ -276,7 +276,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   shell, shared layer, tests, build scripts) and asserts that the retired
   `legacy/`, `wiithon_ng_gtk.py`, `recursos/glade/`, `po/`, `debian/`,
   `python2_pkgs/` and `wiithon_extract.sh` are gone and unreferenced.
-- Current expectation: **687 passed, 1 skipped** (no `makepkg`). The skip in
+- Current expectation: **688 passed, 1 skipped** (no `makepkg`). The skip in
   `tests/test_srcinfo.py` really runs on an Arch host with `makepkg`.
 - Known flake: `tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   occasionally fails on loaded/slow machines (race between cancellation and
@@ -437,13 +437,13 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
 > 旧 GTK3 界面已在 0.5 退役：`wiithon_ng.py` 是唯一入口，项目不再随包发布或导入
 > GTK。
 
-## 0. 当前状态（0.7）
+## 0. 当前状态（0.7.1）
 
-- 版本 `0.7`（`doc/REVISION` 6）；对外文档双语、英语为主：`README.md`（英文）与
+- 版本 `0.7.1`（`doc/REVISION` 7）；对外文档双语、英语为主：`README.md`（英文）与
   `README_CN.md`（中文），`CHANGELOG.md` 每个版本分 `### English` / `### 中文`，
   `docs/` 下文档在中文正文前提供英文摘要。
 - 测试：`QT_QPA_PLATFORM=offscreen python3 -m pytest -q`
-  → **687 passed, 1 skipped**（跳过项为环境无 `makepkg`）。
+  → **688 passed, 1 skipped**（跳过项为环境无 `makepkg`）。
 - GTK/CLI 前端、gettext 目录与 Python 2 打包已移除
   （`docs/REFACTOR-PLAN.md` 阶段 1-5）。P0 已全部完成；P1 只剩 FAT32 `wbfs/`
   库的界面接线；P2 剩应用样式/深色模式适配、键盘导航与拖放导入。
@@ -660,7 +660,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
 - `tests/test_no_gtk_in_qt.py` 扫描全仓 Python 源码（Qt 外壳、共享层、测试与构建
   脚本），并断言 `legacy/`、`wiithon_ng_gtk.py`、`recursos/glade/`、`po/`、
   `debian/`、`python2_pkgs/`、`wiithon_extract.sh` 已删除且无人引用。
-- 当前预期：**687 passed, 1 skipped**（无 `makepkg`）。`tests/test_srcinfo.py`
+- 当前预期：**688 passed, 1 skipped**（无 `makepkg`）。`tests/test_srcinfo.py`
   的跳过项在有 `makepkg` 的 Arch 环境会真正执行。
 - 已知偶发：`tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   在满载/慢机器上偶发失败（取消与 worker 出队的竞争），单独运行稳定；

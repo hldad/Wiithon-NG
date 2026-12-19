@@ -100,7 +100,7 @@ for f in scripts/*.sh packaging/debian/build-deb.sh; do
 done
 ```
 
-- Expected result (0.7): `687 passed, 1 skipped` (the skip is the real
+- Expected result (0.7.1): `688 passed, 1 skipped` (the skip is the real
   `.SRCINFO` check when `makepkg` is unavailable).
 - Known flaky test: `tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   may fail under heavy load; rerun in isolation before investigating.
@@ -155,7 +155,7 @@ done
 
 ## Version and release
 
-- Current version: `0.7` (`doc/VERSION` maps revision `6` to `0.7`; see
+- Current version: `0.7.1` (`doc/VERSION` maps revision `7` to `0.7.1`; see
   `doc/REVISION`). Next release: `0.8` (increment by `0.1`).
 - Every push to `main` must ship a release. On top of the latest `main`:
   1. Add the new `## [X] - YYYY-MM-DD` section at the top of `CHANGELOG.md`.

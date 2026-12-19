@@ -1,3 +1,57 @@
+## [0.7.1] - 2026-12-19
+
+### English
+
+#### Fixed
+
+- Partition detection no longer aborts when a mounted FAT volume cannot be
+  listed by the current user. The EFI system partition is mounted `0700` on
+  most distributions (including the GitHub runners), so the strict
+  `<mount>/wbfs` probe raised `PermissionError` and the whole partition list
+  was lost. Detection now checks readability before scanning, skips and logs
+  unreadable mounts, and keeps the remaining drives. Read errors on a readable
+  mount still abort the refresh and roll back the transaction, so a partial
+  listing never prunes stored games.
+
+#### Tests and documentation
+
+- Added regression tests for an unreadable mount (skipped and logged while the
+  remaining library is still detected) and for a readable mount whose `wbfs/`
+  folder cannot be read (still `RepositoryError`). Reverting the fix reproduces
+  the v0.7 CI failure exactly.
+- Updated revision `7` / version `0.7.1`, Arch metadata, bilingual README,
+  roadmap and testing counts (688 tests).
+
+#### Verification
+
+- Full offscreen `pytest -q` → **688 passed, 1 skipped** (`.SRCINFO` check
+  requiring `makepkg`). `compileall`, `make-srcinfo.py --check`,
+  `git diff --check`, shell syntax checks and the headless smoke test passed.
+
+### 中文
+
+#### 修复
+
+- 挂载的 FAT 卷对当前用户不可读时，分区检测不再整体失败。多数发行版（包括
+  GitHub runner）把 EFI 系统分区挂载为 `0700`，严格模式的 `<mount>/wbfs`
+  探测会抛 `PermissionError`，导致整个分区列表丢失。现在检测在读取前检查
+  权限，不可读的挂载点跳过并记录日志，其余磁盘照常保留。可读挂载点上的读取
+  错误仍会中止刷新并回滚事务，避免部分列表删除既有游戏记录。
+
+#### 测试与文档
+
+- 新增回归测试：不可读挂载点被跳过、记录日志且其余库仍被发现；可读挂载点的
+  `wbfs/` 目录不可读时仍抛 `RepositoryError`。去掉修复可精确复现 v0.7 的
+  CI 失败。
+- 更新 revision `7` / 版本 `0.7.1`、Arch 元数据、双语 README、路线图与测试
+  数量（688 个测试）。
+
+#### 验证
+
+- 全量 offscreen `pytest -q` → **688 passed, 1 skipped**（跳过项为需要
+  `makepkg` 的 `.SRCINFO` 检查）。`compileall`、`make-srcinfo.py --check`、
+  `git diff --check`、shell 语法检查与无头冒烟均通过。
+
 ## [0.7] - 2026-12-19
 
 ### English

@@ -14,6 +14,7 @@ versiones = [
                 ("0.5", 4),
                 ("0.6", 5),
                 ("0.7", 6),
+                ("0.7.1", 7),
             ]
 
 def getSTDOUT(comando):

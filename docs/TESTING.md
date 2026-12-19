@@ -48,10 +48,10 @@ make test        # full suite
 make qt-check    # compileall + headless smoke test
 ```
 
-Expected result for 0.7:
+Expected result for 0.7.1:
 
 ```text
-687 passed, 1 skipped
+688 passed, 1 skipped
 ```
 
 - `tests/conftest.py` redirects `HOME`, `WIITHON_NG_HOME` and all XDG variables
@@ -260,10 +260,10 @@ make test        # 全量
 make qt-check    # compileall + 无头冒烟
 ```
 
-当前 0.7 的预期结果：
+当前 0.7.1 的预期结果：
 
 ```text
-687 passed, 1 skipped
+688 passed, 1 skipped
 ```
 
 - `tests/conftest.py` 会把 `HOME` 与 `WIITHON_NG_HOME` 重定向到独立临时目录，
