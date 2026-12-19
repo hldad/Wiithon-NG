@@ -6,7 +6,7 @@ Wiithon-NG 是 GNU/Linux 上的 Wii 备份管理工具：把 ISO/WBFS/WDF 镜像
 FAT32 分区的 `wbfs/` 目录，并管理其中的游戏（重命名、删除、提取、克隆、封面与
 元数据）。
 
-当前版本 **0.7.1**。项目已是单一的 **PySide6** 桌面程序：`wiithon_ng.py` 是唯一
+当前版本 **0.8**。项目已是单一的 **PySide6** 桌面程序：`wiithon_ng.py` 是唯一
 入口，整个项目不再依赖 GTK。旧 GTK3 界面与命令行在 0.5 中退役；共享业务层在
 0.6 迁入 `wiithon_ng/core/`。路线图与剩余工作
 见 [docs/TODO-pyside6.md](docs/TODO-pyside6.md)。
@@ -15,8 +15,10 @@ FAT32 分区的 `wbfs/` 目录，并管理其中的游戏（重命名、删除�
 
 - **分区识别**：WBFS 分区、FAT32 的 `wbfs/` 库、空 FAT32 与未挂载设备；
   侧栏区分状态并提供“格式化为 WBFS”。
-- **游戏管理**：添加 ISO/WBFS/WDF、RAR/7z 压缩包、目录递归导入；重命名标题与
-  IDGAME、删除、提取、格式化（两次确认）。
+- **游戏管理**：添加 ISO/WBFS/WDF、RAR/7z 压缩包、目录递归导入；在 WBFS 分区与
+  FAT32 `wbfs/` 库上均可重命名标题与 IDGAME、删除、提取、格式化（两次确认）。
+- **输入与主题**：键盘导航与快捷键（Delete、F2、Ctrl+E、Ctrl+O、Ctrl+F）、
+  镜像/压缩包/目录拖放导入，以及跟随桌面深浅色的内置浅/深色主题。
 - **批量与迁移**：列表多选、批量删除/提取、批量下载封面、1:1 克隆、克隆全部、
   ISO ↔ WBFS/WDF 转换。
 - **元数据与封面**：GameTDB 封面/光盘图（含 3D 与自定义）、WIITDB 在线下载与
@@ -106,7 +108,7 @@ make libwbfs_binding/wiithon_wrapper unrar-nonfree/wiithon_unrar \
      wiimms-wbfs-tool/wdf2iso wiimms-wbfs-tool/iso2wdf
 
 bash packaging/debian/build-deb.sh \
-  --distro debian --suite trixie --version 0.7.1 --output dist
+  --distro debian --suite trixie --version 0.8 --output dist
 ```
 
 ## 只读资源路径
@@ -152,7 +154,7 @@ make qt-check
 ```
 
 预期结果见 [docs/TESTING.md](docs/TESTING.md)（当前
-`QT_QPA_PLATFORM=offscreen python3 -m pytest -q` 为 `688 passed, 1 skipped`）。
+`QT_QPA_PLATFORM=offscreen python3 -m pytest -q` 为 `736 passed, 1 skipped`）。
 测试会隔离 `HOME` 与 XDG 目录（config/data/cache/state/runtime），不读写真实
 用户目录或旧 `~/.wiithon-ng`，也不依赖 GTK/PyGObject。真实 USB/WBFS/FAT32
 介质上的写操作、取消与失败恢复按
@@ -170,7 +172,7 @@ make qt-check
 ## 版本与发布
 
 - 版本号由 `doc/VERSION`（按 `doc/REVISION` 的修订号映射到版本）与
-  `doc/REVISION` 共同决定，当前为 `0.7.1`（revision `7`）。
+  `doc/REVISION` 共同决定，当前为 `0.8`（revision `8`）。
 - 版本变更记录在 [CHANGELOG.md](CHANGELOG.md)，格式为 Added / Changed / Fixed /
   Removed，最新版本在最上面。
 - 发版步骤：

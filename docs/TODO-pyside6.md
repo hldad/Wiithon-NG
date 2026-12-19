@@ -7,18 +7,18 @@
 > The GTK3 interface was retired in 0.5: `wiithon_ng.py` is the only entry point
 > and the project no longer ships or imports GTK.
 
-## 0. Current status (0.7.1)
+## 0. Current status (0.8)
 
-- Version `0.7.1` (`doc/REVISION` 7); public documentation is bilingual with
+- Version `0.8` (`doc/REVISION` 8); public documentation is bilingual with
   English first: `README.md` (English) and `README_CN.md` (Chinese),
   `CHANGELOG.md` with `### English` / `### 中文` subsections per version, and
   complete English versions ahead of the Chinese text in the `docs/` files.
 - Tests: `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` →
-  **688 passed, 1 skipped** (the skip is `makepkg` being unavailable).
+  **736 passed, 1 skipped** (the skip is `makepkg` being unavailable).
 - The GTK/CLI front-end, the gettext catalogues and the Python 2 packaging are
-  gone (`docs/REFACTOR-PLAN.md` phases 1-5). All P0 items are complete; P1 only
-  lacks the FAT32 `wbfs/` library UI wiring; P2 still has application style /
-  dark-mode adaptation, keyboard navigation and drag-and-drop import.
+  gone (`docs/REFACTOR-PLAN.md` phases 1-5). All P0, P1 and P2 items are
+  complete: FAT32 `wbfs/` library write wiring, light/dark theme adaptation,
+  keyboard navigation/shortcuts and drag-and-drop import shipped in 0.8.
 - Hardware acceptance and a real PKGBUILD install check are still required
   before a release; see §8 and §9.
 
@@ -37,8 +37,9 @@
 
 - Three panes: partition navigation on the left, game list with search in the
   middle, details on the right.
-- Light theme (indigo accent, 8–10px radii, thin borders, generous spacing),
-  Fusion style.
+- Built-in light and dark themes (indigo accent, 8–10px radii, thin borders,
+  generous spacing), Fusion style, following the desktop colour scheme at
+  runtime.
 - The list is the primary view: left-aligned headers, comfortable row height,
   cover thumbnails as row icons.
 - All long-running work happens on background threads and never blocks the UI;
@@ -66,7 +67,7 @@
 | `wiithon_ng/wiitdb_import.py` | GTK-free WIITDB download, validation and import (writes `wiitdb_schema`) |
 | `wiithon_ng/wiitdb_ui.py` | Qt bridge for WIITDB download/import: background worker, phase progress, language/region filters |
 | `wiithon_ng/settings_dialog.py` | Settings dialog, reads and writes the shared `preferencias` table |
-| `wiithon_ng/theme.py` | QSS theme and fonts |
+| `wiithon_ng/theme.py` | Built-in light/dark QSS themes, `colorScheme()`/palette detection, `colorSchemeChanged` listener, KDE/GNOME desktop theme hints and fonts |
 | `wiithon_ng/i18n.py` | Language preference resolution and `QTranslator` loading (follow system / English / Simplified Chinese) |
 | `wiithon_ng/core/` | Shared GTK-free `config`, `util`, `wiitdb_schema`, `xdg_paths` and `paths` (resource-root/version resolution); import as `wiithon_ng.core.*`, with no root-level shims |
 | `wiithon_ng/translations/` | Qt translation source `wiithon_ng_zh_CN.ts` and runtime `wiithon_ng_zh_CN.qm` |
@@ -147,11 +148,14 @@ operations must be transaction-wrapped inside `repository`.
       language/URL/proxy, search engine URLs, colours, RAR options and default
       cover type
 - [x] Startup sorting by `ORDEN_INICIAL` and remembering `idgame_seleccionado`
-- [ ] **FAT32 `wbfs/` library write UI wiring**: the data layer already
+- [x] **FAT32 `wbfs/` library write UI wiring**: the data layer already
       supports add/delete/rename/extract, but the UI shows FAT32 libraries as
       read-only (`FAT32 (wbfs library, read-only)`) and disables the actions;
       enable them, reuse the existing progress/cancel and refresh logic, and add
-      headless tests
+      headless tests — done in 0.8 (`FAT32 (wbfs library)`, add/archive/folder/
+      extract/rename/delete wired through the FAT32 repository helpers, FAT32
+      pre-check, progress/cancel and refresh; `tests/test_fat32_ui.py` and
+      `tests/test_fat32_ui_write.py`)
 
 ### P2 — Enhancements (can be deferred)
 
@@ -164,9 +168,10 @@ operations must be transaction-wrapped inside `repository`.
       are deleted (`docs/REFACTOR-PLAN.md` phase 5)
 - [x] Retire the command line together with the GTK front-end (no CLI is
       planned; every operation runs in the Qt window)
-- [ ] **Application style / dark mode adaptation**: always follow the system
+- [x] **Application style / dark mode adaptation**: always follow the system
       colour scheme and switch between built-in light/dark stylesheets; do not
-      gate custom styling on whether a Qt desktop theme is detected.
+      gate custom styling on whether a Qt desktop theme is detected — done in
+      0.8 (`wiithon_ng/theme.py`, `tests/test_theme.py`).
   - Detect dark mode primarily with Qt 6.5+
     `QGuiApplication.styleHints().colorScheme()` (`Qt.ColorScheme.Dark` means
     dark) and listen to `colorSchemeChanged` to react automatically when the
@@ -193,7 +198,11 @@ operations must be transaction-wrapped inside `repository`.
     then uses the GTK theme appearance). In that setup "a desktop Qt theme is
     configured" is false, yet the app must still respond to dark mode
     correctly.
-- [ ] Keyboard navigation, drag-and-drop import
+- [x] Keyboard navigation, drag-and-drop import — done in 0.8: arrow/Home/End/
+      PageUp/PageDown navigation, Delete/F2/Ctrl+E/Ctrl+O/Ctrl+F shortcuts and
+      drag-and-drop of ISO/WBFS/WDF, RAR/7z archives and folders through the
+      existing add flow with confirmation and error prompts
+      (`tests/test_keyboard_dnd.py`)
 
 Common acceptance criteria: no abnormal exit; empty state without WBFS
 hardware; confirmations and failure messages for write operations; no QThread
@@ -276,7 +285,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   shell, shared layer, tests, build scripts) and asserts that the retired
   `legacy/`, `wiithon_ng_gtk.py`, `recursos/glade/`, `po/`, `debian/`,
   `python2_pkgs/` and `wiithon_extract.sh` are gone and unreferenced.
-- Current expectation: **688 passed, 1 skipped** (no `makepkg`). The skip in
+- Current expectation: **736 passed, 1 skipped** (no `makepkg`). The skip in
   `tests/test_srcinfo.py` really runs on an Arch host with `makepkg`.
 - Known flake: `tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   occasionally fails on loaded/slow machines (race between cancellation and
@@ -311,18 +320,14 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
 
 ## 8. Open items and next steps
 
-1. **FAT32 `wbfs/` UI wiring** (P1): lift the sidebar "read-only" restriction,
-   wire add/delete/rename/extract, add headless tests and zh_CN strings.
-2. **Application style / dark-mode adaptation, keyboard navigation,
-   drag-and-drop import** (P2).
-3. **Real PKGBUILD install check**: the layout test only simulates the
+1. **Real PKGBUILD install check**: the layout test only simulates the
    `install` rules; before release, install on an Arch host and confirm
    `QTranslator` loads
    `/usr/share/wiithon-ng/wiithon_ng/translations/*.qm`.
-4. **Hardware acceptance**: follow `docs/ACCEPTANCE-hardware.md` on real
+2. **Hardware acceptance**: follow `docs/ACCEPTANCE-hardware.md` on real
    WBFS/FAT32 media for add, delete, rename, extract, format and the
    cancellation/failure/out-of-space scenarios.
-5. **Flaky test**: `test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
+3. **Flaky test**: `test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
    fails sporadically under load; the task layer must fix the race.
 
 ## 9. Known risks
@@ -345,8 +350,10 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   are `0.0;@;0.0;@;0.0` and the Qt side accepts records with missing fields.
 - The FAT32 `wbfs/` layout (`<mountpoint>/wbfs/<game>/*.wbfs`) is detected by
   `repository.detect_wbfs_folders()` from the mount table and scanned into the
-  database; the data layer supports writes for this layout, but the UI still
-  treats FAT32 libraries as read-only (see §5 P1).
+  database; the UI now wires its writes through the FAT32 repository helpers
+  (0.8), but real-device FAT32 writes still need hardware acceptance. Format
+  remains offered for mounted FAT32 libraries and is destructive, so the double
+  confirmation stays mandatory.
 - Empty FAT32 detection only covers `vfat`/`msdos`/`fat`; exFAT and NTFS are
   never formatting targets. `wiithon_autodetectar_fat32.sh` enumerates
   `/proc/partitions` only and falls back to the mount table in
@@ -437,16 +444,16 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
 > 旧 GTK3 界面已在 0.5 退役：`wiithon_ng.py` 是唯一入口，项目不再随包发布或导入
 > GTK。
 
-## 0. 当前状态（0.7.1）
+## 0. 当前状态（0.8）
 
-- 版本 `0.7.1`（`doc/REVISION` 7）；对外文档双语、英语为主：`README.md`（英文）与
+- 版本 `0.8`（`doc/REVISION` 8）；对外文档双语、英语为主：`README.md`（英文）与
   `README_CN.md`（中文），`CHANGELOG.md` 每个版本分 `### English` / `### 中文`，
   `docs/` 下文档在中文正文前提供英文摘要。
 - 测试：`QT_QPA_PLATFORM=offscreen python3 -m pytest -q`
-  → **688 passed, 1 skipped**（跳过项为环境无 `makepkg`）。
+  → **736 passed, 1 skipped**（跳过项为环境无 `makepkg`）。
 - GTK/CLI 前端、gettext 目录与 Python 2 打包已移除
-  （`docs/REFACTOR-PLAN.md` 阶段 1-5）。P0 已全部完成；P1 只剩 FAT32 `wbfs/`
-  库的界面接线；P2 剩应用样式/深色模式适配、键盘导航与拖放导入。
+  （`docs/REFACTOR-PLAN.md` 阶段 1-5）。P0、P1、P2 已全部完成：FAT32 `wbfs/`
+  库写操作接线、浅/深色主题适配、键盘导航/快捷键与拖放导入均已在 0.8 落地。
 - 发布前仍需真机验收与 PKGBUILD 实体安装验证，见 §8、§9。
 
 ## 1. 目标
@@ -459,7 +466,8 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
 ## 2. 现代 UI 方向
 
 - 三栏：左侧分区导航，中间游戏列表 + 搜索，右侧详情。
-- 浅色主题（indigo 强调色、8–10px 圆角、细边框、充足留白），Fusion 风格。
+- 内置浅色/深色两套主题（indigo 强调色、8–10px 圆角、细边框、充足留白），
+  Fusion 风格，运行时跟随桌面深浅色。
 - 列表为主视图：表头左对齐、行高适中、封面缩略图作为行图标。
 - 耗时操作全部后台线程，UI 不阻塞；状态栏常驻计数与操作反馈。
 - 空状态必须给出原因与下一步动作（扫描 / 清除搜索）。
@@ -484,7 +492,7 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
 | `wiithon_ng/wiitdb_import.py` | GTK-free 的 WIITDB 下载、校验与导入（写 `wiitdb_schema`） |
 | `wiithon_ng/wiitdb_ui.py` | WIITDB 下载/导入的 Qt 桥：后台 worker、阶段进度、语言/区域筛选 |
 | `wiithon_ng/settings_dialog.py` | 设置对话框，读写共享 `preferencias` 表 |
-| `wiithon_ng/theme.py` | QSS 主题与字体 |
+| `wiithon_ng/theme.py` | 内置浅/深色 QSS 主题、`colorScheme()`/调色板检测、`colorSchemeChanged` 监听、KDE/GNOME 桌面主题提示与字体 |
 | `wiithon_ng/i18n.py` | 语言偏好解析与 `QTranslator` 装载（跟随系统 / English / 简体中文） |
 | `wiithon_ng/core/` | 共享的无 GTK `config`、`util`、`wiitdb_schema`、`xdg_paths` 与 `paths`（资源根/版本解析）；统一使用 `wiithon_ng.core.*`，不保留根目录转发模块 |
 | `wiithon_ng/translations/` | Qt 翻译源 `wiithon_ng_zh_CN.ts` 与运行时 `wiithon_ng_zh_CN.qm` |
@@ -554,9 +562,12 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
 - [x] 设置补齐封面/磁盘图尺寸与 provider、WiiTDB 语言/URL/代理、搜索引擎 URL、
       颜色、RAR 选项与默认封面类型
 - [x] 启动应用 `ORDEN_INICIAL` 排序并记住 `idgame_seleccionado`
-- [ ] **FAT32 `wbfs/` 库写操作界面接线**：数据层已支持添加/删除/重命名/提取，
+- [x] **FAT32 `wbfs/` 库写操作界面接线**：数据层已支持添加/删除/重命名/提取，
       界面仍把 FAT32 库显示为只读（`FAT32 (wbfs library, read-only)`）并禁用
-      相关动作；需要放开动作、沿用现有进度/取消与刷新逻辑，并补无头测试
+      相关动作；需要放开动作、沿用现有进度/取消与刷新逻辑，并补无头测试——
+      已在 0.8 完成（`FAT32 (wbfs library)`，添加/压缩包/目录/提取/重命名/删除
+      接入 FAT32 repository 辅助函数、FAT32 预检、进度/取消与刷新；
+      `tests/test_fat32_ui.py` 与 `tests/test_fat32_ui_write.py`）
 
 ### P2 — 增强（可延后）
 
@@ -567,8 +578,9 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
       `recursos/glade/`、`po/` 与旧 `debian/` 树均已删除
       （`docs/REFACTOR-PLAN.md` 阶段 5）
 - [x] 命令行随 GTK 前端一起退役（不再计划 CLI，所有操作都在 Qt 窗口内完成）
-- [ ] **应用样式/深色模式适配**：始终跟随系统深浅色，在内置的浅色/深色两套
-      样式表之间切换；不要把“是否检测到 Qt 桌面主题”作为启用自定义样式的前提。
+- [x] **应用样式/深色模式适配**：始终跟随系统深浅色，在内置的浅色/深色两套
+      样式表之间切换；不要把“是否检测到 Qt 桌面主题”作为启用自定义样式的前提——
+      已在 0.8 完成（`wiithon_ng/theme.py`、`tests/test_theme.py`）。
   - 深色检测优先使用 Qt 6.5+ 的
     `QGuiApplication.styleHints().colorScheme()`（`Qt.ColorScheme.Dark` 即深色），
     并监听 `colorSchemeChanged` 信号，在系统切换深浅色时自动响应。注意部分 Linux
@@ -587,7 +599,10 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
   - 边界提醒：一台机器可能同时安装 Qt 与 GTK 主题配置，
     `QT_QPA_PLATFORMTHEME` 也可能指向 GTK 插件（Qt 应用使用 GTK 主题外观）；
     此时“桌面配置了 Qt 主题”并不成立，但应用仍应正确响应深色模式。
-- [ ] 键盘导航、拖放导入
+- [x] 键盘导航、拖放导入——已在 0.8 完成：方向键/Home/End/PageUp/PageDown
+      导航，Delete/F2/Ctrl+E/Ctrl+O/Ctrl+F 快捷键，以及 ISO/WBFS/WDF、RAR/7z
+      压缩包与目录拖放走现有添加流程并带确认与错误提示
+      （`tests/test_keyboard_dnd.py`）
 
 验收通用标准：无异常退出；无 WBFS 硬件时显示空状态；写操作有确认与失败提示；
 线程结束后无 QThread 警告；`compileall` 与冒烟脚本通过。
@@ -660,7 +675,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
 - `tests/test_no_gtk_in_qt.py` 扫描全仓 Python 源码（Qt 外壳、共享层、测试与构建
   脚本），并断言 `legacy/`、`wiithon_ng_gtk.py`、`recursos/glade/`、`po/`、
   `debian/`、`python2_pkgs/`、`wiithon_extract.sh` 已删除且无人引用。
-- 当前预期：**688 passed, 1 skipped**（无 `makepkg`）。`tests/test_srcinfo.py`
+- 当前预期：**736 passed, 1 skipped**（无 `makepkg`）。`tests/test_srcinfo.py`
   的跳过项在有 `makepkg` 的 Arch 环境会真正执行。
 - 已知偶发：`tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   在满载/慢机器上偶发失败（取消与 worker 出队的竞争），单独运行稳定；
@@ -688,15 +703,12 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
 
 ## 8. 未完成项与下一步
 
-1. **FAT32 `wbfs/` 界面接线**（P1）：放开侧栏“只读”限制，接添加/删除/重命名/
-   提取，补无头测试与 zh_CN 文案。
-2. **应用样式/深色模式适配、键盘导航、拖放导入**（P2）。
-3. **PKGBUILD 实体安装验证**：安装布局测试只模拟 `install` 规则，发布前需在
+1. **PKGBUILD 实体安装验证**：安装布局测试只模拟 `install` 规则，发布前需在
    Arch 环境实际安装并确认 `QTranslator` 能加载
    `/usr/share/wiithon-ng/wiithon_ng/translations/*.qm`。
-4. **真机验收**：按 `docs/ACCEPTANCE-hardware.md` 在真实 WBFS/FAT32 介质上跑
+2. **真机验收**：按 `docs/ACCEPTANCE-hardware.md` 在真实 WBFS/FAT32 介质上跑
    添加、删除、重命名、提取、格式化与取消/失败/空间不足场景。
-5. **偶发测试**：`test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
+3. **偶发测试**：`test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
    在满载时偶发失败，需任务层修复竞争。
 
 ## 9. 已知风险
@@ -714,8 +726,9 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   最后才是系统安装路径；`df` 失败时空间
   字段输出 `0.0;@;0.0;@;0.0`，Qt 侧接受缺字段记录。
 - FAT32 `wbfs/` 布局（`<挂载点>/wbfs/<游戏>/*.wbfs`）由
-  `repository.detect_wbfs_folders()` 走挂载表识别并扫描入库；数据层写操作已支持
-  该布局，但界面仍把 FAT32 库当只读（见 §5 P1 未完成项）。
+  `repository.detect_wbfs_folders()` 走挂载表识别并扫描入库；界面已在 0.8 通过
+  FAT32 repository 辅助函数接入写操作，但真实介质上的 FAT32 写操作仍需真机验收。
+  已挂载的 FAT32 库仍可被格式化为 WBFS（破坏性操作），二次确认必须保留。
 - 空 FAT32 识别只覆盖 `vfat`/`msdos`/`fat`；exFAT、NTFS 不会作为格式化目标。
   `wiithon_autodetectar_fat32.sh` 只按 `/proc/partitions` 枚举，容器/无
   `/proc/partitions` 时依赖挂载表回退；未挂载且 sysfs 无 `removable` 标志的

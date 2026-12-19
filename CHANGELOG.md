@@ -1,3 +1,101 @@
+## [0.8] - 2026-12-19
+
+### English
+
+#### Added
+
+- FAT32 `wbfs/` library write UI wiring: the sidebar now labels these drives
+  `FAT32 (wbfs library)` instead of read-only and enables add image/archive/
+  folder, extract, rename and delete. Adds, extracts and batch deletes on
+  FAT32 run through the repository handlers (`add_game`, `extract_game`,
+  `delete_game`) on the shared task queue, keeping progress, cancellation,
+  error reporting and refresh/selection restore; adds use the FAT32 pre-check
+  (`fat32_add_target`) and WDF extraction is refused. Clone/clone-all remain
+  WBFS-source only and the destructive format confirmation is unchanged.
+- Application style and dark-mode adaptation: `theme.py` ships built-in light
+  and dark stylesheets and always applies one according to
+  `QGuiApplication.styleHints().colorScheme()`, falling back to a `QPalette`
+  `Window`/`WindowText` brightness comparison when desktops always report
+  `Light`/`Unknown`. It listens to `colorSchemeChanged` and re-applies the
+  sheet live. Explicit desktop theme hints are only used to fine-tune colours
+  (KDE `kdeglobals` `ColorScheme`/accent or `org.kde.GlobalSettings.readEntry`;
+  GNOME D-Bus `org.gnome.desktop.interface` `color-scheme` with portal
+  fallback); `QT_QPA_PLATFORMTHEME` never gates custom styling, including the
+  Qt+GTK-configs with a GTK platform-theme plugin edge case.
+- Keyboard navigation and drag-and-drop import: arrow/Home/End/PageUp/PageDown
+  row navigation and Delete, F2, Ctrl+E, Ctrl+O and Ctrl+F shortcuts. Dropping
+  ISO/WBFS/WDF images, RAR/7z archives or folders onto the window/list reuses
+  the add flow with a target check, one confirmation, pre-check warnings,
+  unsupported/missing-file errors, task progress and a dropped-add summary.
+- The search box moved from the toolbar to the list header so it stays visible
+  at the default window width and `Ctrl+F` can focus/select it reliably.
+- Simplified Chinese translations for the new FAT32, dropped-add and error
+  strings; `.ts`/`.qm` regenerated.
+
+#### Tests and documentation
+
+- Added `tests/test_fat32_ui_write.py` (FAT32 add/extract/delete/rename/
+  archive/folder wiring, progress/cancel/failure, pre-check), `tests/test_theme.py`
+  (colour-scheme priority, palette fallback, live listener, KDE/GNOME hints,
+  built-in sheets, GTK platform-theme edge case) and
+  `tests/test_keyboard_dnd.py` (keyboard navigation/shortcuts and drop flows);
+  updated the FAT32 UI/action expectations in the existing suites.
+- Updated bilingual `docs/TODO-pyside6.md` (P1/P2 checked off, status 0.8),
+  `docs/TESTING.md` (736 passed, 1 skipped and new test coverage),
+  `docs/ACCEPTANCE-hardware.md` (FAT32 libraries writable, HW-04/HW-47),
+  README/README_CN, AGENTS, revision `8` / version `0.8` and Arch metadata.
+
+#### Verification
+
+- Full offscreen `pytest -q` → **736 passed, 1 skipped** (`.SRCINFO` check
+  requiring `makepkg`). `compileall`, `make-srcinfo.py --check`, shell syntax
+  checks and the isolated headless smoke test passed.
+
+### 中文
+
+#### 新增
+
+- FAT32 `wbfs/` 库写操作界面接线：侧栏改为显示 `FAT32 (wbfs library)`（不再
+  标记只读），并启用添加镜像/压缩包/目录、提取、重命名与删除。FAT32 上的
+  添加、提取与批量删除通过共享任务队列的 repository handler（`add_game`、
+  `extract_game`、`delete_game`）执行，保留进度、取消、错误提示与刷新/选中
+  恢复；添加走 FAT32 预检（`fat32_add_target`），WDF 提取会被拒绝。克隆/
+  克隆全部仍仅限 WBFS 源，破坏性格式化的二次确认保持不变。
+- 应用样式与深色模式适配：`theme.py` 内置浅色/深色两套样式表，始终按
+  `QGuiApplication.styleHints().colorScheme()` 选择，并在桌面始终返回
+  `Light`/`Unknown` 时用 `QPalette` 的 `Window`/`WindowText` 亮度比较兜底；
+  监听 `colorSchemeChanged` 实时重新应用。明确的桌面主题提示仅用于微调颜色
+  （KDE `kdeglobals` 的 `ColorScheme`/强调色或 `org.kde.GlobalSettings.readEntry`；
+  GNOME D-Bus `org.gnome.desktop.interface` 的 `color-scheme` 及 portal 回退）；
+  `QT_QPA_PLATFORMTHEME` 不作为启用自定义样式的前提，覆盖 Qt 与 GTK 主题配置
+  共存且平台主题指向 GTK 插件的边界场景。
+- 键盘导航与拖放导入：支持方向键/Home/End/PageUp/PageDown 行导航，以及
+  Delete、F2、Ctrl+E、Ctrl+O、Ctrl+F 快捷键。将 ISO/WBFS/WDF 镜像、RAR/7z
+  压缩包或目录拖放到窗口/列表时复用现有添加流程，带目标校验、一次确认、预检
+  警告、不支持/缺失文件错误、任务进度与拖放添加汇总。
+- 搜索框从工具栏移到列表标题栏，默认窗口宽度下保持可见，`Ctrl+F` 可可靠聚焦
+  并全选。
+- 为新增 FAT32、拖放添加与错误提示文案补充简体中文翻译，并重新生成
+  `.ts`/`.qm`。
+
+#### 测试与文档
+
+- 新增 `tests/test_fat32_ui_write.py`（FAT32 添加/提取/删除/重命名/压缩包/
+  目录接线、进度/取消/失败与预检）、`tests/test_theme.py`（深浅色优先级、
+  调色板兜底、实时监听、KDE/GNOME 提示、内置样式表、GTK 平台主题边界）与
+  `tests/test_keyboard_dnd.py`（键盘导航/快捷键与拖放流程）；同步更新现有
+  用例中的 FAT32 界面/动作预期。
+- 更新双语 `docs/TODO-pyside6.md`（P1/P2 勾选完成、状态 0.8）、
+  `docs/TESTING.md`（736 passed, 1 skipped 与新增覆盖）、
+  `docs/ACCEPTANCE-hardware.md`（FAT32 库可写、HW-04/HW-47）、
+  README/README_CN、AGENTS、revision `8` / 版本 `0.8` 与 Arch 元数据。
+
+#### 验证
+
+- 全量 offscreen `pytest -q` → **736 passed, 1 skipped**（跳过项为需要
+  `makepkg` 的 `.SRCINFO` 检查）。`compileall`、`make-srcinfo.py --check`、
+  shell 语法检查与隔离环境无头冒烟均通过。
+
 ## [0.7.1] - 2026-12-19
 
 ### English

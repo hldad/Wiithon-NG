@@ -48,10 +48,10 @@ make test        # full suite
 make qt-check    # compileall + headless smoke test
 ```
 
-Expected result for 0.7.1:
+Expected result for 0.8:
 
 ```text
-688 passed, 1 skipped
+736 passed, 1 skipped
 ```
 
 - `tests/conftest.py` redirects `HOME`, `WIITHON_NG_HOME` and all XDG variables
@@ -137,13 +137,34 @@ Additionally:
   supported format pairs and covers confirmation and cancellation, pre-check
   and execution failures, and the actual output path on success.
 - `tests/test_fat32_ui.py`: empty FAT32 wiring — the sidebar distinguishes empty
-  FAT32, existing read-only `wbfs/` libraries and unmounted devices (unmounted
-  entries are not selectable); add/delete/rename/extract/clone and the details
-  buttons stay disabled on empty FAT32 while format is enabled; both format
-  confirmations can be cancelled, confirming calls
-  `repository.format_partition`, shows a progress dialog, Cancel stops the
-  tool, and success refreshes and switches the sidebar to the new WBFS
-  partition; key zh_CN strings are translated.
+  FAT32, existing writable `wbfs/` libraries and unmounted devices (unmounted
+  entries are not selectable); FAT32 libraries enable add/archive/folder/
+  extract/rename/delete and the details buttons while clone/clone-all stay
+  disabled; on empty FAT32 those game actions and details buttons stay
+  disabled while format is enabled; both format confirmations can be cancelled,
+  confirming calls `repository.format_partition`, shows a progress dialog,
+  Cancel stops the tool, and success refreshes and switches the sidebar to the
+  new WBFS partition; key zh_CN strings are translated.
+- `tests/test_fat32_ui_write.py`: FAT32 `wbfs/` write UI wiring — add, folder
+  add, archive add, single/batch extract and batch delete on a FAT32 library
+  route through `repository.add_game`/`extract_game`/`delete_game` (handlers on
+  the shared task queue), keep progress, cancellation and failure reporting,
+  use the FAT32 add pre-check (`fat32_add_target`), refuse WDF extraction, and
+  rename goes through `repository.rename_title`/`rename_idgame`; refresh and
+  selection restore are asserted.
+- `tests/test_theme.py`: light/dark adaptation — `colorScheme()` Dark/Light/
+  Unknown priority, QPalette `Window`/`WindowText` brightness fallback, the
+  `colorSchemeChanged` listener and single-listener idempotence, built-in light
+  and dark stylesheets, KDE `kdeglobals` `ColorScheme`/accent parsing, GNOME
+  D-Bus `color-scheme` property and portal fallback, `QT_QPA_PLATFORMTHEME`
+  not gating styling, and the Qt+GTK theme configs with a GTK platform-theme
+  plugin edge case.
+- `tests/test_keyboard_dnd.py`: keyboard and drag-and-drop — arrow/Home/End/
+  PageUp/PageDown row navigation, Delete/F2/Ctrl+E/Ctrl+O/Ctrl+F shortcuts,
+  drag-enter filtering and viewport drop handling, and drops of images,
+  folders, archives and unsupported files with confirmation, pre-check
+  warnings/errors, missing-target and missing-extractor errors, summary and
+  refresh.
 - `tests/test_detect_paths.py`: detection-chain regression — `wbfs/` directory
   layout, mount points with spaces/quotes and detection script paths,
   partition records without space data, `WIITHON_NG_WRAPPER` propagation.
@@ -260,10 +281,10 @@ make test        # 全量
 make qt-check    # compileall + 无头冒烟
 ```
 
-当前 0.7.1 的预期结果：
+当前 0.8 的预期结果：
 
 ```text
-688 passed, 1 skipped
+736 passed, 1 skipped
 ```
 
 - `tests/conftest.py` 会把 `HOME` 与 `WIITHON_NG_HOME` 重定向到独立临时目录，
@@ -331,11 +352,27 @@ workflow `build-packages.yml` 保持独立，不在 CI 中构建包。
   分区与 wrapper 可用性启用，目标选择、确认/取消、进度与取消、成功后刷新
   目标分区并恢复克隆游戏选中；转换只提供受支持的格式对，覆盖确认与取消、
   预检/执行失败提示、成功显示实际输出路径。
-- `tests/test_fat32_ui.py`：空 FAT32 界面接线——侧栏区分空 FAT32、已有
-  `wbfs/` 只读库与未挂载设备（未挂载条目不可选）；空 FAT32 上添加/删除/
-  重命名/提取/克隆与详情按钮保持禁用而格式化启用；格式化两次确认均可取消，
-  确认后调用 `repository.format_partition`、显示进度框、Cancel 停止工具，
-  成功后刷新并把侧栏切到新的 WBFS 分区；zh_CN 关键文案有翻译。
+- `tests/test_fat32_ui.py`：空 FAT32 界面接线——侧栏区分空 FAT32、已有可写
+  `wbfs/` 库与未挂载设备（未挂载条目不可选）；FAT32 库启用添加/压缩包/目录/
+  提取/重命名/删除与详情按钮，克隆/克隆全部保持禁用；空 FAT32 上这些游戏动作
+  与详情按钮保持禁用而格式化启用；格式化两次确认均可取消，确认后调用
+  `repository.format_partition`、显示进度框、Cancel 停止工具，成功后刷新并把
+  侧栏切到新的 WBFS 分区；zh_CN 关键文案有翻译。
+- `tests/test_fat32_ui_write.py`：FAT32 `wbfs/` 写操作界面接线——在 FAT32 库上
+  添加、目录添加、压缩包添加、单条/批量提取与批量删除均经共享任务队列的
+  handler 调用 `repository.add_game`/`extract_game`/`delete_game`，保留进度、
+  取消与失败提示，添加预检走 `fat32_add_target`，拒绝 WDF 提取；重命名走
+  `repository.rename_title`/`rename_idgame`；断言刷新与选中恢复。
+- `tests/test_theme.py`：浅/深色适配——`colorScheme()` Dark/Light/Unknown 优先
+  级、`QPalette` 的 `Window`/`WindowText` 亮度兜底、`colorSchemeChanged` 监听
+  与重复注册幂等、内置浅/深两套样式表、KDE `kdeglobals` 的
+  `ColorScheme`/强调色解析、GNOME D-Bus `color-scheme` 属性与 portal 回退、
+  `QT_QPA_PLATFORMTHEME` 不作为启用自定义样式前提，以及 Qt 与 GTK 主题配置
+  共存且平台主题指向 GTK 插件的边界场景。
+- `tests/test_keyboard_dnd.py`：键盘与拖放——方向键/Home/End/PageUp/PageDown
+  行导航、Delete/F2/Ctrl+E/Ctrl+O/Ctrl+F 快捷键、拖入过滤与视图拖放处理，
+  以及镜像、目录、压缩包与不支持文件的拖放：确认框、预检警告/错误、无目标
+  分区与无解包工具错误、汇总与刷新。
 - `tests/test_detect_paths.py`：检测链路回归——`wbfs/` 目录布局、含空格/引号
   的挂载点与检测脚本路径、缺空间数据的分区记录、`WIITHON_NG_WRAPPER` 传递。
 - `tests/test_tasks_*.py`、`tests/test_progress.py`、`tests/test_device.py`：

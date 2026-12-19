@@ -7,7 +7,7 @@ to a WBFS partition or to the `wbfs/` directory of a FAT32 partition, and
 manages the games stored there (rename, delete, extract, clone, covers and
 metadata).
 
-Current version **0.7.1**. The application is a single **PySide6** desktop
+Current version **0.8**. The application is a single **PySide6** desktop
 program: `wiithon_ng.py` is the only entry point and nothing in the project
 depends on GTK. The GTK3 interface and the old command line were retired in
 0.5; the shared business layer moved to `wiithon_ng/core/` in 0.6. The roadmap
@@ -20,8 +20,11 @@ and remaining work are tracked in
   FAT32 volumes and unmounted devices; the sidebar shows the state of each one
   and offers "Format as WBFS".
 - **Game management**: add ISO/WBFS/WDF images, RAR/7z archives, recursive
-  directory import; rename title and IDGAME, delete, extract, format (two
-  confirmations).
+  directory import; rename title and IDGAME, delete, extract and format (two
+  confirmations) on WBFS partitions and FAT32 `wbfs/` libraries alike.
+- **Input and theme**: keyboard navigation and shortcuts (Delete, F2, Ctrl+E,
+  Ctrl+O, Ctrl+F), drag-and-drop import of images, archives and folders, and
+  built-in light/dark themes that follow the desktop colour scheme.
 - **Batch and migration**: multi-selection in the list, batch delete/extract,
   batch cover download, 1:1 clone, clone all, ISO ↔ WBFS/WDF conversion.
 - **Metadata and covers**: GameTDB covers/disc images (including 3D and custom
@@ -119,7 +122,7 @@ make libwbfs_binding/wiithon_wrapper unrar-nonfree/wiithon_unrar \
      wiimms-wbfs-tool/wdf2iso wiimms-wbfs-tool/iso2wdf
 
 bash packaging/debian/build-deb.sh \
-  --distro debian --suite trixie --version 0.7.1 --output dist
+  --distro debian --suite trixie --version 0.8 --output dist
 ```
 
 ## Read-only resource paths
@@ -170,7 +173,7 @@ make qt-check
 
 Expected results are documented in [docs/TESTING.md](docs/TESTING.md)
 (currently `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` reports
-`688 passed, 1 skipped`). The tests isolate `HOME` and the XDG directories
+`736 passed, 1 skipped`). The tests isolate `HOME` and the XDG directories
 (config/data/cache/state/runtime), so they never read or write the real user
 directories or the old `~/.wiithon-ng`; they also run without GTK/PyGObject.
 Write operations, cancellation and failure recovery on real USB/WBFS/FAT32 media
@@ -193,7 +196,7 @@ are verified manually according to
 
 - The version is derived from `doc/VERSION` (which maps the revision number in
   `doc/REVISION` to a version) together with `doc/REVISION`; the current one is
-  `0.7.1` (revision `7`).
+  `0.8` (revision `8`).
 - Version changes are recorded in [CHANGELOG.md](CHANGELOG.md) with Added /
   Changed / Fixed / Removed sections, newest version first.
 - Release steps:

@@ -36,7 +36,7 @@ Prepare and label the following media; **all data must be disposable**:
 | Label | Medium | Purpose |
 | --- | --- | --- |
 | A | WBFS partition, ≥ 8 GB, two pre-installed deletable games, ≥ 2 GB free | Add, delete, rename, extract |
-| B | FAT32 partition with `<mountpoint>/wbfs/<game>/*.wbfs` (USB Loader layout), at least one game | FAT32 read-only detection, format refusal/destructive check |
+| B | FAT32 partition with `<mountpoint>/wbfs/<game>/*.wbfs` (USB Loader layout), at least one game | FAT32 library detection and write operations (add/delete/rename/extract), destructive format check |
 | C | FAT32 partition with at least one disposable `.wbfs` file under `wbfs/`, ≥ 8 GB | Destructive case for successful formatting |
 | D | Writable directory/partition, ≥ 4.48 GiB free (4693504 KiB) | Successful ISO extraction case |
 | E | Writable directory/partition, < 4.48 GiB free | ISO extraction out-of-space case |
@@ -48,9 +48,10 @@ Notes:
   appear in the sidebar, so it cannot be formatted from this UI.
 - Formatting wipes **all** files on the partition, including files outside the
   Wiithon-NG library; medium C must be a dedicated test device.
-- The FAT32 `wbfs/` layout is currently a read-only library: add, delete, rename
-  and extract must stay disabled; the format button can convert FAT32 to WBFS
-  but destroys that directory.
+- The FAT32 `wbfs/` layout is a writable library: add, delete, rename and
+  extract are enabled and go through the FAT32 repository helpers; the format
+  button can convert FAT32 to WBFS but destroys that directory, so keep the
+  double confirmation.
 - Prepare one valid ISO (with at least one large file), one WBFS and one WDF
   image, plus a file with an `.iso`/`.wbfs` extension but invalid content.
 - Snapshot the database file (default
@@ -61,15 +62,15 @@ Notes:
   default to `~/.local/state/wiithon-ng/logs/`; the old `~/.wiithon-ng` is not
   migrated automatically.
 
-## 2. Startup, detection and read-only state
+## 2. Startup, detection and action state
 
 | ID | Step | Expected result | Result |
 | --- | --- | --- | --- |
-| HW-00 | From the installed package (Arch/deb or `make install`), unset `WIITHON_NG_FILES` and start the UI; optionally inspect `config.WIITHON_FILES`, `config.SCRIPTS_DIR` and `util.getVersionRevision()` with `PYTHONPATH` pointing at the installed app | `WIITHON_FILES` is `/usr/share/wiithon-ng` (or the chosen prefix), scripts resolve under `scripts/`, bundled covers/version data load, and the title/status report 0.7.1; no import of a removed root `config.py` occurs | ☐ |
+| HW-00 | From the installed package (Arch/deb or `make install`), unset `WIITHON_NG_FILES` and start the UI; optionally inspect `config.WIITHON_FILES`, `config.SCRIPTS_DIR` and `util.getVersionRevision()` with `PYTHONPATH` pointing at the installed app | `WIITHON_FILES` is `/usr/share/wiithon-ng` (or the chosen prefix), scripts resolve under `scripts/`, bundled covers/version data load, and the title/status report 0.8; no import of a removed root `config.py` occurs | ☐ |
 | HW-01 | Insert A and B, start `python3 wiithon_ng.py` | Main window shows; sidebar lists both partitions with capacity; A shows its games, B shows the games inside `wbfs/`; status bar counts are correct; no abnormal log | ☐ |
 | HW-02 | Start with no Wii partition, then rescan | Empty state "No WBFS partition found"; no crash; the existing library is not wiped | ☐ |
 | HW-03 | Select A, check menu/toolbar/details buttons | Add, extract, rename, delete enabled; format disabled (not supported for WBFS) | ☐ |
-| HW-04 | Select B, check menu/toolbar/details buttons | Add, extract, rename, delete disabled; format enabled | ☐ |
+| HW-04 | Select B, check menu/toolbar/details buttons | Add (image/archive/folder), extract, rename and delete enabled; clone/clone-all disabled (WBFS source only); format enabled; sidebar label shows `FAT32 (wbfs library)` without "read-only" | ☐ |
 | HW-05 | Unplug A and refresh (B still inserted) | No crash; A records are pruned per the current sync policy while B is kept; after reinserting A and refreshing the games return. Unplug everything and refresh: existing library records are not wiped | ☐ |
 | HW-05a | On disposable test media, make the FAT32 `wbfs/` root or one game subdirectory unreadable (permissions/removal during scan), then refresh | Refresh fails with the directory path; the previous game rows and current list remain, with no partial deletion; restore access and refresh successfully | ☐ |
 | HW-06 | Restart the application | Partition selection, game list, rename and delete results persist; no duplicates after refresh | ☐ |
@@ -121,7 +122,7 @@ Notes:
 | HW-44 | Extract an ISO to E (< 4.48 GiB free) | Immediately reports "Not enough space to extract the ISO"; no progress dialog; no file created | ☐ |
 | HW-45 | Press "Cancel" during extraction | Cancellation state shows; no crash; the source game remains; check whether partial files were left in the target directory and log leftovers as a defect, then clean up manually | ☐ |
 | HW-46 | Extract into a read-only directory or remove the target medium during extraction | A failure message shows; no crash; the source game and library records are unaffected | ☐ |
-| HW-47 | Select a FAT32 game on B and check the extract entry | Extraction is disabled in the current implementation; if the product requires FAT32 extraction, record it as an implementation gap rather than a pass | ☐ |
+| HW-47 | Select a FAT32 game on B and extract ISO/WBFS | Extraction runs with progress and cancellation; the output file is created and the source game/database remain consistent; WDF is refused by the pre-check | ☐ |
 
 ## 7. Formatting
 
@@ -199,7 +200,7 @@ detector/wrapper，只能证明逻辑与界面接线正确，**不能替代本�
 | 标记 | 介质 | 用途 |
 | --- | --- | --- |
 | A | WBFS 分区，≥ 8 GB，预置 2 个可删除游戏，剩余空间 ≥ 2 GB | 添加、删除、重命名、提取 |
-| B | FAT32 分区，含 `<挂载点>/wbfs/<游戏>/*.wbfs`（USB Loader 布局），至少 1 个游戏 | FAT32 只读识别、格式化拒绝/破坏性验证 |
+| B | FAT32 分区，含 `<挂载点>/wbfs/<游戏>/*.wbfs`（USB Loader 布局），至少 1 个游戏 | FAT32 库识别与写操作（添加/删除/重命名/提取）、破坏性格式化验证 |
 | C | FAT32 分区，含 `wbfs/` 下至少 1 个可丢弃 `.wbfs` 文件，≥ 8 GB | 格式化成功的破坏性用例 |
 | D | 可写目录/分区，剩余空间 ≥ 4.48 GiB（4693504 KiB） | 提取 ISO 成功用例 |
 | E | 可写目录/分区，剩余空间 < 4.48 GiB | 提取 ISO 空间不足用例 |
@@ -210,8 +211,9 @@ detector/wrapper，只能证明逻辑与界面接线正确，**不能替代本�
   识别为分区；普通空 FAT32 不会出现在侧栏，也就无法从本界面格式化。
 - 格式化会清空分区内**所有**文件，包括不在 Wiithon-NG 库里的文件；C 号介质必须是
   专用测试盘。
-- FAT32 的 `wbfs/` 目录布局目前是只读库：添加、删除、重命名、提取按钮应保持
-  禁用；格式化按钮可用来把 FAT32 转成 WBFS，但会销毁该目录。
+- FAT32 的 `wbfs/` 目录布局是可写库：添加、删除、重命名、提取已启用并走
+  FAT32 repository 辅助函数；格式化按钮可把 FAT32 转成 WBFS，但会销毁该目录，
+  因此必须保留二次确认。
 - 准备合法 ISO（至少一个较大文件）、WBFS、WDF 镜像各一份，以及一个扩展名为
   `.iso`/`.wbfs` 但内容非法的文件。
 - 每轮破坏性操作前记录数据库文件（默认
@@ -221,15 +223,15 @@ detector/wrapper，只能证明逻辑与界面接线正确，**不能替代本�
   `~/.cache/wiithon-ng/`，进程日志默认位于
   `~/.local/state/wiithon-ng/logs/`；旧 `~/.wiithon-ng` 不会自动迁移。
 
-## 2. 启动、识别与只读状态
+## 2. 启动、识别与动作状态
 
 | ID | 步骤 | 期望结果 | 结果 |
 | --- | --- | --- | --- |
-| HW-00 | 从安装包（Arch/deb 或 `make install`）启动，先取消 `WIITHON_NG_FILES`；也可将 `PYTHONPATH` 指向安装后的应用，检查 `config.WIITHON_FILES`、`config.SCRIPTS_DIR` 与 `util.getVersionRevision()` | `WIITHON_FILES` 为 `/usr/share/wiithon-ng`（或所选前缀），脚本位于 `scripts/`，封面与版本数据可读取，标题/状态栏显示 0.7.1；不会导入已删除的根目录 `config.py` | ☐ |
+| HW-00 | 从安装包（Arch/deb 或 `make install`）启动，先取消 `WIITHON_NG_FILES`；也可将 `PYTHONPATH` 指向安装后的应用，检查 `config.WIITHON_FILES`、`config.SCRIPTS_DIR` 与 `util.getVersionRevision()` | `WIITHON_FILES` 为 `/usr/share/wiithon-ng`（或所选前缀），脚本位于 `scripts/`，封面与版本数据可读取，标题/状态栏显示 0.8；不会导入已删除的根目录 `config.py` | ☐ |
 | HW-01 | 插入 A、B 后启动 `python3 wiithon_ng.py` | 主窗口正常显示；侧栏列出两个分区及容量；A 显示游戏，B 显示 `wbfs/` 内游戏；状态栏计数正确；无异常日志 | ☐ |
 | HW-02 | 在无任何 Wii 分区时启动，随后重新扫描 | 显示空状态“未找到 WBFS 分区”；不崩溃；已有库不被清空 | ☐ |
 | HW-03 | 选中 A，检查菜单/工具栏/详情按钮 | 添加、提取、重命名、删除可用；格式化为不可用（WBFS 不支持此操作） | ☐ |
-| HW-04 | 选中 B，检查菜单/工具栏/详情按钮 | 添加、提取、重命名、删除禁用；格式化可用 | ☐ |
+| HW-04 | 选中 B，检查菜单/工具栏/详情按钮 | 添加（镜像/压缩包/目录）、提取、重命名、删除启用；克隆/克隆全部禁用（仅 WBFS 源）；格式化启用；侧栏显示 `FAT32 (wbfs library)` 且不带“只读” | ☐ |
 | HW-05 | 拔掉 A 后点击刷新（B 仍插着） | 不崩溃；A 的记录按当前同步策略被裁剪，B 保持；重新插入 A 并刷新后游戏恢复。再全部拔出后刷新，已有库记录不被清空 | ☐ |
 | HW-05a | 在专用测试介质上令 FAT32 `wbfs/` 根目录或某个游戏子目录不可读（权限/扫描中移除），然后刷新 | 刷新失败并显示目录路径；旧游戏记录和当前列表保留，不发生部分删除。恢复访问后可成功刷新 | ☐ |
 | HW-06 | 重启应用 | 分区选择、游戏列表、重命名结果、删除结果等状态持久；刷新后无重复条目 | ☐ |
@@ -281,7 +283,7 @@ detector/wrapper，只能证明逻辑与界面接线正确，**不能替代本�
 | HW-44 | 选 E（剩余空间 < 4.48 GiB）提取 ISO | 立即提示“空间不足，无法提取 ISO”；不出现进度对话框；不生成文件 | ☐ |
 | HW-45 | 提取过程中点击“取消” | 显示取消状态；不崩溃；源游戏仍在；检查目标目录是否留下部分文件，残留记为问题并手工清理 | ☐ |
 | HW-46 | 提取到只读目录或在提取中移除目标介质 | 显示失败错误；不崩溃；源游戏与库记录不受影响 | ☐ |
-| HW-47 | 选中 B 中 FAT32 游戏，检查提取入口 | 按当前实现提取被禁用；若产品要求 FAT32 可提取，记为待实现差距而非通过 | ☐ |
+| HW-47 | 选中 B 中 FAT32 游戏，提取 ISO/WBFS | 提取带进度并可取消；输出文件生成且源游戏/数据库一致；WDF 会被预检拒绝 | ☐ |
 
 ## 7. 格式化
 
