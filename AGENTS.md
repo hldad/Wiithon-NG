@@ -31,7 +31,8 @@ there (rename, delete, extract, clone, covers, metadata).
 | --- | --- |
 | `wiithon_ng.py` | PySide6 entry point; calls `wiithon_ng.ui.app.main()`. |
 | `wiithon_ng/ui/` | Qt shell: `app.py`, `main_window.py`, `models.py`, `settings_dialog.py`, `theme.py`, `i18n.py`, `cover_ui.py`, `wiitdb_ui.py`, `task_qt.py`. |
-| `wiithon_ng/` | Service modules (`repository.py`, `tasks.py`, `toolchain.py`, `device.py`, `progress.py`, `covers.py`, `archive.py`, `wiitdb_import.py`) plus `translations/` and `core/`. The service layer never imports `wiithon_ng.ui`; `core/` stays toolkit-free. |
+| `wiithon_ng/services/` | GTK-free services: `repository.py`, `tasks.py`, `toolchain.py`, `device.py`, `progress.py`, `covers.py`, `archive.py`, `wiitdb_import.py`. They may import `core` and each other, never `ui`. |
+| `wiithon_ng/translations/` | Qt translation source and compiled catalogue; stays at the package root. |
 | `wiithon_ng/core/` | Shared, GTK-free business layer: `config.py`, `xdg_paths.py`, `util.py`, `wiitdb_schema.py`, plus `paths.py` for resource-root/version resolution. Import these as `wiithon_ng.core.*`; no root-level compatibility modules are provided. |
 | `scripts/` | Detection/debug shell scripts resolved by `config.SCRIPTS_DIR` (`DETECTOR_*`). |
 | `docs/` | Rewrite TODO (`TODO-pyside6.md`), test guide (`TESTING.md`), hardware acceptance checklist (`ACCEPTANCE-hardware.md`), directory refactor plan (`REFACTOR-PLAN.md`) and the historical Spanish documents in `history/`. |
@@ -44,7 +45,8 @@ there (rename, delete, extract, clone, covers, metadata).
 The vendored C/C++ helper sources (`libwbfs_binding/`, `wbfs_file_2.9/`,
 `unrar-nonfree/`, `wiimms-wbfs-tool/`) were removed in 0.9.0. Never re-add them:
 the Wii tooling comes from the distribution (`wit` for `wwt`/`wit`/`wdf`,
-`libarchive` for `bsdtar`) and is driven only by `wiithon_ng/toolchain.py`.
+`libarchive` for `bsdtar`) and is driven only by
+`wiithon_ng/services/toolchain.py`.
 
 ## Environment
 
@@ -109,7 +111,7 @@ for f in scripts/*.sh packaging/debian/build-deb.sh; do
 done
 ```
 
-- Expected result (0.9.3): `825 passed, 1 skipped` (the skip is the real
+- Expected result (0.9.4): `844 passed, 1 skipped` (the skip is the real
   `.SRCINFO` check when `makepkg` is unavailable).
 - Known flaky test: `tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   may fail under heavy load; rerun in isolation before investigating.
@@ -124,21 +126,22 @@ done
   layer, tests, build scripts) must never import `gi`, `gtk`, `gobject`, `pango`
   or `gi_compat`, and the retired `legacy` package must not come back. This is
   enforced by the whole-tree scan in `tests/test_no_gtk_in_qt.py`.
-- **One-way UI/service dependency.** The Qt modules live in `wiithon_ng/ui/`
-  and may import the service modules at the `wiithon_ng/` root and
-  `wiithon_ng.core.*`; service modules must never import `wiithon_ng.ui`.
+- **One-way UI → services → core dependency.** The Qt modules live in
+  `wiithon_ng/ui/` and may import `wiithon_ng.services.*` and
+  `wiithon_ng.core.*`; services must never import `wiithon_ng.ui`, and
+  `core/` must not import either upper layer.
   `tests/test_import_layout.py` enforces the boundary and the public import
   surface.
-- **GTK-free data layer.** `wiithon_ng/repository.py` may reuse
+- **GTK-free data layer.** `wiithon_ng/services/repository.py` may reuse
   `wiithon_ng.core.config`, `wiithon_ng.core.util`, and
   `wiithon_ng.core.wiitdb_schema`; keep the business layer free of UI toolkits and
   implement new behavior in the data/task layer instead of the widgets.
 - **Writes go through the repository.** Database and filesystem mutations are
   wrapped in repository transactions and per-partition locks
-  (`wiithon_ng/device.py`, `PartitionLocks`). The UI must never write the
+  (`wiithon_ng/services/device.py`, `PartitionLocks`). The UI must never write the
   database or device files directly; it calls repository functions and renders
   returned dataclasses.
-- **Tasks own external tools.** `wiithon_ng/tasks.py` (with `task_qt.py` as the
+- **Tasks own external tools.** `wiithon_ng/services/tasks.py` (with `ui/task_qt.py` as the
   Qt signal bridge) owns command construction (argv lists, no `shell=True`),
   priorities, progress parsing, cancellation, and partition locking. Long
   operations run in background threads; the UI thread must not block.
@@ -175,7 +178,7 @@ done
 
 ## Version and release
 
-- Current version: `0.9.3` (`doc/VERSION` maps revision `12` to `0.9.3`; see
+- Current version: `0.9.4` (`doc/VERSION` maps revision `13` to `0.9.4`; see
   `doc/REVISION`). Versions use Semantic Versioning (`X.Y.Z`); a
   backward-compatible feature release raises the minor number.
 - `doc/VERSION` + `doc/REVISION` are the single source of truth for the version;

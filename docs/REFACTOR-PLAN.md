@@ -13,8 +13,9 @@
 > Phase 6 (incremental tidy-up) started in 0.9.1: items 1-2 (`doc/` vs
 > `docs/history/` split and `pyproject.toml`) are applied; item 3
 > (`recursos/` → `resources/`) is applied in 0.9.2; item 4 (the `ui/`/
-> `services/` split) started in 0.9.3 with the UI group in `wiithon_ng/ui/`
-> (services stay at the package root for the next batch, no shims).
+> `services/` split) was completed across 0.9.3 and 0.9.4: the UI group is in
+> `wiithon_ng/ui/` and the service group in `wiithon_ng/services/`, with no
+> compatibility shims.
 > Chinese translation follows the English part: see [§11](#11-中文版).
 
 **Part I — English**
@@ -415,8 +416,8 @@ reopened and completed in 0.6 as recorded above.
 
 ### Phase 6 — incremental tidy-up (0.9.1 onwards)
 
-**Status: items 1-2 done in 0.9.1, item 3 done in 0.9.2; item 4 started in 0.9.3
-(UI group moved, service directory still pending).**
+**Status: items 1-2 done in 0.9.1, item 3 done in 0.9.2; item 4 was completed
+across 0.9.3 (UI group) and 0.9.4 (service group).**
 The user asked for small batches: the first one explicitly skipped renaming
 `recursos/` and splitting `wiithon_ng/` into `ui/`/`services/`; the second one
 did the rename only, leaving the module split for a later batch.
@@ -462,7 +463,7 @@ did the rename only, leaving the module split for a later batch.
      `recursos/`; the resolver only accepts `resources/`, so upgrading requires
      reinstalling the package (or `make install`) rather than mixing trees.
 4. **Split `wiithon_ng/` into `ui/` and `services/` — UI group moved in 0.9.3;
-   service directory pending.** The prerequisite safety net
+   service group completed in 0.9.4.** The prerequisite safety net
    (`tests/test_import_layout.py`) was added first: it imports the entry point
    and every UI module, checks key behaviour of each and pins the one-way
    dependency (`services` must not import UI). Then `app.py`,
@@ -481,6 +482,26 @@ did the rename only, leaving the module split for a later batch.
    (`packages = ["wiithon_ng", "wiithon_ng.ui", "wiithon_ng.core"]`) were
    updated; tests and docs use the new paths. Business logic and UI behaviour
    were not changed.
+
+   The second sub-batch (0.9.4) expanded the safety net before moving anything:
+   all eight service modules were imported and key pure behaviours checked,
+   and the dependency guard was extended to `ui → services → core` (48 tests
+   passed on the old layout). The same eight modules then moved with `git mv`
+   into `wiithon_ng/services/` with a new `services/__init__.py`. Service
+   imports, the Qt shell, lazy imports, tests, mock/dynamic targets,
+   `PKGBUILD`, `pyproject.toml` and current documentation were updated.
+   Debian's whole-tree copy and the Makefile needed no file-list change.
+   `translations/`, `core/`, `ui/` and `wiithon_ng.py` stayed in place; no
+   old-path shim, public API change or business-logic change was introduced.
+
+Verification for the service batch (0.9.4): full offscreen pytest (844 passed,
+1 skipped), `compileall`, isolated headless entry smoke
+(`0 partitions · 0 games · DB v7`), `make-srcinfo.py --check`, `bash -n`,
+`git diff --check` and documentation-link checks. A temporary
+`0.9.4+trixie` `.deb` was built and unpacked; all service/UI modules imported
+from its installed tree, the zh_CN `.qm` loaded, the icon resolved under the
+package root and `util.getVersionRevision()` returned `('0.9.4', '')`.
+`makepkg`, real `dpkg` installation and hardware acceptance remain unverified.
 
 Verification for the split batch (0.9.3): full offscreen pytest (825 passed,
 1 skipped), `compileall`, isolated headless smoke, `make-srcinfo.py --check`,
@@ -1019,8 +1040,8 @@ shim。新增 `core/paths.py`：优先 `WIITHON_NG_FILES`，其次包相邻的�
 
 **阶段 6 — 渐进整理（0.9.1 起）**
 
-**状态：第 1、2 项在 0.9.1 完成，第 3 项在 0.9.2 完成；第 4 项在 0.9.3 开始，
-UI 组已迁入 `wiithon_ng/ui/`，服务模块暂留包根待下一批处理。** 用户要求
+**状态：第 1、2 项在 0.9.1 完成，第 3 项在 0.9.2 完成；第 4 项在 0.9.3 移动
+UI 组，并在 0.9.4 将服务组迁入 `wiithon_ng/services/`，两批均无兼容 shim。** 用户要求
 分批小幅整理：第一批明确**不重命名 `recursos/`**、**不拆 `wiithon_ng/` 的
 `ui/`/`services/`**；第二批只做重命名，第三批先补安全网测试再移动 UI 组。
 
@@ -1058,7 +1079,7 @@ UI 组已迁入 `wiithon_ng/ui/`，服务模块暂留包根待下一批处理。
    `/usr/share/wiithon-ng` 前缀候选检查与打包布局断言，“只改了一半”的树现在会失败。
    - 风险（本批已关闭）：已安装的 0.9.1 目录里仍是 `recursos/`，解析器只接受
      `resources/`，因此升级需要重新安装包（或 `make install`），不能混用两棵树。
-4. **`wiithon_ng/` 拆 `ui/`/`services/`——0.9.3 移动 UI 组，服务目录待下一批。**
+4. **`wiithon_ng/` 拆 `ui/`/`services/`——0.9.3 移动 UI 组，0.9.4 完成服务组。**
    先用 `tests/test_import_layout.py` 补齐安全网：覆盖入口与全部 UI 模块的导入及
    关键行为，并固定单向依赖（服务模块不得导入 UI）。随后用 `git mv` 将 `app.py`、
    `main_window.py`、`models.py`、`settings_dialog.py`、`theme.py`、`i18n.py`、
@@ -1073,6 +1094,14 @@ UI 组已迁入 `wiithon_ng/ui/`，服务模块暂留包根待下一批处理。
    `Makefile`/`build-deb.sh` 复制整包）与 `pyproject.toml`
    （`packages = ["wiithon_ng", "wiithon_ng.ui", "wiithon_ng.core"]`）同步更新，
    测试与文档改用新路径；未改业务逻辑或 UI 行为。
+
+   服务组第二小批（0.9.4）先扩展 `tests/test_import_layout.py`，在移动前覆盖
+   八个服务模块的导入、关键行为和 `ui → services → core` 依赖方向（48 passed），
+   再用 `git mv` 将上述八个模块移入 `wiithon_ng/services/` 并新增
+   `services/__init__.py`。服务内部、UI、测试导入与 mock/动态导入目标、
+   `PKGBUILD`、`pyproject.toml` 和文档同步更新；Debian 整包复制与 Makefile
+   无需改变文件清单。`translations/`、`core/`、`ui/` 和 `wiithon_ng.py`
+   位置不变，未创建旧路径 shim，也未改业务逻辑或对外接口。
 
 拆分批次验证（0.9.3）：全量 offscreen pytest（825 passed, 1 skipped）、
 `compileall`、隔离无头冒烟、`make-srcinfo.py --check`、`bash -n` 与

@@ -7,16 +7,17 @@ to a WBFS partition or to the `wbfs/` directory of a FAT32 partition, and
 manages the games stored there (rename, delete, extract, clone, covers and
 metadata).
 
-Current version **0.9.3**. The application is a single **PySide6** desktop
+Current version **0.9.4**. The application is a single **PySide6** desktop
 program: `wiithon_ng.py` is the only entry point and nothing in the project
 depends on GTK. The GTK3 interface and the old command line were retired in
 0.5; the shared business layer moved to `wiithon_ng/core/` in 0.6. Since 0.9.0
-the Wii tooling is no longer vendored: `wiithon_ng/toolchain.py` drives the
-distribution packages `wit` (`wwt`/`wit`/`wdf`) and `libarchive` (`bsdtar`).
-0.9.3 moves the Qt shell (`app`, main window, models, settings dialog, theme,
-i18n, cover/WIITDB bridges and `task_qt`) into `wiithon_ng/ui/`, leaving the
-service modules at the `wiithon_ng/` root without compatibility shims or
-behaviour changes. 0.9.2 renames the bundled read-only assets from `recursos/` to `resources/`
+the Wii tooling is no longer vendored:
+`wiithon_ng/services/toolchain.py` drives the distribution packages `wit`
+(`wwt`/`wit`/`wdf`) and `libarchive` (`bsdtar`). 0.9.3 moved the Qt shell into
+`wiithon_ng/ui/`; 0.9.4 moves the service group (`repository`, `tasks`,
+`toolchain`, `archive`, `covers`, `device`, `progress`, `wiitdb_import`) into
+`wiithon_ng/services/`, with no compatibility shims or behaviour changes.
+0.9.2 renames the bundled read-only assets from `recursos/` to `resources/`
 (the installed copy lives in `/usr/share/wiithon-ng/resources/`); 0.9.1 kept
 `doc/` for release metadata only, moved the historical Spanish documents to
 `docs/history/`, and added a `pyproject.toml` for Python tooling (pytest
@@ -50,8 +51,9 @@ remaining work are tracked in [docs/TODO-pyside6.md](docs/TODO-pyside6.md).
 | --- | --- |
 | `wiithon_ng.py` | PySide6 entry point (run directly during development) |
 | `wiithon_ng/ui/` | Qt shell: `app.py`, main window, models, settings dialog, theme, i18n, cover/WIITDB bridges and `task_qt.py` |
-| `wiithon_ng/` | Service modules (data access, task queue, toolchain, covers, WIITDB importer) and `translations/` |
+| `wiithon_ng/services/` | GTK-free services: data access, task queue, toolchain, archive, covers, locks, progress and WIITDB import |
 | `wiithon_ng/core/` | Shared, GTK-free `config`, `util`, `wiitdb_schema`, XDG and resource-path modules |
+| `wiithon_ng/translations/` | Qt translation source and compiled catalogue; stays at the package root |
 | `scripts/` | Detection/debug scripts resolved by `config.DETECTOR_*` |
 | `tests/` | pytest suite (data layer, task layer, headless UI) |
 | `packaging/arch/` | Arch `PKGBUILD` and `.SRCINFO` |
@@ -113,8 +115,8 @@ makepkg -si
 
 The package installs `/usr/bin/wiithon-ng` and, under
 `/usr/share/wiithon-ng/`, the Qt entry point, `wiithon_ng/ui/`,
-`wiithon_ng/core/` and the service modules at the `wiithon_ng/` root
-(including the `.qm` translations), `scripts/` (the detection/debug scripts,
+`wiithon_ng/services/`, `wiithon_ng/core/` and the `.qm` translations,
+`scripts/` (the detection/debug scripts,
 `/usr/share/wiithon-ng/scripts/`) and `resources/`.
 It depends on `wit` and `libarchive` for the Wii tooling and does not build or
 install any native helper. `pkgver` in the PKGBUILD is a static placeholder
@@ -134,7 +136,7 @@ Python 2, no vendored helpers); the generated package depends on `wit` and
 
 ```bash
 bash packaging/debian/build-deb.sh \
-  --distro debian --suite trixie --version 0.9.3 --output dist
+  --distro debian --suite trixie --version 0.9.4 --output dist
 ```
 
 ## Read-only resource paths
@@ -189,7 +191,7 @@ make qt-check
 
 Expected results are documented in [docs/TESTING.md](docs/TESTING.md)
 (currently `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` reports
-`825 passed, 1 skipped`). The tests isolate `HOME` and the XDG directories
+`844 passed, 1 skipped`). The tests isolate `HOME` and the XDG directories
 (config/data/cache/state/runtime), so they never read or write the real user
 directories or the old `~/.wiithon-ng`; they also run without GTK/PyGObject.
 Write operations, cancellation and failure recovery on real USB/WBFS/FAT32 media
@@ -212,7 +214,7 @@ are verified manually according to
 
 - The version is derived from `doc/VERSION` (which maps the revision number in
   `doc/REVISION` to a version) together with `doc/REVISION`; the current one is
-  `0.9.3` (revision `12`). These two files are the single source of truth; the
+  `0.9.4` (revision `13`). These two files are the single source of truth; the
   `version` field in `pyproject.toml` only feeds Python tooling and is kept in
   sync in the same release commit (a test fails when they differ). Versions
   follow Semantic Versioning (`X.Y.Z`): backward-compatible features raise the

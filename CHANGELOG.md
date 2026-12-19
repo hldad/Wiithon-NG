@@ -1,3 +1,102 @@
+## [0.9.4] - 2026-12-19
+
+### English
+
+#### Changed
+
+- The service group moved with `git mv` from the `wiithon_ng/` package root
+  into `wiithon_ng/services/`: `repository.py`, `tasks.py`, `toolchain.py`,
+  `archive.py`, `covers.py`, `device.py`, `progress.py` and
+  `wiitdb_import.py`, plus `wiithon_ng/services/__init__.py`. Internal imports,
+  the Qt shell, lazy imports, tests and mock targets now use
+  `wiithon_ng.services.*`; no compatibility shims were added.
+- The dependency contract is explicitly `ui → services → core`. Services never
+  import `wiithon_ng.ui`, and `core/` does not import services or UI. The
+  `core/`, `ui/` and `translations/` directories and the `wiithon_ng.py` entry
+  point stay in place. No business logic, command construction, transactions,
+  locking semantics or public function signatures changed.
+- `packaging/arch/PKGBUILD` installs `wiithon_ng/services/*.py` and
+  `pyproject.toml` lists `wiithon_ng.services`. `packaging/debian/build-deb.sh`
+  already copies the whole `wiithon_ng/` tree and only needed its layout note
+  updated; the Makefile likewise requires no file-list change.
+- Versions follow Semantic Versioning (`X.Y.Z`); this patch release is `0.9.4`
+  (revision `13`).
+
+#### Tests and documentation
+
+- Before the move, `tests/test_import_layout.py` was expanded to import all
+  eight service modules, exercise key pure behaviours, and enforce the
+  dependency direction; it passed as 48 tests on the old package layout. After
+  the move it also asserts that the modules exist only under `services/` with
+  no root-level shims and that `core/` remains independent.
+- `tests/test_packaging_layout.py` pins the `services/` install rule and the
+  `wiithon_ng.services` package entry. `README.md`, `README_CN.md`, `AGENTS.md`,
+  `docs/TODO-pyside6.md`, `docs/TESTING.md`, `docs/REFACTOR-PLAN.md` and
+  `docs/ACCEPTANCE-hardware.md` describe the completed split. Past CHANGELOG/
+  NOTES entries and dated verification results were retained; current guidance
+  and status text use the new paths.
+- Verification: full offscreen pytest **844 passed, 1 skipped** (the skip is
+  the real `.SRCINFO` comparison when `makepkg` is unavailable),
+  `compileall`, isolated headless entry smoke (`0 partitions · 0 games · DB v7`),
+  `make-srcinfo.py --check`, `bash -n` on maintained scripts,
+  `git diff --check`, and documentation-link checks. A temporary
+  `0.9.4+trixie` `.deb` was built and unpacked: all service/UI modules imported
+  from the installed tree, `wiithon_ng/translations/wiithon_ng_zh_CN.qm`
+  loaded, `resources/icons/wiithon-ng.png` resolved, and the version helper
+  returned `('0.9.4', '')`.
+
+#### Known limitations
+
+- Arch `makepkg` build/install, actual `dpkg` installation, and real USB/WBFS/
+  FAT32 operations remain unverified in this environment; the temporary deb
+  was unpacked rather than installed with `dpkg`. Real `wwt`/`wit`/`wdf`/
+  `bsdtar` hardware acceptance remains subject to
+  `docs/ACCEPTANCE-hardware.md`.
+
+### 中文
+
+#### 变更
+
+- 服务组用 `git mv` 从 `wiithon_ng/` 包根移入 `wiithon_ng/services/`：
+  `repository.py`、`tasks.py`、`toolchain.py`、`archive.py`、`covers.py`、
+  `device.py`、`progress.py`、`wiitdb_import.py`，并新增
+  `wiithon_ng/services/__init__.py`。服务内部导入、Qt 外壳、延迟导入、测试与
+  mock 目标统一使用 `wiithon_ng.services.*`；没有创建兼容 shim。
+- 依赖契约明确为 `ui → services → core`：服务不得导入 `wiithon_ng.ui`，
+  `core/` 也不得反向依赖 services 或 UI。`core/`、`ui/`、`translations/`
+  目录与 `wiithon_ng.py` 入口位置不变；未改业务逻辑、命令构造、事务、锁语义或
+  公开函数签名。
+- `packaging/arch/PKGBUILD` 安装 `wiithon_ng/services/*.py`，
+  `pyproject.toml` 列出 `wiithon_ng.services`。
+  `packaging/debian/build-deb.sh` 原本就复制完整 `wiithon_ng/` 树，只需更新
+  布局说明；Makefile 同样无需调整文件清单。
+- 版本号遵循语义化版本（`X.Y.Z`），本次为补丁版本 `0.9.4`（revision `13`）。
+
+#### 测试与文档
+
+- 移动前先扩展 `tests/test_import_layout.py`：实际导入八个服务模块、验证关键
+  纯行为并固定依赖方向，在旧布局上取得 48 passed。移动后继续断言模块只位于
+  `services/`、不存在包根 shim，并检查 `core/` 保持独立。
+- `tests/test_packaging_layout.py` 固定 `services/` 安装规则与
+  `wiithon_ng.services` 包条目。`README.md`、`README_CN.md`、`AGENTS.md`、
+  `docs/TODO-pyside6.md`、`docs/TESTING.md`、`docs/REFACTOR-PLAN.md` 与
+  `docs/ACCEPTANCE-hardware.md` 同步记录拆分完成；旧 CHANGELOG/NOTES 条目和带日期
+  的验证结果保留，当前指南与状态文字使用新路径。
+- 验证结果：完整 offscreen pytest **844 passed, 1 skipped**（跳过项为无
+  `makepkg` 时的真实 `.SRCINFO` 比较）、`compileall`、隔离无头入口冒烟
+  （`0 partitions · 0 games · DB v7`）、`make-srcinfo.py --check`、维护脚本
+  `bash -n`、`git diff --check` 与文档链接检查。临时构建并解包
+  `0.9.4+trixie` `.deb`：全部服务/UI 模块从安装目录导入成功，
+  `wiithon_ng/translations/wiithon_ng_zh_CN.qm` 加载成功，
+  `resources/icons/wiithon-ng.png` 路径存在，版本辅助函数返回
+  `('0.9.4', '')`。
+
+#### 已知限制
+
+- 本环境未执行 Arch `makepkg` 构建/安装、真实 `dpkg` 安装以及 USB/WBFS/FAT32
+  真机操作；临时 deb 只做了解包验证，没有用 `dpkg` 安装。真实
+  `wwt`/`wit`/`wdf`/`bsdtar` 硬件验收仍按 `docs/ACCEPTANCE-hardware.md` 进行。
+
 ## [0.9.3] - 2026-12-19
 
 ### English

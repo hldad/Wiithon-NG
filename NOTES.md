@@ -755,3 +755,71 @@
   仍待按 `docs/ACCEPTANCE-hardware.md` 验收；本环境没有 `wwt`/`wit`/`wdf`/`bsdtar`。
   第二批服务组模块（`repository` 等）是否移入 `services/` 以及是否调整
   `translations/` 位置留待后续批次决定。
+
+### `refactor(services): move service group into wiithon_ng/services` / 0.9.4 审查
+
+- **Scope:** 第三批模块拆分第二小批并发布 0.9.4（revision `13`）。移动前扩展
+  `tests/test_import_layout.py`，实际导入 `repository`、`tasks`、`toolchain`、
+  `archive`、`covers`、`device`、`progress`、`wiitdb_import` 并覆盖提取路径、
+  任务设备/刷新语义、列表解析、镜像递归发现、封面 URL/图片签名、分区锁、进度
+  解析与 WIITDB XML 校验；固定 `ui → services → core`，新增 `core` 不得反向依赖
+  检查。随后 `git mv` 八个模块到 `wiithon_ng/services/`，新增
+  `services/__init__.py`，更新服务内部/UI/延迟导入、测试与 mock/动态目标、
+  `PKGBUILD`、`pyproject.toml` 和当前文档；无旧路径 shim，`core/`、`ui/`、
+  `translations/`、`wiithon_ng.py` 位置不变。发布元数据、CHANGELOG 中英文章节
+  与 README/AGENTS/TODO/TESTING/REFACTOR-PLAN/ACCEPTANCE-hardware 同步。
+- **发现：**
+  - 移动前静态扫描确认服务组不导入 UI；`repository` 依赖 `archive`/`toolchain`/
+    `progress`/`tasks`，`tasks` 依赖 `toolchain`/`device`/`progress`，无反向
+    依赖 UI 的阻塞，因此未停止迁移。最终守卫遍历 `services/*.py` 与
+    `core/*.py`（含未来新增模块），并解析绝对/相对导入；合成
+    `from .. import ui` 片段已验证会被识别。
+  - `PKGBUILD` 显式列举 Python 文件，必须新增 `services` 目录及
+    `wiithon_ng/services/*.py`；`pyproject.toml` 必须加入
+    `wiithon_ng.services`，否则安装/构建会漏包。两者均由打包测试固定。
+  - Debian `build-deb.sh` 与 Makefile 复制整包，不需要新增文件 glob；仅更新
+    Debian 布局注释。`translations/` 未移动，`ui/i18n.py` 的父包路径无需变化。
+  - 全量收集数由基线 826 项增至 845 项：导入布局 31 → 48（净增 17），
+    `test_no_gtk_in_qt.py` 因新增 `services/__init__.py` 多两个按文件参数化的
+    GTK/legacy 扫描（162 → 164），所以结果为 844 passed + 1 skipped；不是用例
+    随机波动。
+  - 初步行为测试曾误把默认 `f1` 提取布局写成 `d2`；按现有
+    `DEFAULT_WBFS_OUTPUT='-l f1'` 修正表征断言，并显式覆盖 `d2`，未改生产代码。
+  - 入口自动关闭冒烟的首个驱动在 `QApplication` 创建前注册定时器，导致一次
+    超时；改为在 `qt_app.QApplication` 创建后注册并限制 30 秒，最终真实
+    `wiithon_ng.ui.app.main()` 入口正常退出。该失败属于验证脚本，不是应用缺陷。
+  - 独立只读代码审查未发现 Critical；指出发布前 README 顶部/版本段/deb 示例、
+    ACCEPTANCE HW-00 与 REFACTOR 英文当前状态仍有 0.9.3 残留，已全部更新为
+    0.9.4/完成状态。历史 0.9.3 叙述、旧验证数字和 tag 示例保留。
+  - 同一审查指出依赖守卫不识别相对导入、只遍历八个具名服务文件；最终测试已
+    改为遍历 `services/*.py` 与 `core/*.py`，按包和 `level` 解析相对导入，
+    并用合成 `from .. import ui` 片段验证。`TESTING.md` 中 `services/` 布局
+    断言的归属改为 `test_import_layout.py`；`pyproject.toml` 注释里不存在的
+    `test_release_metadata.py` 改为实际的 `test_core_paths.py`（既有错误引用）。
+  - 对 58 个迁移文件做 AST 规范化比较：忽略导入路径与模块 docstring 后，其余
+    可执行语法结构与 `052a875` 一致；两个按设计增强的测试文件除外。
+- **验证：**
+  - 未修改基线：`QT_QPA_PLATFORM=offscreen ... pytest -q` → **825 passed,
+    1 skipped**；移动前扩展后的 `tests/test_import_layout.py` → **48 passed**，
+    在仅含测试新增的 `052a875` 临时归档上跑完整套件 → **842 passed, 1 skipped**。
+  - 移动后全量 `QT_QPA_PLATFORM=offscreen ... pytest -q` → **844 passed,
+    1 skipped**（跳过项为无 `makepkg` 的 `.SRCINFO` 检查）。
+  - `.venv/bin/python -m compileall -q wiithon_ng wiithon_ng.py`、
+    `make-srcinfo.py --check`、`bash -n scripts/*.sh
+    packaging/debian/build-deb.sh`、`git diff --check`、文档 Markdown 链接检查
+    均通过。Makefile 仅同步架构注释；环境没有 `make`，未执行 `make -n`/目标。
+  - 隔离 HOME/XDG、假 detector、禁用封面联网的无头入口冒烟输出
+    `0 partitions · 0 games · DB v7` 并以 0 退出。
+  - `build-deb.sh --distro debian --suite trixie --output /tmp/...` 生成
+    `wiithon-ng_0.9.4+trixie_amd64.deb`；解包后以 `PYTHONPATH=<pkgroot>` 从
+    `/tmp` 运行独立导入检查，八个服务模块、`services/__init__` 与
+    `ui.main_window` 均来自安装树，旧包根 `repository.py` 不存在；
+    `WIITHON_FILES` 指向解包的 `<prefix>/share/wiithon-ng`，zh_CN `.qm`
+    `QTranslator.load()` 成功，`ICONO` 存在，
+    `util.getVersionRevision()` → `('0.9.4', '')`。
+- **未解决/未验证：** Arch `makepkg` 实体构建/安装（本环境无 `makepkg`，
+  `tests/test_srcinfo.py` 按预期 skip）、真实 `dpkg` 安装与真机 USB/WBFS/FAT32
+  写操作仍未执行；deb 仅构建并解包验证。本环境没有 `wwt`/`wit`/`wdf`/`bsdtar`，
+  自动化使用 fake detector/wrapper，不能替代
+  `docs/ACCEPTANCE-hardware.md` 的真机验收。沙箱缺 `libEGL.so.1`，验证使用临时
+  解包的 `libegl1` 与 `LD_LIBRARY_PATH`，未安装系统包。

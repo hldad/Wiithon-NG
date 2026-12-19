@@ -8,14 +8,15 @@ cancellation and out-of-space scenarios. The automated cases under `tests/` use
 a fake detector and fake `wwt`/`wit`/`bsdtar` executables: they only prove that
 the logic and the UI wiring are correct and **cannot replace this checklist**.
 
-System tools are required for a real run (`wiithon_ng/toolchain.py`):
+System tools are required for a real run
+(`wiithon_ng/services/toolchain.py`):
 `wwt` for WBFS partitions, `wit` for image conversions and the FAT32 `wbfs/`
 files, `bsdtar` for RAR/7z unpacking. Arch: `pacman -S wit libarchive`;
 Debian/Ubuntu: `apt install wit libarchive-tools`. Wiithon-NG no longer ships or
 builds any helper, so those packages are the only providers and a missing one
 is reported with its install hint. Check the resolved
 paths and versions before starting with
-`python3 -c "from wiithon_ng.toolchain import diagnostics; print(diagnostics())"`.
+`python3 -c "from wiithon_ng.services.toolchain import diagnostics; print(diagnostics())"`.
 Formatting an image file instead of a drive is the isolated way to exercise
 `wwt format` without hardware; destructive drive cases stay on media C only.
 
@@ -76,7 +77,7 @@ Notes:
 
 | ID | Step | Expected result | Result |
 | --- | --- | --- | --- |
-| HW-00 | From the installed package (Arch/deb or `make install`), unset `WIITHON_NG_FILES` and start the UI; optionally inspect `config.WIITHON_FILES`, `config.SCRIPTS_DIR` and `util.getVersionRevision()` with `PYTHONPATH` pointing at the installed app | `WIITHON_FILES` is `/usr/share/wiithon-ng` (or the chosen prefix), scripts resolve under `scripts/`, the bundled icons/images are read from `<root>/resources/`, bundled covers/version data load, and the title/status report 0.9.3; no import of a removed root `config.py` occurs | ☐ |
+| HW-00 | From the installed package (Arch/deb or `make install`), unset `WIITHON_NG_FILES` and start the UI; optionally inspect `config.WIITHON_FILES`, `config.SCRIPTS_DIR` and `util.getVersionRevision()` with `PYTHONPATH` pointing at the installed app | `WIITHON_FILES` is `/usr/share/wiithon-ng` (or the chosen prefix), scripts resolve under `scripts/`, the bundled icons/images are read from `<root>/resources/`, bundled covers/version data load, and the version helper reports 0.9.4; no import of a removed root `config.py` occurs | ☐ |
 | HW-01 | Insert A and B, start `python3 wiithon_ng.py` | Main window shows; sidebar lists both partitions with capacity; A shows its games, B shows the games inside `wbfs/`; status bar counts are correct; no abnormal log | ☐ |
 | HW-02 | Start with no Wii partition, then rescan | Empty state "No WBFS partition found"; no crash; the existing library is not wiped | ☐ |
 | HW-03 | Select A, check menu/toolbar/details buttons | Add, extract, rename, delete enabled; format disabled (not supported for WBFS) | ☐ |
@@ -187,12 +188,12 @@ limitations are explicitly accepted by the maintainer.
 核心写操作，以及失败、取消、空间不足场景。`tests/` 下的自动化用例使用假
 detector 与假 `wwt`/`wit`/`bsdtar`，只能证明逻辑与界面接线正确，**不能替代本清单**。
 
-真机运行需要系统工具（见 `wiithon_ng/toolchain.py`）：WBFS 分区用 `wwt`，镜像
+真机运行需要系统工具（见 `wiithon_ng/services/toolchain.py`）：WBFS 分区用 `wwt`，镜像
 转换与 FAT32 `wbfs/` 文件用 `wit`，RAR/7z 解包用 `bsdtar`。Arch：
 `pacman -S wit libarchive`；Debian/Ubuntu：`apt install wit libarchive-tools`。
 项目不再附带或编译任何辅助程序，这两个包是唯一来源，缺失时会直接给出安装提示。
 开始前先确认路径与版本：
-`python3 -c "from wiithon_ng.toolchain import diagnostics; print(diagnostics())"`。
+`python3 -c "from wiithon_ng.services.toolchain import diagnostics; print(diagnostics())"`。
 无硬件时可用临时镜像文件演练 `wwt format`；破坏性整盘用例只允许在介质 C 上执行。
 
 自动化覆盖情况见 [TESTING.md](TESTING.md)；`wiithon_ng/translations/*.qm` 的打包
@@ -245,7 +246,7 @@ detector 与假 `wwt`/`wit`/`bsdtar`，只能证明逻辑与界面接线正确�
 
 | ID | 步骤 | 期望结果 | 结果 |
 | --- | --- | --- | --- |
-| HW-00 | 从安装包（Arch/deb 或 `make install`）启动，先取消 `WIITHON_NG_FILES`；也可将 `PYTHONPATH` 指向安装后的应用，检查 `config.WIITHON_FILES`、`config.SCRIPTS_DIR` 与 `util.getVersionRevision()` | `WIITHON_FILES` 为 `/usr/share/wiithon-ng`（或所选前缀），脚本位于 `scripts/`，随包图标/图片从 `<root>/resources/` 读取，封面与版本数据可读取，标题/状态栏显示 0.9.3；不会导入已删除的根目录 `config.py` | ☐ |
+| HW-00 | 从安装包（Arch/deb 或 `make install`）启动，先取消 `WIITHON_NG_FILES`；也可将 `PYTHONPATH` 指向安装后的应用，检查 `config.WIITHON_FILES`、`config.SCRIPTS_DIR` 与 `util.getVersionRevision()` | `WIITHON_FILES` 为 `/usr/share/wiithon-ng`（或所选前缀），脚本位于 `scripts/`，随包图标/图片从 `<root>/resources/` 读取，封面与版本数据可读取，版本辅助函数返回 0.9.4；不会导入已删除的根目录 `config.py` | ☐ |
 | HW-01 | 插入 A、B 后启动 `python3 wiithon_ng.py` | 主窗口正常显示；侧栏列出两个分区及容量；A 显示游戏，B 显示 `wbfs/` 内游戏；状态栏计数正确；无异常日志 | ☐ |
 | HW-02 | 在无任何 Wii 分区时启动，随后重新扫描 | 显示空状态“未找到 WBFS 分区”；不崩溃；已有库不被清空 | ☐ |
 | HW-03 | 选中 A，检查菜单/工具栏/详情按钮 | 添加、提取、重命名、删除可用；格式化为不可用（WBFS 不支持此操作） | ☐ |

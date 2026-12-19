@@ -7,20 +7,20 @@
 > The GTK3 interface was retired in 0.5: `wiithon_ng.py` is the only entry point
 > and the project no longer ships or imports GTK.
 
-## 0. Current status (0.9.3)
+## 0. Current status (0.9.4)
 
-- Version `0.9.3` (`doc/REVISION` 12), Semantic Versioning `X.Y.Z`; public
+- Version `0.9.4` (`doc/REVISION` 13), Semantic Versioning `X.Y.Z`; public
   documentation is bilingual with English first: `README.md` (English) and
   `README_CN.md` (Chinese), `CHANGELOG.md` with `### English` / `### 中文`
   subsections per version, and complete English versions ahead of the Chinese
   text in the `docs/` files.
 - Tests: `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` →
-  **825 passed, 1 skipped** (the skip is `makepkg` being unavailable).
+  **844 passed, 1 skipped** (the skip is `makepkg` being unavailable).
 - The GTK/CLI front-end, the gettext catalogues and the Python 2 packaging are
   gone (`docs/REFACTOR-PLAN.md` phases 1-5). All P0, P1 and P2 items are
   complete: FAT32 `wbfs/` library write wiring, light/dark theme adaptation,
   keyboard navigation/shortcuts and drag-and-drop import shipped in 0.8.
-- 0.9.0 moved the Wii tooling to the distribution: `wiithon_ng/toolchain.py`
+- 0.9.0 moved the Wii tooling to the distribution: `wiithon_ng/services/toolchain.py`
   drives `wwt`/`wit`/`wdf` (package `wit`) and `bsdtar` (package `libarchive`),
   and the four vendored C/C++ helper directories were deleted.
 - 0.9.1 starts the incremental tidy-up of `docs/REFACTOR-PLAN.md` phase 6:
@@ -37,12 +37,17 @@
   safety net (`tests/test_import_layout.py`), the Qt shell (`app`,
   `main_window`, `models`, `settings_dialog`, `theme`, `i18n`, `cover_ui`,
   `wiitdb_ui`, `task_qt`) moved with `git mv` into `wiithon_ng/ui/`;
-  `wiithon_ng.py` calls `wiithon_ng.ui.app.main()`. The service modules
-  (`repository`, `tasks`, `toolchain`, `archive`, `covers`, `device`,
-  `progress`, `wiitdb_import`) stay at the package root for the next batch and
-  `core/` is unchanged. No compatibility shims were created, `translations/`
-  stays at `wiithon_ng/translations/`, and services never import the UI
-  package.
+  `wiithon_ng.py` calls `wiithon_ng.ui.app.main()`. At that point the service
+  modules stayed at the package root for the next batch. No compatibility
+  shims were created, `translations/` stays at `wiithon_ng/translations/`, and
+  services never import the UI package.
+- 0.9.4 completes the split: `repository`, `tasks`, `toolchain`, `archive`,
+  `covers`, `device`, `progress` and `wiitdb_import` moved with `git mv` into
+  `wiithon_ng/services/` (new `services/__init__.py`). The import/behaviour
+  safety net was expanded before the move and now also forbids `core` from
+  depending on services or UI. Imports, mock targets, packaging and docs use
+  the new paths; `core/`, `ui/`, `translations/` and the entry point stayed
+  put, with no shims, API changes or business-logic changes.
 - Hardware acceptance and a real PKGBUILD install check are still required
   before a release; see §8 and §9.
 
@@ -80,15 +85,15 @@
 | `wiithon_ng/ui/app.py` | `QApplication` startup, theme, main window |
 | `wiithon_ng/ui/main_window.py` | Main window: toolbar/menu, partition pane, list, details, status bar, refresh thread, write-operation wiring |
 | `wiithon_ng/ui/models.py` | `GameTableModel`: in-memory filtering (partition + search), cover icon cache |
-| `wiithon_ng/covers.py` | Cover/disc-image cache: URL building, PNG/JPEG validation, atomic writes, expiry and batch download |
+| `wiithon_ng/services/covers.py` | Cover/disc-image cache: URL building, PNG/JPEG validation, atomic writes, expiry and batch download |
 | `wiithon_ng/ui/cover_ui.py` | Cover settings mapping (provider/language/size/type/cache dir) and background loading service |
-| `wiithon_ng/repository.py` | Data access: partitions/games/WIITDB metadata, detection and sync, transactional write operations (including FAT32 `wbfs/`), clone/convert/archive tasks, returns dataclasses |
-| `wiithon_ng/tasks.py` | Background task queue: command building, priorities, partition locks, progress parsing and cancellation, result retention |
+| `wiithon_ng/services/repository.py` | Data access: partitions/games/WIITDB metadata, detection and sync, transactional write operations (including FAT32 `wbfs/`), clone/convert/archive tasks, returns dataclasses |
+| `wiithon_ng/services/tasks.py` | Background task queue: command building, priorities, partition locks, progress parsing and cancellation, result retention |
 | `wiithon_ng/ui/task_qt.py` | Task queue → Qt signal bridge (`TaskBridge`) |
-| `wiithon_ng/progress.py` | Tool output parsing (`ls`/`df`/percentages) |
-| `wiithon_ng/device.py` | Per-partition write lock `PartitionLocks` |
-| `wiithon_ng/archive.py` | RAR/7z extraction (tool discovery, temp-dir cleanup, recursive image collection) |
-| `wiithon_ng/wiitdb_import.py` | GTK-free WIITDB download, validation and import (writes `wiitdb_schema`) |
+| `wiithon_ng/services/progress.py` | Tool output parsing (`ls`/`df`/percentages) |
+| `wiithon_ng/services/device.py` | Per-partition write lock `PartitionLocks` |
+| `wiithon_ng/services/archive.py` | RAR/7z extraction (tool discovery, temp-dir cleanup, recursive image collection) |
+| `wiithon_ng/services/wiitdb_import.py` | GTK-free WIITDB download, validation and import (writes `wiitdb_schema`) |
 | `wiithon_ng/ui/wiitdb_ui.py` | Qt bridge for WIITDB download/import: background worker, phase progress, language/region filters |
 | `wiithon_ng/ui/settings_dialog.py` | Settings dialog, reads and writes the shared `preferencias` table |
 | `wiithon_ng/ui/theme.py` | Built-in light/dark QSS themes, `colorScheme()`/palette detection, `colorSchemeChanged` listener, KDE/GNOME desktop theme hints and fonts |
@@ -310,7 +315,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   shell, shared layer, tests, build scripts) and asserts that the retired
   `legacy/`, `wiithon_ng_gtk.py`, `resources/glade/`, `po/`, `debian/`,
   `python2_pkgs/` and `wiithon_extract.sh` are gone and unreferenced.
-- Current expectation: **825 passed, 1 skipped** (no `makepkg`). The skip in
+- Current expectation: **844 passed, 1 skipped** (no `makepkg`). The skip in
   `tests/test_srcinfo.py` really runs on an Arch host with `makepkg`.
 - `tests/test_core_paths.py` pins the `resources/` rename: the source tree is
   the resource root, `config.ICONO`/`PLACEHOLDER_IMAGE` resolve inside
@@ -380,7 +385,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   passes the resolved `wwt` path), then `wwt` on `PATH`; when `df` fails the
   space fields are `0.0;@;0.0;@;0.0` and the Qt side accepts records with
   missing fields.
-- External tools are owned by `wiithon_ng/toolchain.py`: `wwt` (WBFS
+- External tools are owned by `wiithon_ng/services/toolchain.py`: `wwt` (WBFS
   partitions), `wit` (image conversions and the FAT32 `wbfs/` files), `wdf`
   (capability check) and `bsdtar` (RAR/7z unpacking). Resolution order is
   `WIITHON_NG_WWT`/`WIITHON_NG_WIT`/`WIITHON_NG_WDF`/`WIITHON_NG_BSDTAR`,
@@ -487,18 +492,18 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
 > 旧 GTK3 界面已在 0.5 退役：`wiithon_ng.py` 是唯一入口，项目不再随包发布或导入
 > GTK。
 
-## 0. 当前状态（0.9.3）
+## 0. 当前状态（0.9.4）
 
-- 版本 `0.9.3`（`doc/REVISION` 12），采用语义化版本 `X.Y.Z`；对外文档双语、
+- 版本 `0.9.4`（`doc/REVISION` 13），采用语义化版本 `X.Y.Z`；对外文档双语、
   英语为主：`README.md`（英文）与
   `README_CN.md`（中文），`CHANGELOG.md` 每个版本分 `### English` / `### 中文`，
   `docs/` 下文档在中文正文前提供英文摘要。
 - 测试：`QT_QPA_PLATFORM=offscreen python3 -m pytest -q`
-  → **825 passed, 1 skipped**（跳过项为环境无 `makepkg`）。
+  → **844 passed, 1 skipped**（跳过项为环境无 `makepkg`）。
 - GTK/CLI 前端、gettext 目录与 Python 2 打包已移除
   （`docs/REFACTOR-PLAN.md` 阶段 1-5）。P0、P1、P2 已全部完成：FAT32 `wbfs/`
   库写操作接线、浅/深色主题适配、键盘导航/快捷键与拖放导入均已在 0.8 落地。
-- 0.9.0 把 Wii 工具链交给发行版：`wiithon_ng/toolchain.py` 统一驱动
+- 0.9.0 把 Wii 工具链交给发行版：`wiithon_ng/services/toolchain.py` 统一驱动
   `wwt`/`wit`/`wdf`（包 `wit`）与 `bsdtar`（包 `libarchive`），四个 vendored
   C/C++ 辅助源码目录已删除。
 - 0.9.1 启动 `docs/REFACTOR-PLAN.md` 阶段 6 的渐进整理：`doc/` 只保留
@@ -513,10 +518,14 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
   （`tests/test_import_layout.py`），再用 `git mv` 将 Qt 外壳（`app`、
   `main_window`、`models`、`settings_dialog`、`theme`、`i18n`、`cover_ui`、
   `wiitdb_ui`、`task_qt`）移入 `wiithon_ng/ui/`；`wiithon_ng.py` 改为调用
-  `wiithon_ng.ui.app.main()`。服务模块（`repository`、`tasks`、`toolchain`、
-  `archive`、`covers`、`device`、`progress`、`wiitdb_import`）暂留包根，留给
-  下一批；`core/` 不动。没有兼容 shim，`translations/` 仍在
-  `wiithon_ng/translations/`，服务层不导入 UI 包。
+  `wiithon_ng.ui.app.main()`。当时服务模块暂留包根，等待下一批；没有兼容 shim，
+  `translations/` 仍在 `wiithon_ng/translations/`，服务层不导入 UI 包。
+- 0.9.4 完成拆分：`repository`、`tasks`、`toolchain`、`archive`、`covers`、
+  `device`、`progress`、`wiitdb_import` 用 `git mv` 移入
+  `wiithon_ng/services/`（新增 `services/__init__.py`）。移动前先扩展导入/行为
+  安全网，现同时禁止 `core` 反向依赖 services/UI。导入、mock 目标、打包与文档
+  均改用新路径；`core/`、`ui/`、`translations/` 与入口位置不变，无 shim、
+  接口变化或业务逻辑改动。
 - 发布前仍需真机验收与 PKGBUILD 实体安装验证，见 §8、§9。
 
 ## 1. 目标
@@ -544,15 +553,15 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
 | `wiithon_ng/ui/app.py` | `QApplication` 启动、主题、主窗口 |
 | `wiithon_ng/ui/main_window.py` | 主窗口：工具栏/菜单、分区栏、列表、详情、状态栏、刷新线程、写操作接线 |
 | `wiithon_ng/ui/models.py` | `GameTableModel`：内存过滤（分区 + 搜索）、封面图标缓存 |
-| `wiithon_ng/covers.py` | 封面/光盘图缓存：URL 构建、PNG/JPEG 校验、原子写入、过期与批量下载 |
+| `wiithon_ng/services/covers.py` | 封面/光盘图缓存：URL 构建、PNG/JPEG 校验、原子写入、过期与批量下载 |
 | `wiithon_ng/ui/cover_ui.py` | 封面设置映射（provider/语言/尺寸/类型/缓存目录）与后台加载服务 |
-| `wiithon_ng/repository.py` | 数据访问：分区/游戏/WIITDB 元数据、检测与同步、事务化写操作（含 FAT32 `wbfs/`）、克隆/转换/压缩包任务，返回 dataclass |
-| `wiithon_ng/tasks.py` | 后台任务队列：命令构建、优先级、分区锁、进度解析与取消、结果保留 |
+| `wiithon_ng/services/repository.py` | 数据访问：分区/游戏/WIITDB 元数据、检测与同步、事务化写操作（含 FAT32 `wbfs/`）、克隆/转换/压缩包任务，返回 dataclass |
+| `wiithon_ng/services/tasks.py` | 后台任务队列：命令构建、优先级、分区锁、进度解析与取消、结果保留 |
 | `wiithon_ng/ui/task_qt.py` | 任务队列 → Qt 信号桥（`TaskBridge`） |
-| `wiithon_ng/progress.py` | 工具输出解析（`ls`/`df`/百分比） |
-| `wiithon_ng/device.py` | 每分区写锁 `PartitionLocks` |
-| `wiithon_ng/archive.py` | RAR/7z 解包（工具发现、临时目录清理、递归收集镜像） |
-| `wiithon_ng/wiitdb_import.py` | GTK-free 的 WIITDB 下载、校验与导入（写 `wiitdb_schema`） |
+| `wiithon_ng/services/progress.py` | 工具输出解析（`ls`/`df`/百分比） |
+| `wiithon_ng/services/device.py` | 每分区写锁 `PartitionLocks` |
+| `wiithon_ng/services/archive.py` | RAR/7z 解包（工具发现、临时目录清理、递归收集镜像） |
+| `wiithon_ng/services/wiitdb_import.py` | GTK-free 的 WIITDB 下载、校验与导入（写 `wiitdb_schema`） |
 | `wiithon_ng/ui/wiitdb_ui.py` | WIITDB 下载/导入的 Qt 桥：后台 worker、阶段进度、语言/区域筛选 |
 | `wiithon_ng/ui/settings_dialog.py` | 设置对话框，读写共享 `preferencias` 表 |
 | `wiithon_ng/ui/theme.py` | 内置浅/深色 QSS 主题、`colorScheme()`/调色板检测、`colorSchemeChanged` 监听、KDE/GNOME 桌面主题提示与字体 |
@@ -740,7 +749,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
 - `tests/test_no_gtk_in_qt.py` 扫描全仓 Python 源码（Qt 外壳、共享层、测试与构建
   脚本），并断言 `legacy/`、`wiithon_ng_gtk.py`、`resources/glade/`、`po/`、
   `debian/`、`python2_pkgs/`、`wiithon_extract.sh` 已删除且无人引用。
-- 当前预期：**825 passed, 1 skipped**（无 `makepkg`）。`tests/test_srcinfo.py`
+- 当前预期：**844 passed, 1 skipped**（无 `makepkg`）。`tests/test_srcinfo.py`
   的跳过项在有 `makepkg` 的 Arch 环境会真正执行。
 - `tests/test_core_paths.py` 固定 `resources/` 改名：源码树即资源根，
   `config.ICONO`/`PLACEHOLDER_IMAGE` 落在 `resources/` 内；模拟
@@ -797,7 +806,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   `<root>`；安装到 `/usr/share/wiithon-ng/scripts/`）。脚本优先用
   `WIITHON_NG_WWT`（Qt 侧传解析后的 `wwt` 路径），其次 `PATH` 上的 `wwt`；
   `df` 失败时空间字段输出 `0.0;@;0.0;@;0.0`，Qt 侧接受缺字段记录。
-- 外部工具由 `wiithon_ng/toolchain.py` 统一管理：`wwt`（WBFS 分区）、`wit`
+- 外部工具由 `wiithon_ng/services/toolchain.py` 统一管理：`wwt`（WBFS 分区）、`wit`
   （镜像转换与 FAT32 `wbfs/` 文件）、`wdf`（能力检查）、`bsdtar`（RAR/7z 解包）。
   解析顺序为 `WIITHON_NG_WWT`/`WIITHON_NG_WIT`/`WIITHON_NG_WDF`/
   `WIITHON_NG_BSDTAR` → `PATH`；不再有随包编译的 `wiithon_wwt`，
