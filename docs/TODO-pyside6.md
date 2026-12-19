@@ -7,15 +7,15 @@
 > The GTK3 interface was retired in 0.5: `wiithon_ng.py` is the only entry point
 > and the project no longer ships or imports GTK.
 
-## 0. Current status (0.9.0)
+## 0. Current status (0.9.1)
 
-- Version `0.9.0` (`doc/REVISION` 9), Semantic Versioning `X.Y.Z`; public
+- Version `0.9.1` (`doc/REVISION` 10), Semantic Versioning `X.Y.Z`; public
   documentation is bilingual with English first: `README.md` (English) and
   `README_CN.md` (Chinese), `CHANGELOG.md` with `### English` / `### 中文`
   subsections per version, and complete English versions ahead of the Chinese
   text in the `docs/` files.
 - Tests: `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` →
-  **781 passed, 1 skipped** (the skip is `makepkg` being unavailable).
+  **785 passed, 1 skipped** (the skip is `makepkg` being unavailable).
 - The GTK/CLI front-end, the gettext catalogues and the Python 2 packaging are
   gone (`docs/REFACTOR-PLAN.md` phases 1-5). All P0, P1 and P2 items are
   complete: FAT32 `wbfs/` library write wiring, light/dark theme adaptation,
@@ -23,6 +23,10 @@
 - 0.9.0 moved the Wii tooling to the distribution: `wiithon_ng/toolchain.py`
   drives `wwt`/`wit`/`wdf` (package `wit`) and `bsdtar` (package `libarchive`),
   and the four vendored C/C++ helper directories were deleted.
+- 0.9.1 starts the incremental tidy-up of `docs/REFACTOR-PLAN.md` phase 6:
+  `doc/` keeps only `VERSION`/`REVISION`/`LICENCIA`, the historical Spanish
+  documents moved to `docs/history/`, and `pyproject.toml` now carries the
+  project metadata and the pytest configuration (formerly `pytest.ini`).
 - Hardware acceptance and a real PKGBUILD install check are still required
   before a release; see §8 and §9.
 
@@ -277,8 +281,9 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   then `sys.prefix/share/wiithon-ng` or `/usr/share/wiithon-ng`. Version files
   are read from `<root>/doc`, with the resource root's sibling `share/doc`,
   `sys.prefix/share/doc` and `/usr/share/doc` as fallbacks.
-- Test base: all cases live in `tests/` at the repository root (`pytest.ini`
-  sets `testpaths = tests`). `tests/conftest.py` points `HOME`,
+- Test base: all cases live in `tests/` at the repository root
+  (`pyproject.toml` sets `testpaths = ["tests"]`). `tests/conftest.py` points
+  `HOME`,
   `WIITHON_NG_HOME` and all XDG variables at isolated temporary directories so
   the developer's real database, cover cache, `~/.config` and `~/.local` are
   never touched; `tests/test_config_paths.py` covers path precedence and
@@ -289,7 +294,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   shell, shared layer, tests, build scripts) and asserts that the retired
   `legacy/`, `wiithon_ng_gtk.py`, `recursos/glade/`, `po/`, `debian/`,
   `python2_pkgs/` and `wiithon_extract.sh` are gone and unreferenced.
-- Current expectation: **781 passed, 1 skipped** (no `makepkg`). The skip in
+- Current expectation: **785 passed, 1 skipped** (no `makepkg`). The skip in
   `tests/test_srcinfo.py` really runs on an Arch host with `makepkg`.
 - Known flake: `tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   occasionally fails on loaded/slow machines (race between cancellation and
@@ -459,20 +464,23 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
 > 旧 GTK3 界面已在 0.5 退役：`wiithon_ng.py` 是唯一入口，项目不再随包发布或导入
 > GTK。
 
-## 0. 当前状态（0.9.0）
+## 0. 当前状态（0.9.1）
 
-- 版本 `0.9.0`（`doc/REVISION` 9），采用语义化版本 `X.Y.Z`；对外文档双语、
+- 版本 `0.9.1`（`doc/REVISION` 10），采用语义化版本 `X.Y.Z`；对外文档双语、
   英语为主：`README.md`（英文）与
   `README_CN.md`（中文），`CHANGELOG.md` 每个版本分 `### English` / `### 中文`，
   `docs/` 下文档在中文正文前提供英文摘要。
 - 测试：`QT_QPA_PLATFORM=offscreen python3 -m pytest -q`
-  → **781 passed, 1 skipped**（跳过项为环境无 `makepkg`）。
+  → **785 passed, 1 skipped**（跳过项为环境无 `makepkg`）。
 - GTK/CLI 前端、gettext 目录与 Python 2 打包已移除
   （`docs/REFACTOR-PLAN.md` 阶段 1-5）。P0、P1、P2 已全部完成：FAT32 `wbfs/`
   库写操作接线、浅/深色主题适配、键盘导航/快捷键与拖放导入均已在 0.8 落地。
 - 0.9.0 把 Wii 工具链交给发行版：`wiithon_ng/toolchain.py` 统一驱动
   `wwt`/`wit`/`wdf`（包 `wit`）与 `bsdtar`（包 `libarchive`），四个 vendored
   C/C++ 辅助源码目录已删除。
+- 0.9.1 启动 `docs/REFACTOR-PLAN.md` 阶段 6 的渐进整理：`doc/` 只保留
+  `VERSION`/`REVISION`/`LICENCIA`，历史西语文档移入 `docs/history/`；
+  `pyproject.toml` 承载项目元数据与 pytest 配置（原 `pytest.ini`）。
 - 发布前仍需真机验收与 PKGBUILD 实体安装验证，见 §8、§9。
 
 ## 1. 目标
@@ -685,8 +693,8 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   优先使用包相邻的源码/安装根，再尝试 `sys.prefix/share/wiithon-ng` 与
   `/usr/share/wiithon-ng`。版本文件优先读 `<root>/doc`，再回退到资源根同级
   `share/doc`、`sys.prefix/share/doc` 与 `/usr/share/doc`。
-- 测试基座：所有用例集中在仓库根目录 `tests/`（`pytest.ini` 的
-  `testpaths = tests`）。`tests/conftest.py` 把 `HOME`、`WIITHON_NG_HOME` 和各
+- 测试基座：所有用例集中在仓库根目录 `tests/`（`pyproject.toml` 的
+  `testpaths = ["tests"]`）。`tests/conftest.py` 把 `HOME`、`WIITHON_NG_HOME` 和各
   XDG 变量指向独立临时目录，避免读写开发者真实数据库、封面缓存或
   `~/.config`/`~/.local`；`tests/test_config_paths.py` 覆盖路径优先级与派生
   落点。源码树中已没有任何 GTK 导入，因此测试不需要 `gi` stub，也不依赖系统
@@ -694,7 +702,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
 - `tests/test_no_gtk_in_qt.py` 扫描全仓 Python 源码（Qt 外壳、共享层、测试与构建
   脚本），并断言 `legacy/`、`wiithon_ng_gtk.py`、`recursos/glade/`、`po/`、
   `debian/`、`python2_pkgs/`、`wiithon_extract.sh` 已删除且无人引用。
-- 当前预期：**781 passed, 1 skipped**（无 `makepkg`）。`tests/test_srcinfo.py`
+- 当前预期：**785 passed, 1 skipped**（无 `makepkg`）。`tests/test_srcinfo.py`
   的跳过项在有 `makepkg` 的 Arch 环境会真正执行。
 - 已知偶发：`tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   在满载/慢机器上偶发失败（取消与 worker 出队的竞争），单独运行稳定；

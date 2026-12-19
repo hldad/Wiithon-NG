@@ -123,7 +123,7 @@ cp -a "$REPO_ROOT/doc" "$ROOT/usr/share/wiithon-ng/"
 find "$ROOT/usr/share/wiithon-ng/doc" -type d -exec chmod 755 {} +
 find "$ROOT/usr/share/wiithon-ng/doc" -type f -exec chmod 644 {} +
 install -m644 "$REPO_ROOT/doc/VERSION" "$REPO_ROOT/doc/REVISION" \
-	"$REPO_ROOT/doc/TRANSLATORS" "$ROOT/usr/share/doc/wiithon-ng/"
+	"$REPO_ROOT/docs/history/TRANSLATORS" "$ROOT/usr/share/doc/wiithon-ng/"
 install -m644 "$REPO_ROOT/LICENSE" "$ROOT/usr/share/doc/wiithon-ng/LICENSE"
 install -m644 "$REPO_ROOT/doc/LICENCIA" "$ROOT/usr/share/doc/wiithon-ng/copyright"
 

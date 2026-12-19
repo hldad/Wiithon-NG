@@ -1,6 +1,6 @@
 # Maintainer: Wiithon-NG packaging
 pkgname=wiithon-ng
-pkgver=0.9.0
+pkgver=0.9.1
 pkgrel=1
 pkgdesc="Gestor de particiones WBFS y copias de seguridad de Wii (Wiithon-NG, PySide6)"
 arch=('x86_64')
@@ -80,7 +80,7 @@ EOF
 	install -m644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
 	install -m644 doc/VERSION doc/REVISION "${pkgdir}/usr/share/doc/${pkgname}/"
 	chmod 755 "${pkgdir}/usr/share/${pkgname}/doc/VERSION"
-	install -m644 doc/TRANSLATORS "${pkgdir}/usr/share/doc/${pkgname}/"
+	install -m644 docs/history/TRANSLATORS "${pkgdir}/usr/share/doc/${pkgname}/"
 
 	# iconos y acceso directo
 	install -m644 recursos/icons/wiithon-ng.png "${pkgdir}/usr/share/pixmaps/wiithon-ng.png"

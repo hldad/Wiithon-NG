@@ -5,6 +5,7 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -14,6 +15,10 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 MOVED_MODULES = ('config.py', 'util.py', 'wiitdb_schema.py', 'xdg_paths.py')
+HISTORICAL_DOCS = (
+    'CARACTERISTICAS', 'CHANGELOG', 'DEPS.txt', 'INSTALAR', 'LEEME', 'LINKS',
+    'MANUAL', 'NOVEDADES', 'PROCESO_NUEVO_IDIOMA',
+    'PROCESO_WBFS_FILE_ADAPTACION', 'TRANSLATORS')
 
 
 def _copy_version_files(destination):
@@ -57,6 +62,30 @@ def _expected_version_revision():
     if '-' in version:
         return tuple(version.split('-', 1))
     return version, ''
+
+
+def test_doc_keeps_only_release_metadata():
+    '''``doc/`` is release metadata; the Spanish history lives in docs/history.'''
+    assert sorted(path.name for path in (ROOT / 'doc').iterdir()) == [
+        'LICENCIA', 'REVISION', 'VERSION']
+
+
+def test_historical_docs_live_under_docs_history():
+    history = ROOT / 'docs' / 'history'
+    for name in HISTORICAL_DOCS:
+        assert (history / name).is_file(), name
+        assert not (ROOT / 'doc' / name).exists(), name
+
+
+def test_pyproject_version_matches_doc_version():
+    text = (ROOT / 'pyproject.toml').read_text(encoding='utf-8')
+    match = re.search(r'^version = "([^"]+)"$', text, re.MULTILINE)
+    assert match, 'pyproject.toml has no static [project].version'
+    version = subprocess.check_output(
+        [sys.executable, str(ROOT / 'doc' / 'VERSION'),
+         (ROOT / 'doc' / 'REVISION').read_text(encoding='utf-8').strip()],
+        text=True).strip()
+    assert match.group(1) == version
 
 
 def test_source_tree_is_the_resource_root():

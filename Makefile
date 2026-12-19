@@ -83,7 +83,7 @@ copy_archives: making_directories
 	cp doc/LICENCIA $(DESTDIR)/usr/share/doc/wiithon-ng
 	cp doc/VERSION $(DESTDIR)/usr/share/doc/wiithon-ng
 	cp doc/REVISION $(DESTDIR)/usr/share/doc/wiithon-ng
-	cp doc/TRANSLATORS $(DESTDIR)/usr/share/doc/wiithon-ng
+	cp docs/history/TRANSLATORS $(DESTDIR)/usr/share/doc/wiithon-ng
 
 	cp wiithon-ng.desktop $(DESTDIR)/usr/share/applications/
 

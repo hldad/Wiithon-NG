@@ -7,14 +7,17 @@ to a WBFS partition or to the `wbfs/` directory of a FAT32 partition, and
 manages the games stored there (rename, delete, extract, clone, covers and
 metadata).
 
-Current version **0.9.0**. The application is a single **PySide6** desktop
+Current version **0.9.1**. The application is a single **PySide6** desktop
 program: `wiithon_ng.py` is the only entry point and nothing in the project
 depends on GTK. The GTK3 interface and the old command line were retired in
 0.5; the shared business layer moved to `wiithon_ng/core/` in 0.6. Since 0.9.0
 the Wii tooling is no longer vendored: `wiithon_ng/toolchain.py` drives the
 distribution packages `wit` (`wwt`/`wit`/`wdf`) and `libarchive` (`bsdtar`).
-Versions follow Semantic Versioning (`X.Y.Z`). The roadmap and remaining work
-are tracked in [docs/TODO-pyside6.md](docs/TODO-pyside6.md).
+0.9.1 keeps `doc/` for release metadata only, moves the historical Spanish
+documents to `docs/history/`, and adds a `pyproject.toml` for Python tooling
+(pytest configuration and project metadata; Arch/Debian packaging is
+unchanged). Versions follow Semantic Versioning (`X.Y.Z`). The roadmap and
+remaining work are tracked in [docs/TODO-pyside6.md](docs/TODO-pyside6.md).
 
 ## Features
 
@@ -47,8 +50,9 @@ are tracked in [docs/TODO-pyside6.md](docs/TODO-pyside6.md).
 | `tests/` | pytest suite (data layer, task layer, headless UI) |
 | `packaging/arch/` | Arch `PKGBUILD` and `.SRCINFO` |
 | `packaging/debian/build-deb.sh` | Debian/Ubuntu `.deb` build script |
-| `docs/` | Testing guide, rewrite TODO, hardware acceptance checklist |
-| `doc/` | Historical Spanish documentation and the runtime version files |
+| `docs/` | Testing guide, rewrite TODO, hardware acceptance checklist, refactor plan, and the historical Spanish documents in `docs/history/` |
+| `doc/` | Runtime version metadata (`VERSION`, `REVISION`) and `LICENCIA` |
+| `pyproject.toml` | Python project metadata, runtime/test dependencies and pytest configuration |
 
 ## Requirements
 
@@ -123,7 +127,7 @@ Python 2, no vendored helpers); the generated package depends on `wit` and
 
 ```bash
 bash packaging/debian/build-deb.sh \
-  --distro debian --suite trixie --version 0.9.0 --output dist
+  --distro debian --suite trixie --version 0.9.1 --output dist
 ```
 
 ## Read-only resource paths
@@ -197,13 +201,17 @@ are verified manually according to
 
 - The version is derived from `doc/VERSION` (which maps the revision number in
   `doc/REVISION` to a version) together with `doc/REVISION`; the current one is
-  `0.9.0` (revision `9`). Versions follow Semantic Versioning (`X.Y.Z`):
-  backward-compatible features raise the minor number.
+  `0.9.1` (revision `10`). These two files are the single source of truth; the
+  `version` field in `pyproject.toml` only feeds Python tooling and is kept in
+  sync in the same release commit (a test fails when they differ). Versions
+  follow Semantic Versioning (`X.Y.Z`): backward-compatible features raise the
+  minor number.
 - Version changes are recorded in [CHANGELOG.md](CHANGELOG.md) with Added /
   Changed / Fixed / Removed sections, newest version first.
 - Release steps:
   1. add a `## [X.Y.Z] - YYYY-MM-DD` section at the top of `CHANGELOG.md`;
-  2. update the revision mapping in `doc/VERSION` and `doc/REVISION`;
+  2. update the revision mapping in `doc/VERSION` and `doc/REVISION`, then align
+     `pyproject.toml` and `packaging/arch/PKGBUILD`/`.SRCINFO`;
   3. commit: `chore(release): bump version to X.Y.Z`;
   4. create an annotated tag on the latest `main` commit:
      `git tag -a vX.Y.Z -m "Wiithon-NG X.Y.Z"`, push `main` first and then the
@@ -211,7 +219,7 @@ are verified manually according to
   5. the tag triggers `build-packages.yml`, which builds and publishes the
      packages; the release body is taken automatically from the `## [X.Y.Z]`
      section of `CHANGELOG.md`.
-- Tags are always named `vX.Y.Z` (for example `v0.8`, `v0.9.0`). Never reuse or
+- Tags are always named `vX.Y.Z` (for example `v0.8`, `v0.9.1`). Never reuse or
   move an existing tag.
 - The repository Actions need Read and write permissions; the `release` job
   depends on `permissions: contents: write`.

@@ -10,6 +10,10 @@
 > `refactor/core-package`, using the Qt-only approach and **no root-level
 > compatibility shims**; the original GTK migration instructions below are
 > historical. Each phase section records its status and deviations.
+> Phase 6 (incremental tidy-up) started in 0.9.1: items 1-2 (`doc/` vs
+> `docs/history/` split and `pyproject.toml`) are applied; items 3-4
+> (`recursos/` rename and the `ui/`/`services/` split) are **not started** and
+> keep their risk notes.
 > Chinese translation follows the English part: see [§11](#11-中文版).
 
 **Part I — English**
@@ -405,18 +409,62 @@ reopened and completed in 0.6 as recorded above.
   entry), and `bash -n`/`make-srcinfo.py --check` pass. A real `makepkg` install
   and the hardware checklist are still pending.
 
-### Phase 6 — root hygiene (optional)
+### Phase 6 — incremental tidy-up (0.9.1 onwards)
 
-Root contains only `wiithon_ng.py`, `Makefile`, `pytest.ini`, `LICENSE`,
-`CHANGELOG.md`, `AGENTS.md`, `NOTES.md`, `.gitignore`,
-`wiithon-ng.desktop` and the resource/packaging directories. Adding a
-`pyproject.toml` is *out of scope* here and `needs confirmation`.
+**Status: items 1-2 done in 0.9.1; items 3-4 not started.** The user asked for a
+first small batch, explicitly **without** renaming `recursos/` and **without**
+splitting `wiithon_ng/` into `ui/`/`services/` in this round.
+
+1. **Separate `doc/` from `docs/` — done in 0.9.1.** `doc/` now holds only
+   release metadata: `VERSION`, `REVISION` and `LICENCIA`. The eleven
+   historical Spanish documents (`CARACTERISTICAS`, `CHANGELOG`, `DEPS.txt`,
+   `INSTALAR`, `LEEME`, `LINKS`, `MANUAL`, `NOVEDADES`,
+   `PROCESO_NUEVO_IDIOMA`, `PROCESO_WBFS_FILE_ADAPTACION`, `TRANSLATORS`) moved
+   to `docs/history/` with `git mv`, so their contents and history are intact.
+   All consumers were re-checked: `wiithon_ng/core/paths.py` still reads
+   `<root>/doc/VERSION`/`REVISION` (no change needed),
+   `packaging/debian/build-deb.sh` still installs `doc/LICENCIA` as the Debian
+   `copyright` file, and `Makefile`, `PKGBUILD` and `build-deb.sh` now take
+   `TRANSLATORS` from `docs/history/`. `.github/workflows/build-packages.yml`
+   only reads `doc/VERSION`/`REVISION`, so it is unaffected. New assertions in
+   `tests/test_core_paths.py` and `tests/test_packaging_layout.py` pin the split.
+2. **Add `pyproject.toml` — done in 0.9.1.** Project metadata, the real runtime
+   dependencies (`PySide6`, `SQLAlchemy>=1.4`), optional `test`/`dev` extras and
+   the pytest configuration (formerly `pytest.ini`, now deleted). Arch/Debian
+   packaging and installation are unchanged and no PyPI installation is
+   required. `doc/VERSION` + `doc/REVISION` remain the single source of truth;
+   the `[project].version` copy only feeds Python tooling and
+   `tests/test_core_paths.py::test_pyproject_version_matches_doc_version` fails
+   if they drift, so the release bump updates both.
+   - Risk (closed for this batch): moving the pytest configuration could change
+     collection roots; `testpaths = ["tests"]` keeps the same 785 cases.
+3. **Rename `recursos/` to `resources/` — not started.** Risks to resolve
+   before moving: every resource address (images, icons, covers, the GNOME
+   Files extension) is derived from `wiithon_ng.core.paths` plus relative paths
+   in `covers.py`/`cover_ui.py`/`theme.py`; the three packagers copy
+   `recursos/` into `/usr/share/wiithon-ng/recursos`; and
+   `resources/nautilus-wiithon-ng-extension/` is an independent extension.
+   A rename must not touch any XDG user directory (config, data/DB, cache
+   covers, state/logs) and needs a layout test that fails on a half-renamed
+   tree before the move.
+4. **Split `wiithon_ng/` into `ui/` and `services/` — not started.** The Qt
+   shell, repository, tasks and shared core are currently one package; moving
+   modules without import/behaviour coverage would silently break the
+   one-session-per-thread database rules and the task/UI signal bridge. The
+   prerequisite is a test batch that pins the public import surface
+   (`wiithon_ng.app`, `repository`, `tasks`, `core.*`) and the headless UI flow;
+   only then move files in small, reversible commits.
+
+Verification for this batch (0.9.1): full offscreen pytest (785 passed,
+1 skipped), `compileall`, isolated headless smoke, `make-srcinfo.py --check`,
+`bash -n` and `git diff --check`; the `doc/VERSION` lookup, the packaged
+`doc/LICENCIA` path and the new `docs/history/` paths were checked explicitly.
 
 ## 7. Redundancy removal list
 
 Every item below was re-verified in this workspace; the `doc/LICENCIA`, the GPL
-texts, `LICENSE`, `doc/CHANGELOG` and the historical `doc/` documents are
-**explicitly excluded** from deletion.
+texts, `LICENSE`, `docs/history/CHANGELOG` and the historical documents in
+`docs/history/` are **explicitly excluded** from deletion.
 
 ### 7.1 Safe to delete now
 
@@ -447,7 +495,7 @@ texts, `LICENSE`, `doc/CHANGELOG` and the historical `doc/` documents are
 | `wiithon_debug.sh` | No code reference, but it is the only bug-report helper |
 | `core.py`, `trabajo.py`, `wiitdb_xml.py`, `preferencias.py` | Duplicated by `wiithon_ng/repository.py`, `wiitdb_import.py` and `settings_dialog.py`; deleting them early removes the only reference implementation |
 | `recursos/nautilus-wiithon-ng-extension/` | Nautilus extension, self-contained `Makefile` + `nautilus.py`; not imported by the application and not a dead-code finding in the usual sense |
-| `doc/*` (Spanish legacy docs) and `po/` | historical/licence material: keep, do not list as redundant |
+| `doc/*` (Spanish legacy docs; since 0.9.1 in `docs/history/`) and `po/` | historical/licence material: keep, do not list as redundant |
 | `.bzrignore` | Removed in 0.7 by user request; the earlier TODO §7 retention decision was reversed and no file references it |
 | `util.py` candidates from a per-file vulture run (`SesionWiiTDB` 103 lines, `descargarImagen`, `configurarLenguaje`, `getMagicISO`, …) | whole-tree vulture at 80 % reports **none** of them as unused: they are used by `gui.py`/`core.py`/`trabajo.py` (e.g. `trabajo.py:14` imports `SesionWiiTDB`). Removing them is only justified together with the GTK UI |
 
@@ -925,16 +973,54 @@ shim。新增 `core/paths.py`：优先 `WIITHON_NG_FILES`，其次包相邻的�
   条目），`bash -n` 与 `make-srcinfo.py --check` 通过；`makepkg` 实体安装与真机
   验收仍待执行。
 
-**阶段 6 — 根目录收尾（可选）**
-根目录只剩 `wiithon_ng.py`、`Makefile`、`pytest.ini`、`LICENSE`、
-`CHANGELOG.md`、`AGENTS.md`、`NOTES.md`、`.gitignore`、
-`wiithon-ng.desktop` 与资源/打包目录。新增 `pyproject.toml` **不在本方案范围内**，
-列入 `needs confirmation`。
+**阶段 6 — 渐进整理（0.9.1 起）**
+
+**状态：本批完成第 1、2 项；第 3、4 项未开始。** 用户要求先做一批小幅整理，并明确
+本轮**不重命名 `recursos/`**、**不拆 `wiithon_ng/` 的 `ui/`/`services/`**。
+
+1. **`doc/` 与 `docs/` 分离——0.9.1 完成。** `doc/` 现在只保留发布元数据：
+   `VERSION`、`REVISION`、`LICENCIA`。11 个历史西语文档（`CARACTERISTICAS`、
+   `CHANGELOG`、`DEPS.txt`、`INSTALAR`、`LEEME`、`LINKS`、`MANUAL`、
+   `NOVEDADES`、`PROCESO_NUEVO_IDIOMA`、`PROCESO_WBFS_FILE_ADAPTACION`、
+   `TRANSLATORS`）用 `git mv` 移到 `docs/history/`，内容与历史记录保持不变。
+   所有消费方均已复核：`wiithon_ng/core/paths.py` 仍读 `<root>/doc/VERSION`/
+   `REVISION`（无需改动）；`packaging/debian/build-deb.sh` 仍把 `doc/LICENCIA`
+   安装为 Debian 的 `copyright`；`Makefile`、`PKGBUILD`、`build-deb.sh` 的
+   `TRANSLATORS` 来源改为 `docs/history/`；
+   `.github/workflows/build-packages.yml` 只读 `doc/VERSION`/`REVISION`，
+   不受影响。`tests/test_core_paths.py` 与 `tests/test_packaging_layout.py`
+   新增断言固定该布局。
+2. **新增 `pyproject.toml`——0.9.1 完成。** 包含项目元数据、真实运行依赖
+   （`PySide6`、`SQLAlchemy>=1.4`）、可选 `test`/`dev` 依赖与 pytest 配置
+   （原 `pytest.ini` 已删除）。Arch/Debian 打包与安装方式不变，也不要求从 PyPI
+   安装。`doc/VERSION` + `doc/REVISION` 仍是唯一事实来源；
+   `[project].version` 只供 Python 工具使用，
+   `tests/test_core_paths.py::test_pyproject_version_matches_doc_version`
+   在两者不一致时失败，因此发版时同步更新。
+   - 风险（本批已关闭）：迁移 pytest 配置可能改变收集根；`testpaths = ["tests"]`
+     保持同一批 785 个用例。
+3. **`recursos/` → `resources/`——未开始。** 移动前需解决的风险：图片、图标、
+   封面与 GNOME Files 扩展的寻址都来自 `wiithon_ng.core.paths` 以及
+   `covers.py`/`cover_ui.py`/`theme.py` 中的相对路径；三个打包入口都会把
+   `recursos/` 安装到 `/usr/share/wiithon-ng/recursos`；
+   `recursos/nautilus-wiithon-ng-extension/` 是独立扩展。重命名不得触碰任何
+   XDG 用户目录（config、data/DB、cache 封面、state/logs），并应先有布局测试，
+   在“只改了一半”的树上失败，再执行移动。
+4. **`wiithon_ng/` 拆 `ui/`/`services/`——未开始。** 目前 Qt 外壳、repository、
+   task 与共享 core 同在一个包；没有导入/行为测试就移动模块，会静默破坏
+   一线程一数据库会话约定与 task/UI 信号桥。前置条件是先补一批测试固定公开
+   导入面（`wiithon_ng.app`、`repository`、`tasks`、`core.*`）与无头 UI 主流程，
+   之后再用小块可回滚提交移动文件。
+
+本批验证（0.9.1）：全量 offscreen pytest（785 passed, 1 skipped）、
+`compileall`、隔离无头冒烟、`make-srcinfo.py --check`、`bash -n` 与
+`git diff --check`；并额外确认 `doc/VERSION` 读取路径、打包的 `doc/LICENCIA`
+路径和新的 `docs/history/` 路径均正常。
 
 ### 11.7 冗余代码删除清单
 
 以下每一项都在本工作区重新核实过；`doc/LICENCIA`、GPL 声明、`LICENSE`、
-`doc/CHANGELOG` 与历史 `doc/` 文档**明确不在删除范围**。
+`docs/history/CHANGELOG` 与 `docs/history/` 下的历史文档**明确不在删除范围**。
 
 **可安全删除（现在）**
 
@@ -965,7 +1051,7 @@ shim。新增 `core/paths.py`：优先 `WIITHON_NG_FILES`，其次包相邻的�
 | `wiithon_debug.sh` | 无代码引用，但它是唯一的缺陷报告工具 |
 | `core.py`、`trabajo.py`、`wiitdb_xml.py`、`preferencias.py` | 逻辑已被 `wiithon_ng/repository.py`、`wiitdb_import.py`、`settings_dialog.py` 复写；过早删除会失去唯一的参考实现 |
 | `recursos/nautilus-wiithon-ng-extension/` | Nautilus 扩展，自带 `Makefile` 与 `nautilus.py`；不被应用导入，属于用户可见功能而非典型死代码 |
-| `doc/*`（西语旧文档）与 `po/` | 历史/授权材料，保留，不列入冗余 |
+| `doc/*`（西语旧文档；0.9.1 起位于 `docs/history/`）与 `po/` | 历史/授权材料，保留，不列入冗余 |
 | `.bzrignore` | 0.7 按用户要求删除；此前 TODO §7 的保留决定已撤销，且没有任何文件引用它 |
 | `util.py` 单文件 vulture 候选（`SesionWiiTDB` 103 行、`descargarImagen`、`configurarLenguaje`、`getMagicISO` 等） | 全树 80% 置信度下**没有**一个被判为未使用：它们被 `gui.py`/`core.py`/`trabajo.py` 使用（例如 `trabajo.py:14` 导入 `SesionWiiTDB`）。只有随 GTK 一起删除才成立 |
 

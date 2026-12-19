@@ -6,12 +6,14 @@ Wiithon-NG 是 GNU/Linux 上的 Wii 备份管理工具：把 ISO/WBFS/WDF 镜像
 FAT32 分区的 `wbfs/` 目录，并管理其中的游戏（重命名、删除、提取、克隆、封面与
 元数据）。
 
-当前版本 **0.9.0**。项目已是单一的 **PySide6** 桌面程序：`wiithon_ng.py` 是唯一
+当前版本 **0.9.1**。项目已是单一的 **PySide6** 桌面程序：`wiithon_ng.py` 是唯一
 入口，整个项目不再依赖 GTK。旧 GTK3 界面与命令行在 0.5 中退役；共享业务层在
 0.6 迁入 `wiithon_ng/core/`。自 0.9.0 起 Wii 工具链不再随源码附带：
 `wiithon_ng/toolchain.py` 统一驱动发行版包 `wit`（`wwt`/`wit`/`wdf`）与
-`libarchive`（`bsdtar`）。版本号遵循语义化版本（`X.Y.Z`）。路线图与剩余工作
-见 [docs/TODO-pyside6.md](docs/TODO-pyside6.md)。
+`libarchive`（`bsdtar`）。0.9.1 让 `doc/` 只保留发布元数据，把历史西语文档移到
+`docs/history/`，并新增供 Python 工具使用的 `pyproject.toml`（pytest 配置与项目
+元数据；Arch/Debian 打包方式不变）。版本号遵循语义化版本（`X.Y.Z`）。路线图与
+剩余工作见 [docs/TODO-pyside6.md](docs/TODO-pyside6.md)。
 
 ## 功能
 
@@ -39,8 +41,9 @@ FAT32 分区的 `wbfs/` 目录，并管理其中的游戏（重命名、删除�
 | `tests/` | pytest 套件（数据层、任务层、无头 UI） |
 | `packaging/arch/` | Arch `PKGBUILD` 与 `.SRCINFO` |
 | `packaging/debian/build-deb.sh` | Debian/Ubuntu `.deb` 构建脚本 |
-| `docs/` | 测试指南、重写 TODO、真机验收清单 |
-| `doc/` | 历史西语文档与运行时读取的版本文件 |
+| `docs/` | 测试指南、重写 TODO、真机验收清单、重构方案，以及 `docs/history/` 下的历史西语文档 |
+| `doc/` | 运行时版本元数据（`VERSION`、`REVISION`）与 `LICENCIA` |
+| `pyproject.toml` | Python 项目元数据、运行/测试依赖与 pytest 配置 |
 
 ## 环境要求
 
@@ -110,7 +113,7 @@ python3 packaging/arch/make-srcinfo.py --write   # 无 makepkg 时
 
 ```bash
 bash packaging/debian/build-deb.sh \
-  --distro debian --suite trixie --version 0.9.0 --output dist
+  --distro debian --suite trixie --version 0.9.1 --output dist
 ```
 
 ## 只读资源路径
@@ -174,19 +177,22 @@ make qt-check
 ## 版本与发布
 
 - 版本号由 `doc/VERSION`（按 `doc/REVISION` 的修订号映射到版本）与
-  `doc/REVISION` 共同决定，当前为 `0.9.0`（revision `9`）。版本号遵循语义化
-  版本（`X.Y.Z`）：向后兼容的新功能提升次版本号。
+  `doc/REVISION` 共同决定，当前为 `0.9.1`（revision `10`）。这两个文件是唯一
+  事实来源；`pyproject.toml` 的 `version` 只供 Python 工具使用，在同一次发布
+  提交中同步（两者不一致时测试会失败）。版本号遵循语义化版本（`X.Y.Z`）：
+  向后兼容的新功能提升次版本号。
 - 版本变更记录在 [CHANGELOG.md](CHANGELOG.md)，格式为 Added / Changed / Fixed /
   Removed，最新版本在最上面。
 - 发版步骤：
   1. 在 `CHANGELOG.md` 顶部新增 `## [X.Y.Z] - YYYY-MM-DD` 段落；
-  2. 更新 `doc/VERSION` 的修订映射与 `doc/REVISION`；
+  2. 更新 `doc/VERSION` 的修订映射与 `doc/REVISION`，并同步 `pyproject.toml`
+     与 `packaging/arch/PKGBUILD`/`.SRCINFO`；
   3. 提交：`chore(release): bump version to X.Y.Z`；
   4. 在 `main` 最新提交上打 annotated tag：
      `git tag -a vX.Y.Z -m "Wiithon-NG X.Y.Z"`，先推 `main` 再推 tag；
   5. tag 触发 `build-packages.yml` 构建并发布，Release 正文自动取
      `CHANGELOG.md` 的 `## [X.Y.Z]` 段落。
-- tag 命名统一为 `vX.Y.Z`（如 `v0.8`、`v0.9.0`）。已有 tag 不要复用或移动。
+- tag 命名统一为 `vX.Y.Z`（如 `v0.8`、`v0.9.1`）。已有 tag 不要复用或移动。
 - 仓库 Actions 需要 Read and write 权限，`release` job 依赖
   `permissions: contents: write`。
 

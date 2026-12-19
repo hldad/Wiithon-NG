@@ -599,3 +599,45 @@
 - **未解决/未验证：** 本机没有 `wwt`/`wit`/`wdf`/`bsdtar`，未执行真实工具
   集成测试；Arch `makepkg` 实体构建/安装、deb 实体安装、安装后 `.qm` 加载与
   真机 USB/WBFS/FAT32 写操作仍待按 `docs/ACCEPTANCE-hardware.md` 验收。
+
+### `chore(release): bump version to 0.9.1` 审查
+
+- **Scope:** 第一批渐进整理并发布 0.9.1：`doc/` 只保留
+  `VERSION`/`REVISION`/`LICENCIA`，11 个历史西语文档移入 `docs/history/`；
+  新增 `pyproject.toml`（元数据、运行/测试依赖、pytest 配置）并删除
+  `pytest.ini`；三个打包入口的 `TRANSLATORS` 来源改为 `docs/history/`；
+  `docs/REFACTOR-PLAN.md` 新增阶段 6（四项状态与风险）；版本升到 `0.9.1`
+  （revision `10`）。
+- **范围：** 同上；`recursos/` 重命名与 `wiithon_ng/` 的 `ui/`/`services/` 拆分
+  **本批未做**，按用户要求只在文档中记录风险与前置条件。
+- **发现：**
+  - `Makefile:86`、`packaging/arch/PKGBUILD:83`、
+    `packaging/debian/build-deb.sh:125-126` 原先安装 `doc/TRANSLATORS`；文件
+    移动后必须改到 `docs/history/TRANSLATORS`，否则打包会在 `install` 阶段
+    失败。已同步，并由 `tests/test_packaging_layout.py:95-103` 固定。
+  - `wiithon_ng/core/paths.py` 只读 `<root>/doc/VERSION`/`REVISION`，
+    `doc/LICENCIA` 只被 deb 脚本作为 `copyright` 来源；两者都不需要修改，
+    已用运行时调用与一次临时 deb 构建（解包确认 `copyright` 为 34786 字节、
+    `TRANSLATORS` 已安装、应用目录 `doc/` 仅三个文件）核实。
+  - `.github/workflows/build-packages.yml:32` 只读 `doc/VERSION`/`REVISION`，
+    无需改动；`packaging/arch/make-srcinfo.py --check` 在版本更新后仍通过。
+  - `pyproject.toml` 的 `[project].version` 是第二处版本声明；为避免漂移，
+    `tests/test_core_paths.py::test_pyproject_version_matches_doc_version`
+    在它与 `doc/VERSION` 输出不一致时失败，并在 `AGENTS.md` 发版步骤中写明
+    同步要求。
+  - `pytest.ini` 删除后配置移入 `pyproject.toml`，`testpaths` 仍为
+    `tests`，收集数与 0.9.0 基线一致（781）再加 4 个新用例；没有发现其他
+    代码或脚本读取 `pytest.ini`。
+  - 历史文档正文中仍有 `doc/TRANSLATORS`、`recursos/glade/...` 等旧路径，
+    它们是历史记录（`docs/history/`），按仓库规则不改写原文；引用说明已在
+    `docs/REFACTOR-PLAN.md` 阶段 6 中交代。
+- **验证：** `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` 为
+  **785 passed, 1 skipped**（跳过项为无 `makepkg` 的 `.SRCINFO` 检查）；
+  `python3 -m compileall -q wiithon_ng wiithon_ng.py`、
+  `python3 packaging/arch/make-srcinfo.py --check`、`bash -n`
+  （`scripts/*.sh`、`packaging/debian/build-deb.sh`）、`git diff --check`、
+  隔离无头冒烟（3 passed）与 `util.getVersionRevision()` → `('0.9.1', '')`
+  均通过。
+- **未解决/未验证：** Arch `makepkg` 实体构建/安装、deb 实体安装、安装后
+  `.qm` 加载与真机 USB/WBFS/FAT32 写操作仍待验收；本环境没有
+  `wwt`/`wit`/`wdf`/`bsdtar`，未执行真实工具集成测试。

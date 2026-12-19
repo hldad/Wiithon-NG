@@ -1,3 +1,104 @@
+## [0.9.1] - 2026-12-19
+
+### English
+
+#### Added
+
+- `pyproject.toml`: project metadata (name, description, Python 3.10+, GPLv3),
+  the real runtime dependencies (`PySide6`, `SQLAlchemy>=1.4`), optional
+  `test`/`dev` extras and the pytest configuration (`testpaths`, `-ra` and the
+  `smoke` marker) that used to live in `pytest.ini`. Arch and Debian packaging
+  and installation are unchanged and no PyPI installation is required.
+- `docs/REFACTOR-PLAN.md` phase 6 ("incremental tidy-up") now records the four
+  accepted follow-up items with their status: `doc/` vs `docs/history/` split
+  and `pyproject.toml` done; `recursos/` → `resources/` and the
+  `wiithon_ng/` `ui/`/`services/` split **not started**, with the resource
+  addressing/packaging/user-data and import-coverage risks written down.
+
+#### Changed
+
+- `doc/` now only holds release metadata: `VERSION`, `REVISION` and
+  `LICENCIA`. The eleven historical Spanish documents (`CARACTERISTICAS`,
+  `CHANGELOG`, `DEPS.txt`, `INSTALAR`, `LEEME`, `LINKS`, `MANUAL`, `NOVEDADES`,
+  `PROCESO_NUEVO_IDIOMA`, `PROCESO_WBFS_FILE_ADAPTACION`, `TRANSLATORS`) moved
+  unchanged to `docs/history/`; `Makefile`, `PKGBUILD` and `build-deb.sh` now
+  install `TRANSLATORS` from the new path, while `doc/LICENCIA` stays the Debian
+  `copyright` source and `wiithon_ng/core/paths.py` keeps reading
+  `doc/VERSION`/`REVISION`.
+- The version declared in `pyproject.toml` is a copy for Python tooling only;
+  `doc/VERSION` + `doc/REVISION` remain the single source of truth and a new
+  test fails when the two differ.
+- Versions follow Semantic Versioning (`X.Y.Z`); this patch release is `0.9.1`
+  (revision `10`).
+
+#### Tests and documentation
+
+- New assertions in `tests/test_core_paths.py` (only
+  `VERSION`/`REVISION`/`LICENCIA` remain in `doc/`, the historical files exist
+  in `docs/history/`, `pyproject.toml` matches the declared version) and in
+  `tests/test_packaging_layout.py` (the three packaging entries read
+  `docs/history/TRANSLATORS` and no longer `doc/TRANSLATORS`).
+- Updated `README.md`/`README_CN.md`, `AGENTS.md`, `docs/TODO-pyside6.md`,
+  `docs/TESTING.md`, `docs/REFACTOR-PLAN.md` and
+  `docs/ACCEPTANCE-hardware.md` for the new layout, version and pytest
+  configuration.
+
+#### Verification
+
+- `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` → 785 passed, 1 skipped;
+  `compileall`, the isolated headless smoke run, `make-srcinfo.py --check`,
+  `bash -n` and `git diff --check` all passed.
+- `python3 doc/VERSION "$(cat doc/REVISION)"` → `0.9.1`; the packaging scripts
+  resolve `doc/LICENCIA` and `docs/history/TRANSLATORS`; real Arch/deb package
+  installation, post-install `.qm` loading and the hardware checklist remain
+  unverified.
+
+### 中文
+
+#### 新增
+
+- 新增 `pyproject.toml`：项目元数据（名称、描述、Python 3.10+、GPLv3）、真实
+  运行依赖（`PySide6`、`SQLAlchemy>=1.4`）、可选 `test`/`dev` 依赖，以及原
+  `pytest.ini` 中的 pytest 配置（`testpaths`、`-ra`、`smoke` marker）。Arch 与
+  Debian 打包和安装方式不变，也不要求从 PyPI 安装。
+- `docs/REFACTOR-PLAN.md` 阶段 6（“渐进整理”）记录四项已确认的后续事项与状态：
+  `doc/` 与 `docs/history/` 分离、`pyproject.toml` 已完成；
+  `recursos/` → `resources/` 与 `wiithon_ng/` 的 `ui/`/`services/` 拆分
+  **未开始**，并写明资源寻址/打包/用户数据与导入覆盖的风险。
+
+#### 变更
+
+- `doc/` 现在只保留发布元数据：`VERSION`、`REVISION`、`LICENCIA`。11 个历史
+  西语文档（`CARACTERISTICAS`、`CHANGELOG`、`DEPS.txt`、`INSTALAR`、`LEEME`、
+  `LINKS`、`MANUAL`、`NOVEDADES`、`PROCESO_NUEVO_IDIOMA`、
+  `PROCESO_WBFS_FILE_ADAPTACION`、`TRANSLATORS`）原样移入 `docs/history/`；
+  `Makefile`、`PKGBUILD`、`build-deb.sh` 改为从新路径安装 `TRANSLATORS`，
+  `doc/LICENCIA` 仍是 Debian `copyright` 的来源，
+  `wiithon_ng/core/paths.py` 继续读取 `doc/VERSION`/`REVISION`。
+- `pyproject.toml` 中的版本只是供 Python 工具使用的副本；`doc/VERSION` +
+  `doc/REVISION` 仍是唯一事实来源，两者不一致时新增测试会失败。
+- 版本号遵循语义化版本 `X.Y.Z`，本次补丁发布为 `0.9.1`（revision `10`）。
+
+#### 测试与文档
+
+- `tests/test_core_paths.py` 新增断言（`doc/` 只剩
+  `VERSION`/`REVISION`/`LICENCIA`、历史文件位于 `docs/history/`、
+  `pyproject.toml` 与声明版本一致）；`tests/test_packaging_layout.py` 新增断言
+  （三个打包入口读取 `docs/history/TRANSLATORS`，不再使用
+  `doc/TRANSLATORS`）。
+- 同步更新 `README.md`/`README_CN.md`、`AGENTS.md`、`docs/TODO-pyside6.md`、
+  `docs/TESTING.md`、`docs/REFACTOR-PLAN.md` 与
+  `docs/ACCEPTANCE-hardware.md` 的布局、版本与 pytest 配置说明。
+
+#### 验证
+
+- `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` → 785 passed, 1 skipped；
+  `compileall`、隔离无头冒烟、`make-srcinfo.py --check`、`bash -n` 与
+  `git diff --check` 均通过。
+- `python3 doc/VERSION "$(cat doc/REVISION)"` → `0.9.1`；打包脚本能解析
+  `doc/LICENCIA` 与 `docs/history/TRANSLATORS`；Arch/deb 包实体安装、安装后
+  `.qm` 加载与真机验收清单仍待验证。
+
 ## [0.9.0] - 2026-12-19
 
 ### English

@@ -92,6 +92,15 @@ def test_pkgbuild_metadata_matches_the_qt_only_layout():
     assert 'python-sqlalchemy' in srcinfo
 
 
+def test_packaging_ships_the_translators_file_from_docs_history():
+    '''``doc/`` 只保留版本/许可元数据，历史文档的安装来源改为 docs/history。'''
+    for path in (MAKEFILE, PKGBUILD, DEB_SCRIPT):
+        source = path.read_text(encoding='utf-8')
+        assert 'docs/history/TRANSLATORS' in source, path
+        assert 'doc/TRANSLATORS' not in source, path
+    assert not (ROOT / 'doc' / 'TRANSLATORS').exists()
+
+
 def test_makefile_and_deb_layout_match_the_pkgbuild():
     makefile = MAKEFILE.read_text(encoding='utf-8')
     assert 'cp -a wiithon_ng $(DESTDIR)$(PREFIX)/share/wiithon-ng/' in makefile

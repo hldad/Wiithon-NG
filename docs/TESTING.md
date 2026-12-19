@@ -36,9 +36,11 @@ pip install PySide6 SQLAlchemy pytest
 
 ## 2. Running the tests
 
-All tests live in `tests/` at the repository root (`testpaths = tests` in
-`pytest.ini`), so a single `pytest` run collects the data layer, task layer,
-models, settings and headless UI cases.
+All tests live in `tests/` at the repository root (`testpaths = ["tests"]` in
+`pyproject.toml`), so a single `pytest` run collects the data layer, task layer,
+models, settings and headless UI cases. `pyproject.toml` also declares the same
+runtime dependencies (`PySide6`, `SQLAlchemy>=1.4`) and a `test` extra; the test
+commands below are unchanged.
 
 ```bash
 # Full suite (QT_QPA_PLATFORM=offscreen is set by tests/conftest.py)
@@ -55,10 +57,10 @@ make test        # full suite
 make qt-check    # compileall + headless smoke test
 ```
 
-Expected result for 0.9.0:
+Expected result for 0.9.1:
 
 ```text
-781 passed, 1 skipped
+785 passed, 1 skipped
 ```
 
 - `tests/conftest.py` redirects `HOME`, `WIITHON_NG_HOME` and all XDG variables
@@ -71,9 +73,12 @@ Expected result for 0.9.0:
 - `tests/test_core_paths.py` pins the absence of root-level
   `config.py`/`util.py`/`wiitdb_schema.py`/`xdg_paths.py`, source and
   `WIITHON_NG_FILES` resource roots, package-adjacent and `sys.prefix/share`
-  installed layouts, `doc/VERSION`/`REVISION` lookup, and the Qt package's
+  installed layouts, `doc/VERSION`/`REVISION` lookup, the Qt package's
   forced `AUTOINIT=0` guarantee (an old-version database file survives import,
-  including when the environment presets `AUTOINIT=1`).
+  including when the environment presets `AUTOINIT=1`), and (since 0.9.1) that
+  `doc/` holds only `VERSION`/`REVISION`/`LICENCIA` while the historical
+  documents live in `docs/history/` and `pyproject.toml` matches the declared
+  version.
 - `tests/test_no_gtk_in_qt.py` scans every Python source of the repository (Qt
   shell, shared layer, tests and build scripts) for `gi`/`gtk`/`gobject`/`pango`/
   `gi_compat` imports, asserts that the retired `legacy/`, `wiithon_ng_gtk.py`,
@@ -275,8 +280,10 @@ pip install PySide6 SQLAlchemy pytest
 
 ## 2. 运行测试
 
-全部测试统一放在仓库根目录的 `tests/`（`pytest.ini` 中 `testpaths = tests`），
-一次 `pytest` 即可收集数据层、任务层、模型、设置与无头 UI 用例。
+全部测试统一放在仓库根目录的 `tests/`（`pyproject.toml` 中
+`testpaths = ["tests"]`），一次 `pytest` 即可收集数据层、任务层、模型、设置与
+无头 UI 用例。`pyproject.toml` 同时声明相同的运行依赖（`PySide6`、
+`SQLAlchemy>=1.4`）与 `test` extra；下面的测试命令保持不变。
 
 ```bash
 # 全量（QT_QPA_PLATFORM=offscreen 由 tests/conftest.py 设置）
@@ -293,10 +300,10 @@ make test        # 全量
 make qt-check    # compileall + 无头冒烟
 ```
 
-当前 0.9.0 的预期结果：
+当前 0.9.1 的预期结果：
 
 ```text
-781 passed, 1 skipped
+785 passed, 1 skipped
 ```
 
 - `tests/conftest.py` 会把 `HOME` 与 `WIITHON_NG_HOME` 重定向到独立临时目录，
@@ -308,8 +315,10 @@ make qt-check    # compileall + 无头冒烟
 - `tests/test_core_paths.py` 断言根目录不再保留
   `config.py`/`util.py`/`wiitdb_schema.py`/`xdg_paths.py`，覆盖源码根、
   `WIITHON_NG_FILES`、包相邻安装根与 `sys.prefix/share` 布局、
-  `doc/VERSION`/`REVISION` 查找，以及 Qt 包强制 `AUTOINIT=0`（即使外部预置
-  `1`，导入后旧版本数据库文件仍保留）。
+  `doc/VERSION`/`REVISION` 查找，Qt 包强制 `AUTOINIT=0`（即使外部预置
+  `1`，导入后旧版本数据库文件仍保留），以及 0.9.1 起 `doc/` 只保留
+  `VERSION`/`REVISION`/`LICENCIA`、历史文档位于 `docs/history/`、
+  `pyproject.toml` 的版本与声明版本一致。
 - `tests/test_no_gtk_in_qt.py` 扫描全仓 Python 源码（Qt 外壳、共享层、测试与构建
   脚本）禁止 `gi`/`gtk`/`gobject`/`pango`/`gi_compat` 导入，断言
   `legacy/`、`wiithon_ng_gtk.py`、`recursos/glade/`、`po/`、`debian/`、

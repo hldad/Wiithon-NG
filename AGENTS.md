@@ -33,12 +33,12 @@ there (rename, delete, extract, clone, covers, metadata).
 | `wiithon_ng/` | Qt shell: `app.py`, `main_window.py`, `models.py`, `repository.py`, `tasks.py`, `task_qt.py`, `toolchain.py`, `device.py`, `progress.py`, `covers.py`, `cover_ui.py`, `archive.py`, `wiitdb_import.py`, `wiitdb_ui.py`, `settings_dialog.py`, `theme.py`, `i18n.py`, `translations/`. |
 | `wiithon_ng/core/` | Shared, GTK-free business layer: `config.py`, `xdg_paths.py`, `util.py`, `wiitdb_schema.py`, plus `paths.py` for resource-root/version resolution. Import these as `wiithon_ng.core.*`; no root-level compatibility modules are provided. |
 | `scripts/` | Detection/debug shell scripts resolved by `config.SCRIPTS_DIR` (`DETECTOR_*`). |
-| `docs/` | Rewrite TODO (`TODO-pyside6.md`), test guide (`TESTING.md`), hardware acceptance checklist (`ACCEPTANCE-hardware.md`), directory refactor plan (`REFACTOR-PLAN.md`). |
+| `docs/` | Rewrite TODO (`TODO-pyside6.md`), test guide (`TESTING.md`), hardware acceptance checklist (`ACCEPTANCE-hardware.md`), directory refactor plan (`REFACTOR-PLAN.md`) and the historical Spanish documents in `history/`. |
 | `tests/` | Unified pytest suite: data layer, task queue, models, settings, headless UI. |
 | `packaging/` | `arch/PKGBUILD`, `.SRCINFO`, `make-srcinfo.py`; `debian/build-deb.sh`. |
 | `Makefile`, `.github/workflows/` | Build helpers (`run-qt`, `qt-check`, `test`) and CI/release workflows. |
-| `CHANGELOG.md`, `doc/VERSION`, `doc/REVISION`, `NOTES.md` | Release notes, version mapping, and the append-only code review log. |
-| `doc/`, `recursos/` | Historical Spanish documentation (plus the runtime `VERSION`/`REVISION` files) and the bundled images, icons and GNOME Files extension. |
+| `CHANGELOG.md`, `doc/VERSION`, `doc/REVISION`, `NOTES.md`, `pyproject.toml` | Release notes, version mapping, the append-only code review log, and the Python project metadata/pytest configuration. |
+| `doc/`, `docs/history/`, `recursos/` | `doc/` only holds the runtime `VERSION`/`REVISION` metadata and `LICENCIA`; the historical Spanish documents live in `docs/history/`; `recursos/` has the bundled images, icons and GNOME Files extension. |
 
 The vendored C/C++ helper sources (`libwbfs_binding/`, `wbfs_file_2.9/`,
 `unrar-nonfree/`, `wiimms-wbfs-tool/`) were removed in 0.9.0. Never re-add them:
@@ -108,7 +108,7 @@ for f in scripts/*.sh packaging/debian/build-deb.sh; do
 done
 ```
 
-- Expected result (0.9.0): `781 passed, 1 skipped` (the skip is the real
+- Expected result (0.9.1): `785 passed, 1 skipped` (the skip is the real
   `.SRCINFO` check when `makepkg` is unavailable).
 - Known flaky test: `tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   may fail under heavy load; rerun in isolation before investigating.
@@ -147,8 +147,8 @@ done
 
 - The vendored C/C++ helper directories (`libwbfs_binding/`, `wbfs_file_2.9/`,
   `unrar-nonfree/`, `wiimms-wbfs-tool/`) were deleted in 0.9.0; do not restore
-  them. `recursos/` and the historical `doc/` files must not be modified unless
-  the task explicitly asks for it.
+  them. `recursos/` and the historical documents in `docs/history/` must not be
+  modified unless the task explicitly asks for it.
 - Do not delete user data: never remove the XDG user directories (`~/.config`,
   `~/.local/share`, `~/.cache`, `~/.local/state` entries for `wiithon-ng`) or
   device contents as a side effect, and keep confirmation prompts for
@@ -164,15 +164,19 @@ done
 
 ## Version and release
 
-- Current version: `0.9.0` (`doc/VERSION` maps revision `9` to `0.9.0`; see
+- Current version: `0.9.1` (`doc/VERSION` maps revision `10` to `0.9.1`; see
   `doc/REVISION`). Versions use Semantic Versioning (`X.Y.Z`); a
   backward-compatible feature release raises the minor number.
+- `doc/VERSION` + `doc/REVISION` are the single source of truth for the version;
+  the copy in `pyproject.toml` only feeds Python tooling and must be bumped in
+  the same release commit (`tests/test_core_paths.py` fails when they diverge).
 - Every push to `main` must ship a release. On top of the latest `main`:
   1. Add the new `## [X.Y.Z] - YYYY-MM-DD` section at the top of `CHANGELOG.md`.
-  2. Update the revision mapping in `doc/VERSION` and bump `doc/REVISION`.
+  2. Update the revision mapping in `doc/VERSION` and bump `doc/REVISION`, then
+     keep `pyproject.toml` (and `packaging/arch/PKGBUILD`/`.SRCINFO`) aligned.
   3. Commit with `chore(release): bump version to X.Y.Z`.
   4. Create an annotated tag: `git tag -a vX.Y.Z -m "Wiithon-NG X.Y.Z"` (for
-     example `v0.9.0`). Push `main` first, then push the tag.
+     example `v0.9.1`). Push `main` first, then push the tag.
   5. Never move or reuse an existing tag.
 - The `build-packages.yml` workflow extracts the GitHub Release body from the
   matching `## [X.Y.Z]` section of `CHANGELOG.md`; update the changelog before
