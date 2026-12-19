@@ -7,7 +7,7 @@ import unittest
 
 import qt_support as support
 
-from wiithon_ng import repository
+from wiithon_ng.services import repository
 from wiithon_ng.ui.settings_dialog import SettingsDialog
 
 

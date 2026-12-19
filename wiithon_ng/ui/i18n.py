@@ -114,5 +114,5 @@ def remove_translators(app):
 
 def _saved_preference():
     # Imported lazily: this module must stay importable without a database.
-    from wiithon_ng import repository
+    from wiithon_ng.services import repository
     return repository.get_preference(LANGUAGE_PREF, DEFAULT_LANGUAGE)

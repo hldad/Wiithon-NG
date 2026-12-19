@@ -140,7 +140,7 @@ def test_repository_imports_without_gtk(tmp_path):
         '            raise ImportError("GTK disabled for this test")\n'
         'sys.meta_path.insert(0, Block())\n'
         'from wiithon_ng.core import util, config\n'
-        'import wiithon_ng.repository\n'
+        'import wiithon_ng.services.repository\n'
         'assert "gi" not in sys.modules\n'
     )
     env = dict(

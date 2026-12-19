@@ -3,7 +3,7 @@
 
 '''Qt bridge for the WIITDB catalogue download/import.
 
-`wiithon_ng.wiitdb_import` is toolkit-free and blocking, so this module keeps the
+`wiithon_ng.services.wiitdb_import` is toolkit-free and blocking, so this module keeps the
 two pieces the window needs: a `QObject` worker that runs one download or local
 import away from the GUI thread and re-emits its progress as Qt signals, and a
 small filter dialog that turns the stored main/auxiliary languages into the
@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLabel, QVBoxLayout,
 )
 
-from wiithon_ng import wiitdb_import
+from wiithon_ng.services import wiitdb_import
 
 UPDATE = 'update'
 IMPORT = 'import'

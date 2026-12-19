@@ -20,8 +20,8 @@ import os
 import pytest
 
 from wiithon_ng.core import config
-from wiithon_ng import repository
-from wiithon_ng.repository import PartitionInfo
+from wiithon_ng.services import repository
+from wiithon_ng.services.repository import PartitionInfo
 from wiithon_ng.core.wiitdb_schema import Juego, Particion
 
 DEVICE = '/dev/sdb1'

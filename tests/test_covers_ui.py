@@ -21,10 +21,10 @@ from PySide6.QtCore import QBuffer, QIODevice, Qt  # noqa: E402
 from PySide6.QtGui import QAction, QColor, QImage  # noqa: E402
 from PySide6.QtWidgets import QMessageBox  # noqa: E402
 
-from wiithon_ng import covers, repository  # noqa: E402
+from wiithon_ng.services import covers, repository  # noqa: E402
 from wiithon_ng.ui import cover_ui  # noqa: E402
 from wiithon_ng.ui.cover_ui import CoverService, CoverSettings  # noqa: E402
-from wiithon_ng.covers import (  # noqa: E402
+from wiithon_ng.services.covers import (  # noqa: E402
     CoverCache, CoverRequest, FetchError, HttpResponse,
 )
 from wiithon_ng.ui.main_window import MainWindow  # noqa: E402

@@ -27,7 +27,7 @@ pytest.importorskip('PySide6', reason='PySide6 is not installed')
 from PySide6.QtCore import QCoreApplication  # noqa: E402
 from PySide6.QtWidgets import QMainWindow  # noqa: E402
 
-from wiithon_ng import (  # noqa: E402
+from wiithon_ng.services import (  # noqa: E402
     archive, covers, device, progress, repository, tasks, toolchain,
     wiitdb_import,
 )
@@ -39,7 +39,7 @@ from wiithon_ng.ui.settings_dialog import (  # noqa: E402
     SEARCH_ENGINES, SettingsDialog,
 )
 from wiithon_ng.ui.task_qt import TaskBridge  # noqa: E402
-from wiithon_ng.tasks import (  # noqa: E402
+from wiithon_ng.services.tasks import (  # noqa: E402
     JobKind, Task, TaskEvent, TaskEventType,
 )
 
@@ -96,13 +96,17 @@ def test_ui_modules_live_under_the_ui_package_without_root_shims():
 
 @pytest.mark.parametrize('name,symbol', SERVICE_MODULES)
 def test_service_module_imports_and_exposes_its_public_symbol(name, symbol):
-    modulo = importlib.import_module('wiithon_ng.%s' % name)
+    modulo = importlib.import_module('wiithon_ng.services.%s' % name)
     assert getattr(modulo, symbol) is not None
 
 
 @pytest.mark.parametrize('name,_symbol', SERVICE_MODULES)
-def test_service_modules_live_at_the_package_root(name, _symbol):
-    assert (ROOT / 'wiithon_ng' / ('%s.py' % name)).is_file(), name
+def test_service_modules_live_under_services_without_root_shims(name, _symbol):
+    package = ROOT / 'wiithon_ng' / 'services'
+    assert (package / '__init__.py').is_file()
+    assert (package / ('%s.py' % name)).is_file(), name
+    assert not (ROOT / 'wiithon_ng' / ('%s.py' % name)).exists(), (
+        '%s must not remain at the package root' % name)
     assert not (ROOT / 'wiithon_ng' / 'ui' / ('%s.py' % name)).exists(), name
 
 
@@ -171,38 +175,53 @@ def test_staged_install_resolves_translations_and_resources(tmp_path):
     assert data['icon_exists'] is True
 
 
-def _absolute_imports(path):
+def _imported_modules(path, module_name):
     tree = ast.parse(path.read_text(encoding='utf-8'))
     imported = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             imported.extend(alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            imported.append(node.module)
-            if node.module in ('wiithon_ng', 'wiithon_ng.services'):
-                imported.extend(
-                    '%s.%s' % (node.module, alias.name)
-                    for alias in node.names)
+            continue
+        if not isinstance(node, ast.ImportFrom):
+            continue
+        if node.level:
+            parts = module_name.split('.')
+            parts.pop()  # module filename or __init__ sentinel
+            for _level in range(1, node.level):
+                parts.pop()
+            if node.module:
+                parts.extend(node.module.split('.'))
+            module = '.'.join(parts)
+        else:
+            module = node.module or ''
+        if module:
+            imported.append(module)
+        if module.startswith('wiithon_ng'):
+            imported.extend(
+                '%s.%s' % (module, alias.name) for alias in node.names)
     return imported
 
 
 def test_service_modules_do_not_depend_on_ui_modules():
-    for name, _symbol in SERVICE_MODULES:
-        source = ROOT / 'wiithon_ng' / ('%s.py' % name)
-        imported = _absolute_imports(source)
+    package = ROOT / 'wiithon_ng' / 'services'
+    for source in sorted(package.glob('*.py')):
+        module_name = 'wiithon_ng.services.%s' % source.stem
+        imported = _imported_modules(source, module_name)
         offenders = [
             module for module in imported
             if module.startswith('wiithon_ng.ui')
             or (module.startswith('wiithon_ng.')
                 and module.split('.')[1] in UI_MODULE_NAMES)
         ]
-        assert not offenders, '%s imports UI modules: %s' % (name, offenders)
+        assert not offenders, '%s imports UI modules: %s' % (
+            source.name, offenders)
 
 
 def test_core_does_not_depend_on_services_or_ui():
     core = ROOT / 'wiithon_ng' / 'core'
     for source in sorted(core.glob('*.py')):
-        imported = _absolute_imports(source)
+        module_name = 'wiithon_ng.core.%s' % source.stem
+        imported = _imported_modules(source, module_name)
         offenders = [
             module for module in imported
             if module.startswith(('wiithon_ng.ui', 'wiithon_ng.services'))

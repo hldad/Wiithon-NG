@@ -11,7 +11,7 @@ import qt_support as support
 
 from PySide6.QtCore import Qt
 
-from wiithon_ng import repository
+from wiithon_ng.services import repository
 from wiithon_ng.ui.main_window import MainWindow
 
 PARTITIONS = (

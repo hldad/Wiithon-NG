@@ -6,7 +6,7 @@ per-partition serialisation and shutdown.'''
 
 import time
 
-from wiithon_ng.tasks import (
+from wiithon_ng.services.tasks import (
     JobKind, Priority, Task, TaskEventType, TaskStatus, Toolchain, TaskManager,
 )
 

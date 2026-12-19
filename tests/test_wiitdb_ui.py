@@ -20,7 +20,7 @@ pytest.importorskip('PySide6', reason='PySide6 is not installed')
 
 from PySide6.QtWidgets import QFileDialog, QMessageBox  # noqa: E402
 
-from wiithon_ng import repository, wiitdb_import  # noqa: E402
+from wiithon_ng.services import repository, wiitdb_import  # noqa: E402
 from wiithon_ng.ui import wiitdb_ui  # noqa: E402
 from wiithon_ng.ui.main_window import MainWindow  # noqa: E402
 from wiithon_ng.ui.settings_dialog import SettingsDialog  # noqa: E402

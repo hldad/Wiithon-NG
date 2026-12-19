@@ -10,7 +10,7 @@ the Qt front-end (or a CLI) can drive it without importing GTK.
 
 Typical use::
 
-    from wiithon_ng import wiitdb_import
+    from wiithon_ng.services import wiitdb_import
 
     stats = wiitdb_import.update_wiitdb(
         url='https://www.gametdb.com/wiitdb.zip',

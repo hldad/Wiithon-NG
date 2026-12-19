@@ -61,7 +61,7 @@ def qapp():
 @pytest.fixture()
 def empty_library():
     '''Reset the SQLite library and return the repository module.'''
-    from wiithon_ng import repository
+    from wiithon_ng.services import repository
     from wiithon_ng.core.wiitdb_schema import Base
     Base.metadata.drop_all(repository._engine)
     Base.metadata.create_all(repository._engine)
@@ -90,7 +90,7 @@ def install_tools(monkeypatch):
 
     ``install_tools(wwt=path, wit=path, ...)`` sets
     ``WIITHON_NG_WWT``/``WIITHON_NG_WIT``/``WIITHON_NG_WDF``/
-    ``WIITHON_NG_BSDTAR``, which is what ``wiithon_ng.toolchain`` resolves
+    ``WIITHON_NG_BSDTAR``, which is what ``wiithon_ng.services.toolchain`` resolves
     first.
     '''
     def _install(**rutas):
@@ -144,7 +144,7 @@ def wwt_factory(script_factory):
 
     `outputs` maps device -> iterable of lines printed for ``ls``; the accepted
     legacy ``id;@;title;@;size`` form is parsed by
-    ``wiithon_ng.toolchain.parse_listing`` like the upstream long format.
+    ``wiithon_ng.services.toolchain.parse_listing`` like the upstream long format.
     Devices in `failing` exit with status 1.
     '''
     def _make(outputs=None, failing=()):

@@ -51,11 +51,13 @@ EOF
 	# codigo python (unica entrada Qt; el resto vive en el paquete)
 	install -m755 wiithon_ng.py "${pkgdir}/usr/share/${pkgname}/"
 
-	# interfaz PySide6 (wiithon_ng/ui/), capa de servicios y capa compartida wiithon_ng/core/
+	# interfaz PySide6 (wiithon_ng/ui/), servicios y capa compartida wiithon_ng/core/
 	install -dm755 "${pkgdir}/usr/share/${pkgname}/wiithon_ng/ui"
+	install -dm755 "${pkgdir}/usr/share/${pkgname}/wiithon_ng/services"
 	install -dm755 "${pkgdir}/usr/share/${pkgname}/wiithon_ng/core"
 	install -m644 wiithon_ng/*.py "${pkgdir}/usr/share/${pkgname}/wiithon_ng/"
 	install -m644 wiithon_ng/ui/*.py "${pkgdir}/usr/share/${pkgname}/wiithon_ng/ui/"
+	install -m644 wiithon_ng/services/*.py "${pkgdir}/usr/share/${pkgname}/wiithon_ng/services/"
 	install -m644 wiithon_ng/core/*.py "${pkgdir}/usr/share/${pkgname}/wiithon_ng/core/"
 
 	# catalogos de traduccion (.qm) que carga wiithon_ng/ui/app.py

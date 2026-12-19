@@ -24,13 +24,13 @@ from dataclasses import dataclass
 from sqlalchemy.orm import sessionmaker
 
 from wiithon_ng.core import config, util
-from wiithon_ng import archive, toolchain
-from wiithon_ng.progress import Progress, parse_progress
-from wiithon_ng.tasks import (
+from wiithon_ng.services import archive, toolchain
+from wiithon_ng.services.progress import Progress, parse_progress
+from wiithon_ng.services.tasks import (
     CommandError, Priority, clone_all_task as _clone_all_task,
     rar_add_task as _rar_add_task, run_command,
 )
-from wiithon_ng.toolchain import (
+from wiithon_ng.services.toolchain import (
     ToolNotAvailable, Toolchain, parse_listing, parse_space,
 )
 from wiithon_ng.core.wiitdb_schema import (
@@ -447,11 +447,11 @@ def _run_checked(argv, timeout=600, cwd=None, cancel=None,
     rolled back by `_session`, but the partition may already hold a partial
     change (the system tools are not transactional), so the caller must refresh
     the library afterwards.  *on_progress* receives a
-    `wiithon_ng.progress.Progress` for every output line that carries one.
+    `wiithon_ng.services.progress.Progress` for every output line that carries one.
 
     The wiimms tools exit with 1..3 for "files differ / job ignored / warning",
     which finish the job; anything above that is a real error and is reported
-    with its meaning (see `wiithon_ng.toolchain.describe_exit`).
+    with its meaning (see `wiithon_ng.services.toolchain.describe_exit`).
     '''
     argv = tuple(str(parte) for parte in argv)
     comando = ' '.join(argv)
@@ -791,7 +791,7 @@ def _reload_partition_games(session, particion, library_path=''):
     `library_path` points at a `<mount>/wbfs` folder; those partitions keep
     their games as `.wbfs` files and are listed by scanning the folder.  All
     other partitions are listed by ``wwt -H -l ls`` and parsed with
-    `wiithon_ng.toolchain.parse_listing`.
+    `wiithon_ng.services.toolchain.parse_listing`.
     '''
     if library_path:
         juegos = _scan_wbfs_dir(library_path)
@@ -2510,7 +2510,7 @@ def _fat32_extract_game(game, objetivo, formato, cancel_event=None):
 # RAR/7z add = unpack the archive into a throw-away folder, hand every
 # ISO/WBFS/WDF found there (recursively) to the same pre-checks and write path
 # a manual add uses, then delete the folder.  The extractor is discovered at
-# run time (`wiithon_ng.archive`), so the caller only has to report a missing
+# run time (`wiithon_ng.services.archive`), so the caller only has to report a missing
 # unrar/7z as a normal error.  A cancelled or failed unpack never leaves the
 # temporary folder behind; a cancelled batch keeps whatever was already added,
 # which is why the result names the target partition for a library refresh.

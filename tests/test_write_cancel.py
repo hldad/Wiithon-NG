@@ -19,9 +19,9 @@ import time
 
 import pytest
 
-from wiithon_ng import repository
-from wiithon_ng.repository import PartitionInfo
-from wiithon_ng.tasks import run_command
+from wiithon_ng.services import repository
+from wiithon_ng.services.repository import PartitionInfo
+from wiithon_ng.services.tasks import run_command
 from wiithon_ng.core.wiitdb_schema import Juego, Particion
 
 DEVICE = '/dev/fake1'

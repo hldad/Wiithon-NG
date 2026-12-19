@@ -3,8 +3,8 @@
 
 '''PySide6 application of Wiithon-NG.
 
-The package talks to the shared business modules (config, util, wiitdb_schema)
-through repository.py and never imports GTK.
+The Qt shell talks to the services in ``wiithon_ng.services`` and the shared
+business modules in ``wiithon_ng.core``; it never imports GTK.
 '''
 
 import os

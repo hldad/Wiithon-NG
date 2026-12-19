@@ -8,7 +8,7 @@ image must make it appear in the next ``ls``, and cloning must move a game from
 the source to the target.  This module writes a small Python helper that keeps
 that state in a JSON file, plus helpers to seed and read it.
 
-The helper understands the command line ``wiithon_ng.toolchain`` builds:
+The helper understands the command line ``wiithon_ng.services.toolchain`` builds:
 
 ``-p DEVICE -H -l ls``           list the games of DEVICE
 ``-p DEVICE -H df``             used/free/total sizes

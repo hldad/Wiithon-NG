@@ -22,7 +22,7 @@ pytest.importorskip('PySide6', reason='PySide6 is not installed')
 from PySide6.QtCore import QTranslator, Qt  # noqa: E402
 from PySide6.QtWidgets import QMessageBox  # noqa: E402
 
-from wiithon_ng import repository  # noqa: E402
+from wiithon_ng.services import repository  # noqa: E402
 from wiithon_ng.ui import i18n  # noqa: E402
 from wiithon_ng.ui.main_window import MainWindow  # noqa: E402
 from wiithon_ng.ui.theme import apply_theme  # noqa: E402

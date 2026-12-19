@@ -19,8 +19,8 @@ import zipfile
 import pytest
 
 import wbfs_stub
-from wiithon_ng import archive, repository
-from wiithon_ng.tasks import (
+from wiithon_ng.services import archive, repository
+from wiithon_ng.services.tasks import (
     JobKind, TaskManager, TaskStatus, Toolchain,
 )
 

@@ -3,7 +3,7 @@
 
 '''UI-facing cover settings and asynchronous loading.
 
-`wiithon_ng.covers` knows how to build URLs, validate images and fill a cache; this
+`wiithon_ng.services.covers` knows how to build URLs, validate images and fill a cache; this
 module maps the shared ``preferencias`` rows to a `CoverRequest` and hides the
 worker-thread plumbing from the window.  It imports Qt only for signals and the
 thread pool, so the HTTP/disk work itself stays in `covers` and can be tested
@@ -15,8 +15,8 @@ import os
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 
 from wiithon_ng.core import config
-from wiithon_ng import covers
-from wiithon_ng.covers import (
+from wiithon_ng.services import covers
+from wiithon_ng.services.covers import (
     STATUS_ERROR, STATUS_NOT_FOUND, CoverCache, CoverRequest, CoverResult,
 )
 
@@ -152,7 +152,7 @@ def custom_provider(cover_lines, disc_lines):
 def load_cover_settings(repository=None):
     '''Read every cover preference into a `CoverSettings` instance.'''
     if repository is None:
-        from wiithon_ng import repository as repository_module
+        from wiithon_ng.services import repository as repository_module
         repository = repository_module
 
     cover_lines = _preference(repository, PROVIDER_COVERS_PREF,

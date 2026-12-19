@@ -18,7 +18,7 @@ import qt_support as support
 from PySide6.QtCore import QCoreApplication, QTranslator, Qt
 from PySide6.QtWidgets import QDialogButtonBox
 
-from wiithon_ng import repository
+from wiithon_ng.services import repository
 from wiithon_ng.ui import i18n
 from wiithon_ng.ui.main_window import MainWindow
 from wiithon_ng.ui.settings_dialog import SettingsDialog

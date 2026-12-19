@@ -8,9 +8,9 @@ a details panel on the right. Refresh work runs in a worker thread so the UI
 stays responsive while drives are probed.
 
 Write operations use two paths: add/extract go through the shared task queue
-(``wiithon_ng.tasks``) so they can report progress and be cancelled, while rename,
+(``wiithon_ng.services.tasks``) so they can report progress and be cancelled, while rename,
 delete, format, 1:1 clone and image conversion call the transactional helpers
-of ``wiithon_ng.repository`` in a worker thread, also behind a progress dialog
+of ``wiithon_ng.services.repository`` in a worker thread, also behind a progress dialog
 whose Cancel button stops the bundled tool. Clone and conversion report the
 percentages printed by the helper; the other helpers keep an indeterminate
 dialog. The window allows only one write operation at a time and keeps
@@ -49,8 +49,8 @@ from PySide6.QtWidgets import (
 )
 
 from wiithon_ng.core import config
-from wiithon_ng import repository, wiitdb_import
-from wiithon_ng.tasks import (
+from wiithon_ng.services import repository, wiitdb_import
+from wiithon_ng.services.tasks import (
     JobKind, Priority, Task, TaskManager, TaskStatus, Toolchain,
     ToolUnavailable, require_tool, tool_available,
 )

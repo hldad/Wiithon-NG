@@ -21,7 +21,7 @@ from types import SimpleNamespace
 import pytest
 
 from wiithon_ng.core import config
-from wiithon_ng import covers
+from wiithon_ng.services import covers
 
 APP_DIR = 'wiithon-ng'
 ROOT = Path(__file__).resolve().parents[1]
@@ -201,7 +201,7 @@ def test_imported_paths_use_each_xdg_base(tmp_path):
     code = (
         'import json\n'
         'from wiithon_ng.core import config\n'
-        'from wiithon_ng import repository\n'
+        'from wiithon_ng.services import repository\n'
         'print(json.dumps({\n'
         '  "config": config.CONFIG_DIR,\n'
         '  "data": config.DATA_DIR,\n'
@@ -246,7 +246,7 @@ def test_database_url_preserves_question_mark_in_path(tmp_path):
     code = (
         'import json\n'
         'from wiithon_ng.core import config\n'
-        'from wiithon_ng import repository\n'
+        'from wiithon_ng.services import repository\n'
         'print(json.dumps({\n'
         '  "db_file": config.HOME_WIITHON_BDD_BDD,\n'
         '  "engine_database": repository._engine.url.database,\n'

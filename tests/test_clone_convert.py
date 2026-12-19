@@ -16,9 +16,9 @@ import time
 
 import pytest
 
-from wiithon_ng import repository, tasks
-from wiithon_ng.progress import parse_progress
-from wiithon_ng.tasks import (
+from wiithon_ng.services import repository, tasks
+from wiithon_ng.services.progress import parse_progress
+from wiithon_ng.services.tasks import (
     Invocation, JobKind, Task, TaskManager, TaskStatus, Toolchain,
     ToolUnavailable, build_invocation, clone_task, convert_task, require_tool,
     tool_available,

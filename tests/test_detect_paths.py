@@ -20,7 +20,7 @@ import os
 import pytest
 
 from wiithon_ng.core import config
-from wiithon_ng import repository
+from wiithon_ng.services import repository
 
 DEVICE = '/dev/sdb1'
 TITULO = "汤姆克兰西  幽灵行动Tom Clancy's Ghost Recon(欧)FPS(第一人称射击)"

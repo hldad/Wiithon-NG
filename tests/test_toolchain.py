@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 # -*- coding: utf-8 -*-
 
-'''Tests for the system-tool adapter (`wiithon_ng.toolchain`).
+'''Tests for the system-tool adapter (`wiithon_ng.services.toolchain`).
 
 The module is the only place that knows how ``wwt``/``wit``/``wdf``/``bsdtar``
 are installed, which package ships them, how their output is parsed and how
@@ -13,7 +13,7 @@ import os
 
 import pytest
 
-from wiithon_ng import toolchain
+from wiithon_ng.services import toolchain
 
 
 @pytest.fixture(autouse=True)

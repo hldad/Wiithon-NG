@@ -5,7 +5,7 @@
 
 It mirrors the most used entries of the legacy `legacy/preferencias.py` and
 stores everything in the shared SQLite `preferencias` table (through
-`wiithon_ng.repository`), so both front-ends read the same values.  No GTK
+`wiithon_ng.services.repository`), so both front-ends read the same values.  No GTK
 modules are imported here.
 '''
 
@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
     QTabWidget, QVBoxLayout, QWidget,
 )
 
-from wiithon_ng import repository
+from wiithon_ng.services import repository
 from wiithon_ng.ui.cover_ui import DEFAULT_COVER_CACHE
 from wiithon_ng.ui.i18n import SYSTEM_LANGUAGE
 
@@ -56,7 +56,7 @@ WIITDB_LANGUAGES = (
     ('KO', 'Korean'),
 )
 
-# Cover providers understood by `wiithon_ng.covers`; "custom" reuses the URL lists
+# Cover providers understood by `wiithon_ng.services.covers`; "custom" reuses the URL lists
 # below so older configurations keep working unchanged.
 COVER_PROVIDERS = (
     ('gametdb', 'GameTDB'),

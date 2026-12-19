@@ -12,11 +12,11 @@ import os
 
 import pytest
 
-from wiithon_ng.tasks import (
+from wiithon_ng.services.tasks import (
     Invocation, JobKind, Priority, Task, Toolchain, UnsupportedOperation,
     build_invocations,
 )
-from wiithon_ng.tasks import build_invocation
+from wiithon_ng.services.tasks import build_invocation
 
 TOOLCHAIN = Toolchain(
     wwt='/tools/wwt',

@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 # -*- coding: utf-8 -*-
 
-'''Smoke tests for the GTK-free data layer (wiithon_ng.repository).
+'''Smoke tests for the GTK-free data layer (wiithon_ng.services.repository).
 
 Run from the repository root:
 
@@ -36,7 +36,7 @@ if _OWN_HOME:
         _TEST_HOME, 'wiithon-ng-data')
 
 from wiithon_ng.core import config  # noqa: E402
-import wiithon_ng.repository as repository  # noqa: E402
+import wiithon_ng.services.repository as repository  # noqa: E402
 from wiithon_ng.core.wiitdb_schema import Juego, Particion  # noqa: E402
 
 FAKE_TOOL = '''#!/usr/bin/env python3

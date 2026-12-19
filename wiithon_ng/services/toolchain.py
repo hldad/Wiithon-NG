@@ -30,7 +30,7 @@ being masked by a bundled binary.
 
 Command semantics that used to live in the C wrappers (output formats, exit
 codes, confirmation/force rules) are mapped here, so callers such as
-``wiithon_ng.tasks`` and ``wiithon_ng.repository`` never parse or build a
+``wiithon_ng.services.tasks`` and ``wiithon_ng.services.repository`` never parse or build a
 wiimms command line themselves.
 '''
 

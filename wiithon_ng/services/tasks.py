@@ -35,10 +35,10 @@ from dataclasses import dataclass, field
 from enum import Enum, IntEnum
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-from wiithon_ng import toolchain
-from wiithon_ng.device import PartitionLocks
-from wiithon_ng.progress import Progress, parse_progress
-from wiithon_ng.toolchain import Toolchain
+from wiithon_ng.services import toolchain
+from wiithon_ng.services.device import PartitionLocks
+from wiithon_ng.services.progress import Progress, parse_progress
+from wiithon_ng.services.toolchain import Toolchain
 
 _LOG = logging.getLogger(__name__)
 

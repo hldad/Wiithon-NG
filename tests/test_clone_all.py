@@ -18,8 +18,10 @@ import time
 import pytest
 
 import wbfs_stub
-from wiithon_ng import repository
-from wiithon_ng.tasks import JobKind, TaskManager, TaskStatus, Toolchain
+from wiithon_ng.services import repository
+from wiithon_ng.services.tasks import (
+    JobKind, TaskManager, TaskStatus, Toolchain,
+)
 
 SOURCE = '/dev/source1'
 TARGET = '/dev/target1'

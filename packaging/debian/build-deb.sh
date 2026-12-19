@@ -100,8 +100,8 @@ install -d "$ROOT/DEBIAN" \
 	"$ROOT/usr/share/doc/wiithon-ng"
 
 # Python application: the Qt entry point and the wiithon_ng package, including
-# the Qt shell in wiithon_ng/ui/, the service modules and the shared business
-# modules in wiithon_ng/core/.
+# the Qt shell in wiithon_ng/ui/, the service modules in wiithon_ng/services/
+# and the shared business modules in wiithon_ng/core/.
 install -m755 "$REPO_ROOT/wiithon_ng.py" "$ROOT/usr/share/wiithon-ng/"
 cp -a "$REPO_ROOT/wiithon_ng" "$ROOT/usr/share/wiithon-ng/"
 find "$ROOT/usr/share/wiithon-ng" -name '__pycache__' -type d -prune -exec rm -rf {} +

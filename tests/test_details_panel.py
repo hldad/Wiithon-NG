@@ -8,7 +8,7 @@ from unittest import mock
 
 import qt_support as support
 
-from wiithon_ng import repository
+from wiithon_ng.services import repository
 from wiithon_ng.ui.main_window import MainWindow
 
 GAME = repository.GameInfo('SMNE01', 'New Super Mario Bros. Wii', 4.5,
