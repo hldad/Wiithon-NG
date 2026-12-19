@@ -1,12 +1,12 @@
 #!/usr/bin/python3
 # -*- coding: utf-8 -*-
 
-'''Import and behaviour baseline for the Qt shell.
+'''Import, behaviour and dependency-direction baseline for the application.
 
 These cases pin the public import surface and a few key behaviours of every
-UI module plus the ``wiithon_ng.py`` entry point.  The Qt shell lives in
-``wiithon_ng/ui/``; the service modules stay at the ``wiithon_ng`` package root
-and must not depend on the UI package.
+UI and service module plus the ``wiithon_ng.py`` entry point.  The Qt shell
+lives in ``wiithon_ng/ui/``; services must not depend on the UI package and
+``core`` must stay independent of both upper layers.
 '''
 
 import ast
@@ -27,7 +27,10 @@ pytest.importorskip('PySide6', reason='PySide6 is not installed')
 from PySide6.QtCore import QCoreApplication  # noqa: E402
 from PySide6.QtWidgets import QMainWindow  # noqa: E402
 
-from wiithon_ng import repository  # noqa: E402
+from wiithon_ng import (  # noqa: E402
+    archive, covers, device, progress, repository, tasks, toolchain,
+    wiitdb_import,
+)
 from wiithon_ng.ui import cover_ui, i18n, theme, wiitdb_ui  # noqa: E402
 from wiithon_ng.ui import app as app_module  # noqa: E402
 from wiithon_ng.ui.main_window import MainWindow, RenameDialog  # noqa: E402
@@ -54,9 +57,16 @@ UI_MODULES = (
     ('task_qt', 'TaskBridge'),
 )
 SERVICE_MODULES = (
-    'repository', 'tasks', 'toolchain', 'archive', 'covers', 'device',
-    'progress', 'wiitdb_import',
+    ('repository', 'GameInfo'),
+    ('tasks', 'TaskManager'),
+    ('toolchain', 'Toolchain'),
+    ('archive', 'ArchiveTool'),
+    ('covers', 'CoverCache'),
+    ('device', 'PartitionLocks'),
+    ('progress', 'Progress'),
+    ('wiitdb_import', 'validate_wiitdb'),
 )
+SERVICE_NAMES = {name for name, _symbol in SERVICE_MODULES}
 UI_MODULE_NAMES = {name for name, _symbol in UI_MODULES}
 
 
@@ -84,8 +94,14 @@ def test_ui_modules_live_under_the_ui_package_without_root_shims():
             '%s must not remain at the package root' % name)
 
 
-@pytest.mark.parametrize('name', SERVICE_MODULES)
-def test_service_modules_stay_at_the_package_root(name):
+@pytest.mark.parametrize('name,symbol', SERVICE_MODULES)
+def test_service_module_imports_and_exposes_its_public_symbol(name, symbol):
+    modulo = importlib.import_module('wiithon_ng.%s' % name)
+    assert getattr(modulo, symbol) is not None
+
+
+@pytest.mark.parametrize('name,_symbol', SERVICE_MODULES)
+def test_service_modules_live_at_the_package_root(name, _symbol):
     assert (ROOT / 'wiithon_ng' / ('%s.py' % name)).is_file(), name
     assert not (ROOT / 'wiithon_ng' / 'ui' / ('%s.py' % name)).exists(), name
 
@@ -155,19 +171,25 @@ def test_staged_install_resolves_translations_and_resources(tmp_path):
     assert data['icon_exists'] is True
 
 
+def _absolute_imports(path):
+    tree = ast.parse(path.read_text(encoding='utf-8'))
+    imported = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported.extend(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            imported.append(node.module)
+            if node.module in ('wiithon_ng', 'wiithon_ng.services'):
+                imported.extend(
+                    '%s.%s' % (node.module, alias.name)
+                    for alias in node.names)
+    return imported
+
+
 def test_service_modules_do_not_depend_on_ui_modules():
-    for name in SERVICE_MODULES:
-        source = (ROOT / 'wiithon_ng' / ('%s.py' % name)).read_text(
-            encoding='utf-8')
-        tree = ast.parse(source)
-        imported = []
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                imported.extend(alias.name for alias in node.names)
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                imported.append(node.module)
-                if node.module == 'wiithon_ng':
-                    imported.extend(alias.name for alias in node.names)
+    for name, _symbol in SERVICE_MODULES:
+        source = ROOT / 'wiithon_ng' / ('%s.py' % name)
+        imported = _absolute_imports(source)
         offenders = [
             module for module in imported
             if module.startswith('wiithon_ng.ui')
@@ -175,6 +197,118 @@ def test_service_modules_do_not_depend_on_ui_modules():
                 and module.split('.')[1] in UI_MODULE_NAMES)
         ]
         assert not offenders, '%s imports UI modules: %s' % (name, offenders)
+
+
+def test_core_does_not_depend_on_services_or_ui():
+    core = ROOT / 'wiithon_ng' / 'core'
+    for source in sorted(core.glob('*.py')):
+        imported = _absolute_imports(source)
+        offenders = [
+            module for module in imported
+            if module.startswith(('wiithon_ng.ui', 'wiithon_ng.services'))
+            or (module.startswith('wiithon_ng.')
+                and module.split('.')[1] in SERVICE_NAMES | UI_MODULE_NAMES)
+        ]
+        assert not offenders, '%s imports an upper layer: %s' % (
+            source.name, offenders)
+
+
+def test_repository_game_contract_and_predictable_extract_paths():
+    game = repository.GameInfo('RMCE01', 'Mario Kart', 2.25, '/dev/sdb1')
+
+    assert game.idgame == 'RMCE01'
+    assert game.device == '/dev/sdb1'
+    assert repository.extract_relative_path(game, 'iso') == 'Mario_Kart.iso'
+    assert repository.extract_relative_path(game, 'wbfs') == (
+        'RMCE01_Mario Kart.wbfs')
+    assert repository.extract_relative_path(
+        game, 'wbfs', '-l d2') == 'Mario Kart [RMCE01]/RMCE01.wbfs'
+    assert repository.wbfs_output_layout('-l f1') == 'f1'
+    with pytest.raises(repository.RepositoryError):
+        repository.wbfs_output_layout('-l bad')
+
+
+def test_task_clone_locks_both_partitions_and_refreshes_only_target():
+    tarea = Task(JobKind.CLONE, ('/dev/sdb1', 'RMCE01', '/dev/sdc1'))
+
+    assert tarea.device == '/dev/sdc1'
+    assert tarea.extra_devices == ('/dev/sdb1',)
+    assert tarea.lock_devices == ('/dev/sdc1', '/dev/sdb1')
+    assert tarea.refresh_devices == ('/dev/sdc1',)
+    assert tarea.finish() is False
+    tarea.cancel()
+    assert tarea.cancelled is True
+
+
+def test_toolchain_parses_a_listing_without_running_wwt():
+    juegos = toolchain.parse_listing([
+        'ID6   MiB Reg.  Title',
+        'RMCE01  2304 USA  Mario Kart Wii',
+        'Total: 1 games',
+    ])
+
+    assert len(juegos) == 1
+    assert juegos[0].idgame == 'RMCE01'
+    assert juegos[0].title == 'Mario Kart Wii'
+    assert juegos[0].size_gb == 2.25
+
+
+def test_archive_finds_images_recursively_and_skips_hidden_files(tmp_path):
+    (tmp_path / 'sub').mkdir()
+    (tmp_path / '__MACOSX').mkdir()
+    (tmp_path / 'game.iso').write_bytes(b'iso')
+    (tmp_path / 'sub' / 'GAME.WBFS').write_bytes(b'wbfs')
+    (tmp_path / '.hidden.iso').write_bytes(b'hidden')
+    (tmp_path / 'notes.txt').write_text('not an image', encoding='utf-8')
+    (tmp_path / '__MACOSX' / 'ignored.wdf').write_bytes(b'wdf')
+
+    found = [Path(path).relative_to(tmp_path).as_posix()
+             for path in archive.find_images(str(tmp_path))]
+
+    assert found == ['game.iso', 'sub/GAME.WBFS']
+
+
+def test_cover_url_and_image_signature_contract():
+    assert covers.build_url('rmce01') == (
+        'https://art.gametdb.com/wii/cover/EN/RMCE01.png')
+    assert covers.detect_image_format(
+        b'\x89PNG\r\n\x1a\npayload') == 'png'
+    assert covers.detect_image_format(b'not an image') == ''
+
+
+def test_partition_locks_are_exclusive_and_independent_per_device():
+    locks = device.PartitionLocks()
+
+    assert locks.try_acquire('/dev/sdb1') is True
+    assert locks.is_busy('/dev/sdb1') is True
+    assert locks.try_acquire('/dev/sdb1') is False
+    assert locks.try_acquire('/dev/sdc1') is True
+    locks.release('/dev/sdb1')
+    assert locks.is_busy('/dev/sdb1') is False
+    locks.release('/dev/sdc1')
+
+
+def test_progress_parses_percent_and_ignores_unrelated_output():
+    progreso = progress.parse_progress('Copying 45.5%')
+
+    assert isinstance(progreso, progress.Progress)
+    assert progreso.percent == 45.5
+    assert progress.parse_progress('listing RMCE01') is None
+
+
+def test_wiitdb_validates_a_local_xml_without_network_or_database(tmp_path):
+    xml = tmp_path / 'wiitdb.xml'
+    xml.write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<datafile><WiiTDB version="20240101" games="1"/>'
+        '<game><id>RMCE01</id></game></datafile>\n',
+        encoding='utf-8')
+
+    info = wiitdb_import.validate_wiitdb(str(xml))
+
+    assert info.version == 20240101
+    assert info.declared_games == 1
+    assert info.game_count == 1
 
 
 def test_app_main_bootstraps_qapplication_theme_and_translators():
