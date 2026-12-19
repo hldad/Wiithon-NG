@@ -1,6 +1,6 @@
 pkgbase = wiithon-ng
 	pkgdesc = Gestor de particiones WBFS y copias de seguridad de Wii (Wiithon-NG, PySide6)
-	pkgver = 0.9.4
+	pkgver = 0.9.5
 	pkgrel = 1
 	url = https://github.com/hldad/Wiithon-NG
 	install = wiithon-ng.install

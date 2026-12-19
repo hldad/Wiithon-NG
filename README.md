@@ -7,16 +7,21 @@ to a WBFS partition or to the `wbfs/` directory of a FAT32 partition, and
 manages the games stored there (rename, delete, extract, clone, covers and
 metadata).
 
-Current version **0.9.4**. The application is a single **PySide6** desktop
+Current version **0.9.5**. The application is a single **PySide6** desktop
 program: `wiithon_ng.py` is the only entry point and nothing in the project
 depends on GTK. The GTK3 interface and the old command line were retired in
 0.5; the shared business layer moved to `wiithon_ng/core/` in 0.6. Since 0.9.0
 the Wii tooling is no longer vendored:
 `wiithon_ng/services/toolchain.py` drives the distribution packages `wit`
 (`wwt`/`wit`/`wdf`) and `libarchive` (`bsdtar`). 0.9.3 moved the Qt shell into
-`wiithon_ng/ui/`; 0.9.4 moves the service group (`repository`, `tasks`,
+`wiithon_ng/ui/`; 0.9.4 moved the service group (`repository`, `tasks`,
 `toolchain`, `archive`, `covers`, `device`, `progress`, `wiitdb_import`) into
 `wiithon_ng/services/`, with no compatibility shims or behaviour changes.
+0.9.5 is a documentation and planning patch: it audits the project against a
+generic optimisation checklist and records the real gaps (T0-T7) plus the
+performance/observability phase in
+[docs/TODO-pyside6.md](docs/TODO-pyside6.md) and
+[docs/REFACTOR-PLAN.md](docs/REFACTOR-PLAN.md) without touching business code.
 0.9.2 renames the bundled read-only assets from `recursos/` to `resources/`
 (the installed copy lives in `/usr/share/wiithon-ng/resources/`); 0.9.1 kept
 `doc/` for release metadata only, moved the historical Spanish documents to
@@ -136,7 +141,7 @@ Python 2, no vendored helpers); the generated package depends on `wit` and
 
 ```bash
 bash packaging/debian/build-deb.sh \
-  --distro debian --suite trixie --version 0.9.4 --output dist
+  --distro debian --suite trixie --version 0.9.5 --output dist
 ```
 
 ## Read-only resource paths
@@ -214,7 +219,7 @@ are verified manually according to
 
 - The version is derived from `doc/VERSION` (which maps the revision number in
   `doc/REVISION` to a version) together with `doc/REVISION`; the current one is
-  `0.9.4` (revision `13`). These two files are the single source of truth; the
+  `0.9.5` (revision `14`). These two files are the single source of truth; the
   `version` field in `pyproject.toml` only feeds Python tooling and is kept in
   sync in the same release commit (a test fails when they differ). Versions
   follow Semantic Versioning (`X.Y.Z`): backward-compatible features raise the

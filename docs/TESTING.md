@@ -57,7 +57,7 @@ make test        # full suite
 make qt-check    # compileall + headless smoke test
 ```
 
-Expected result for 0.9.4:
+Expected result for 0.9.5:
 
 ```text
 844 passed, 1 skipped
@@ -319,7 +319,7 @@ make test        # 全量
 make qt-check    # compileall + 无头冒烟
 ```
 
-当前 0.9.4 的预期结果：
+当前 0.9.5 的预期结果：
 
 ```text
 844 passed, 1 skipped

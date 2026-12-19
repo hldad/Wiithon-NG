@@ -1,3 +1,125 @@
+## [0.9.5] - 2026-12-19
+
+### English
+
+#### Added
+
+- `docs/TODO-pyside6.md` §5A "Optimization TODO (audit against generic
+  advice)": the project was audited against a generic desktop-file-manager
+  optimisation checklist and every item was verified in this tree first. Eight
+  areas are recorded with status, evidence (file and line) and conclusion; only
+  real gaps become tasks T0-T7 with P0/P1/P2 priority and acceptance criteria.
+  Rows marked already present or not applicable are audit findings, not work
+  items.
+- `docs/REFACTOR-PLAN.md` phase 7 "performance and observability": the gaps are
+  ordered by dependency (measure first, then the lock-registry fix, then
+  cancellation/progress, then logging, and only then optional parallelism),
+  with the items that need real hardware or a 4 GiB-class file called out. GUI
+  model changes and search debouncing are explicitly conditional on the new
+  baseline and are not scheduled.
+
+#### Changed
+
+- No business code, test or dependency changed. The only edits are the two
+  planning documents above, the bilingual release/status text (`README.md`,
+  `README_CN.md`, `AGENTS.md`, `docs/TODO-pyside6.md`, `docs/TESTING.md`,
+  `docs/ACCEPTANCE-hardware.md`), the version metadata and the current status
+  text.
+- Versions follow Semantic Versioning (`X.Y.Z`); this documentation and
+  planning patch is `0.9.5` (revision `14`).
+
+#### Audit summary
+
+- Already present: the `ui → services → core` boundary with no Qt import in
+  services/core, per-task `threading.Event`, task failure aggregation, the
+  `os.scandir`-based library scan with mount/permission handling, the Qt
+  delete/rename containment checks, `QTableView` over `QAbstractTableModel`,
+  and the Arch/deb packaging route.
+- Partly present, now tracked: the add-folder scan and its pre-check still run
+  on the GUI thread without cancel (T3); the two Python `.wbfs` copies cannot
+  be cancelled and show no progress (T2); the repository write lock is a global
+  `RLock` that is not the queue's `PartitionLocks` registry, and the window pins
+  one worker (T1, T6); task progress is emitted per output line without
+  coalescing (T4).
+- Real gaps, now tracked: there is no performance baseline, logging is never
+  wired to the documented `proceso.log`, and task duration/throughput are never
+  reported (T0, T5, T7).
+- Not applicable, with reasons recorded: buffer tuning and sparse-file
+  handling on the Python side (CPython already uses `sendfile`/
+  `copy_file_range`, and image splitting belongs to `wit`), a cross-device
+  `copy+delete` move (the feature does not exist; staging stays on the target
+  filesystem), `as_completed`-style dispatch (the scheduler already owns
+  ordering and priority), lazy list loading and log-line caps (no in-app log
+  view; tens to hundreds of games per partition, pending the T0 baseline), and
+  AppImage/Flatpak (they would duplicate the distro Qt and the system
+  `wwt`/`wit`/`bsdtar` packages).
+
+#### Tests and documentation
+
+- Verification: full offscreen pytest **844 passed, 1 skipped** (the skip is
+  the real `.SRCINFO` comparison when `makepkg` is unavailable), `compileall`,
+  `make-srcinfo.py --check`, `bash -n` on the maintained scripts, the isolated
+  headless entry smoke, `git diff --check` and the documentation-link check.
+  No new test was added because no behaviour changed.
+
+#### Known limitations
+
+- The audit is a code and documentation review. Every "needs hardware" item in
+  phase 7 (two WBFS drives, a 4 GiB-class USB copy, cancelling a real
+  `wwt`/`wit` write) is unverified; Arch `makepkg` installation and a real
+  `dpkg` install also remain unverified in this environment.
+
+### 中文
+
+#### 新增
+
+- `docs/TODO-pyside6.md` §5A「优化 TODO（对照通用建议）」：先逐项在本仓库核实，
+  再对照通用桌面文件管理器优化清单给出结论。八个方面均记录状态、证据（文件与行号）
+  与结论；只有真实缺口才列为 T0-T7 任务，带 P0/P1/P2 优先级与验收标准。标注为
+  「已具备」或「不适用」的条目属于审计结论，不是任务。
+- `docs/REFACTOR-PLAN.md` 阶段 7「性能与可观测性」：按依赖排序（先测量，再修锁
+  注册表，再补取消/进度，然后做日志，最后才是可选的并行度），并明确标出需要真机或
+  4 GiB 级大文件验证的条目。GUI 模型改动与搜索防抖明确以新基线为条件，暂不排期。
+
+#### 变更
+
+- 未改业务代码、测试或依赖。改动仅为上述两份规划文档、双语发布/状态文字
+  （`README.md`、`README_CN.md`、`AGENTS.md`、`docs/TODO-pyside6.md`、
+  `docs/TESTING.md`、`docs/ACCEPTANCE-hardware.md`）、版本元数据与当前状态描述。
+- 版本号遵循语义化版本（`X.Y.Z`），本次为文档与规划补丁 `0.9.5`（revision `14`）。
+
+#### 审计摘要
+
+- 已具备：`ui → services → core` 边界且 services/core 不导入 Qt；每任务独立
+  `threading.Event`；任务失败聚合；基于 `os.scandir` 的库扫描与挂载/权限处理；
+  删除/重命名的路径越界检查；`QTableView` + `QAbstractTableModel`；Arch/deb
+  打包路线。
+- 部分具备并已建项：添加目录的扫描与预检仍在 GUI 线程且不可取消（T3）；两处
+  Python `.wbfs` 复制无法取消也没有进度（T2）；repository 写锁是全局 `RLock`，
+  与队列的 `PartitionLocks` 不是同一注册表，且窗口写死单 worker（T1、T6）；
+  任务进度逐行发送未合并（T4）。
+- 真实缺口并已建项：缺少性能基线；日志从未接到文档承诺的 `proceso.log`；
+  任务耗时/吞吐从未输出（T0、T5、T7）。
+- 不适用且已记录原因：Python 侧缓冲区调优与稀疏文件（CPython 已用
+  `sendfile`/`copy_file_range`，镜像分割属于 `wit`）；跨设备 `copy+delete`
+  移动（该功能不存在，staging 与目标同文件系统）；`as_completed` 式调度
+  （调度器已负责顺序与优先级）；列表懒加载与日志行数上限（没有应用内日志视图，
+  单分区几十到几百个游戏，待 T0 基线确认）；AppImage/Flatpak（会重复发行版 Qt
+  与系统 `wwt`/`wit`/`bsdtar` 包）。
+
+#### 测试与文档
+
+- 验证结果：完整 offscreen pytest **844 passed, 1 skipped**（跳过项为无
+  `makepkg` 时的真实 `.SRCINFO` 比较）、`compileall`、`make-srcinfo.py --check`、
+  维护脚本 `bash -n`、隔离无头入口冒烟、`git diff --check` 与文档链接检查。
+  本次未改行为，因此没有新增用例。
+
+#### 已知限制
+
+- 本次审计是代码与文档审查。阶段 7 中所有「需要真机」的项目（两块 WBFS 盘、
+  4 GiB 级 U 盘复制、中断真实 `wwt`/`wit` 写操作）均未验证；Arch `makepkg`
+  安装与真实 `dpkg` 安装在本环境中同样未验证。
+
 ## [0.9.4] - 2026-12-19
 
 ### English

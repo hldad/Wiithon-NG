@@ -823,3 +823,59 @@
   自动化使用 fake detector/wrapper，不能替代
   `docs/ACCEPTANCE-hardware.md` 的真机验收。沙箱缺 `libEGL.so.1`，验证使用临时
   解包的 `libegl1` 与 `LD_LIBRARY_PATH`，未安装系统包。
+
+### `docs(plan): audit against the generic optimisation checklist` / 0.9.5 审查
+
+- **Scope:** 对照用户给出的通用优化建议审计本项目，只把真实缺口写入
+  `docs/TODO-pyside6.md` §5A（中英双语，T0-T7，P0/P1/P2 与验收标准）与
+  `docs/REFACTOR-PLAN.md` 阶段 7（性能与可观测性，按依赖排序并标注真机/大文件
+  验证项）；同时发布 0.9.5（revision `14`）。未改 `wiithon_ng/`、`tests/`、
+  依赖或打包逻辑，只改文档、版本元数据与 `packaging/arch/.SRCINFO` 的 `pkgver`。
+- **发现（代码依据）：**
+  - 解耦：`wiithon_ng/services/` 与 `wiithon_ng/core/` 无 Qt 导入，方向由
+    `tests/test_import_layout.py:205-232` 与 `tests/test_no_gtk_in_qt.py` 固定；
+    但 `main_window.py:2230`、`:2244` 在 GUI 线程同步执行
+    `repository.scan_add_directory()`（`repository.py:2542-2577`，无取消参数）与
+    `_precheck_add_images()`（`:1904-1928`），列为 T3。
+  - 复制：两处 Python 复制是 `shutil.copyfile`（`repository.py:2280`、`:2480`），
+    已走 CPython 的 `sendfile`/`copy_file_range` 快路径，因此**不**提缓冲区调优；
+    真实缺口是复制期间无进度/取消，列为 T2。
+  - 并发：`TaskManager` 按设备非阻塞取锁（`tasks.py:929-948`），但 `repository`
+    用全局 `_write_lock`（`repository.py:48`），与 `device.PartitionLocks`
+    （`device.py:25`）不是同一注册表；窗口又写死 `max_workers=1`
+    （`main_window.py:271-272`），列为 T1（P1）与 T6（P2，依赖 T1 与真机）。
+  - 进度：`tasks.py:989-992` 每行输出即发 `PROGRESS`，`main_window.py:3352-3411`
+    每次回调都 `QProgressDialog.setValue()`（会驱动事件循环），列为 T4。
+  - 扫描：库扫描已用 `os.scandir` + `DirEntry` 且不跟随符号链接目录
+    （`repository.py:1110-1144`），挂载/权限错误已处理（`:1147-1184`、
+    `:1191-1206`）；添加目录扫描仍是 `os.walk` 整份返回（`repository.py:2562`、
+    `archive.py:294`）。
+  - 可观测性：`config.HOME_WIITHON_LOGS_PROCESO` 已定义
+    （`core/config.py:47-48`）且文档承诺 `proceso.log`，但全仓库没有任何 handler
+    （`tasks.py:43`、`repository.py:40` 只建 logger，`ui/app.py` 未配置 logging），
+    列为 T5；`Task.started_at`/`finished_at`（`tasks.py:186-187`）从不输出，列为 T7。
+  - 判定不适用并写明原因：Python 缓冲区调优/稀疏文件（内核快路径 + `wit` 负责
+    镜像分割）、跨设备 `copy+delete` 移动（无该功能，staging 建在库根
+    `repository.py:2201`）、`as_completed`（调度器已负责顺序/优先级）、列表懒加载
+    与日志行数上限（无应用内日志视图，单分区几十到几百游戏，待 T0 基线）、
+    AppImage/Flatpak（会重复发行版 Qt 与系统 `wwt`/`wit`/`bsdtar`）。
+  - 未新增任何依赖：T0 用 stdlib + 现有 pytest 开关，T5 用
+    `logging.handlers.RotatingFileHandler`，T7 只用日志。
+- **验证：**
+  - 全量 `QT_QPA_PLATFORM=offscreen ... pytest -q` → **844 passed, 1 skipped**
+    （跳过项为无 `makepkg` 的 `.SRCINFO` 检查），与 0.9.4 基线一致；本次无行为
+    改动，故未新增用例。
+  - `.venv/bin/python -m compileall -q wiithon_ng wiithon_ng.py`、
+    `make-srcinfo.py --check`、`bash -n scripts/*.sh
+    packaging/debian/build-deb.sh`、`git diff --check`、Markdown 相对链接检查
+    全部通过。
+  - 隔离 HOME/XDG 的无头入口冒烟输出
+    `No WBFS partition found | 0 partitions · 0 games · DB v7` 并以 0 退出；
+    `util.getVersionRevision()` → `('0.9.5', '')`。
+  - 沙箱缺 `libEGL.so.1`：从 `deb.debian.org` 取 `libegl1` 解包到 `/tmp`，用
+    `LD_LIBRARY_PATH` 运行 Qt 用例，未安装系统包。
+- **未解决/未验证：** 阶段 7 中标注需要真机的项目（两块 WBFS 盘并行、4 GiB 级
+  U 盘复制取消、中断真实 `wwt`/`wit` 写操作后的部分写入与刷新）全部未执行；
+  Arch `makepkg` 实体安装与真实 `dpkg` 安装同样未验证。T1 需要与数据层负责人
+  对齐 repository 事务与锁边界后才能实施。
+
