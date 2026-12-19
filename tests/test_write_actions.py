@@ -175,11 +175,14 @@ def test_actions_follow_the_selection_and_partition(make_window):
     assert window.rename_action.isEnabled()
     assert not window.format_action.isEnabled()
 
-    select_partition(window, 2)  # FAT32 partition: read-only library
-    assert not window.add_action.isEnabled()
+    select_partition(window, 2)  # FAT32 wbfs/ library: writable
+    assert window.add_action.isEnabled()
+    assert window.add_archive_action.isEnabled()
+    assert window.add_folder_action.isEnabled()
     assert window.format_action.isEnabled()
-    assert not window.rename_action.isEnabled()
-    assert not window.delete_action.isEnabled()
+    assert window.rename_action.isEnabled()
+    assert window.delete_action.isEnabled()
+    assert window.extract_action.isEnabled()
 
 
 def test_actions_need_a_selected_game(make_window):

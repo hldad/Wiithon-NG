@@ -5,7 +5,7 @@
 
 The data layer already reports every removable FAT32 partition, empty ones
 included (``repository.detect_fat32_partitions``).  These tests check that the
-sidebar distinguishes an empty drive from a read-only ``wbfs/`` library and
+sidebar distinguishes an empty drive from a writable ``wbfs/`` library and
 from an unmounted device, that "Format as WBFS" is offered for mounted FAT32
 partitions only, and that the format flow keeps its confirmations, progress,
 cancellation and the switch to the newly formatted partition.
@@ -129,7 +129,7 @@ def test_sidebar_distinguishes_empty_library_and_unmounted_fat32(make_window):
 
     # Row 0 is "All games"; the partitions follow in detection order.
     assert 'Empty FAT32' in item_text(window, 2)
-    assert 'FAT32 (wbfs library, read-only)' in item_text(window, 3)
+    assert 'FAT32 (wbfs library)' in item_text(window, 3)
     assert 'FAT32 (not mounted)' in item_text(window, 4)
     assert window.sidebar_list.item(2).data(
         Qt.ItemDataRole.UserRole) == '/dev/sdc1'
@@ -161,18 +161,23 @@ def test_empty_fat32_keeps_game_actions_disabled(make_window):
     assert not window.delete_button.isEnabled()
 
 
-def test_existing_wbfs_library_stays_read_only(make_window):
+def test_existing_wbfs_library_accepts_writes(make_window):
     window = make_window()
     select_partition(window, 3)
 
     assert window._selected_game() is not None
     assert window.format_action.isEnabled()
-    assert not window.add_action.isEnabled()
-    assert not window.extract_action.isEnabled()
-    assert not window.rename_action.isEnabled()
-    assert not window.delete_action.isEnabled()
+    assert window.add_action.isEnabled()
+    assert window.add_archive_action.isEnabled()
+    assert window.add_folder_action.isEnabled()
+    assert window.extract_action.isEnabled()
+    assert window.rename_action.isEnabled()
+    assert window.delete_action.isEnabled()
     assert not window.clone_action.isEnabled()
-    assert not window.rename_button.isEnabled()
+    assert not window.clone_all_action.isEnabled()
+    assert window.rename_button.isEnabled()
+    assert window.extract_button.isEnabled()
+    assert window.delete_button.isEnabled()
 
 
 def test_unmounted_fat32_cannot_be_selected_or_formatted(make_window):
@@ -289,7 +294,7 @@ def test_fat32_labels_have_chinese_translations(qapp):
     assert traductor.load(i18n.catalogue_path('zh_CN'))
     traducciones = {
         'Empty FAT32': '空 FAT32',
-        'FAT32 (wbfs library, read-only)': 'FAT32（wbfs 库，只读）',
+        'FAT32 (wbfs library)': 'FAT32（wbfs 库）',
         'FAT32 (not mounted)': 'FAT32（未挂载）',
         '%s was formatted as WBFS': '%s 已格式化为 WBFS',
     }

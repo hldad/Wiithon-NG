@@ -188,9 +188,9 @@ def test_new_actions_follow_the_partition_and_need_a_second_wbfs(
     assert window.add_folder_action.isEnabled()
     assert window.clone_all_action.isEnabled()
 
-    select_partition(window, 3)  # read-only FAT32 library
-    assert not window.add_archive_action.isEnabled()
-    assert not window.add_folder_action.isEnabled()
+    select_partition(window, 3)  # writable FAT32 library
+    assert window.add_archive_action.isEnabled()
+    assert window.add_folder_action.isEnabled()
     assert not window.clone_all_action.isEnabled()
 
 

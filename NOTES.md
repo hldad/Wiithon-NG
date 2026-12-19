@@ -454,3 +454,43 @@
   与无头冒烟通过。
 - **未解决/未验证：** 挂载点权限由目录模式模拟，未在真实 0700 ESP 上执行；
   真机 WBFS/FAT32 验收仍待按 `docs/ACCEPTANCE-hardware.md` 完成。
+
+### `feat(qt): complete FAT32 writes, dark mode and keyboard/drop UI` 审查
+
+- **范围：** `wiithon_ng/main_window.py`（FAT32 库可写与任务 handler、
+  `fat32_add_target` 预检、搜索框移至列表标题栏、键盘 Home/End 行导航与
+  快捷键、窗口/列表拖放导入及 `add_drop` 汇总）、`wiithon_ng/theme.py`
+  （内置浅/深样式表、`colorScheme()` 与 `QPalette` 兜底、`colorSchemeChanged`
+  监听、KDE/GNOME 桌面主题提示与强调色微调）、
+  `wiithon_ng/translations/wiithon_ng_zh_CN.ts/.qm`、新增
+  `tests/test_fat32_ui_write.py`、`tests/test_theme.py`、
+  `tests/test_keyboard_dnd.py` 与既有 FAT32/写操作测试预期更新。
+- **发现：**
+  - FAT32 添加/提取/批量删除的 `Task.handler` 捕获 `RepositoryCancelled`
+    后返回 `None`，由 `_finish_handler` 依据 `cancel_event` 标记为取消，避免
+    被误报为失败；`_finish_handler` 对无 `ok` 属性的返回值按失败处理，因此
+    handler 不直接返回 `GameInfo`/路径，已由取消与成功用例覆盖。
+  - 搜索框从工具栏移到列表标题栏，修复默认 1180px 宽度下工具栏
+    sizeHint(1239px) 溢出导致搜索框隐藏、`Ctrl+F` 无法聚焦的问题；标题栏
+    布局同时保证空状态/列表两种页面都能访问搜索。
+  - `eventFilter` 仅在无 Shift 修饰时拦截 Home/End 以选中首/末行，保留
+    Shift 扩展选择；`QShortcut`/QAction 监听通过 `colorSchemeChanged` 重连前
+    先断开旧 handler，重复 `apply_theme()` 不会累积连接。
+  - 桌面主题提示只在存在明确配置时用于强调色微调；GNOME 先读
+    `org.gnome.desktop.interface` 的 `color-scheme`，失败时回退
+    `org.freedesktop.portal.Settings.ReadOne`，`QT_QPA_PLATFORMTHEME` 不参与
+    启用自定义样式的判定。
+  - 保留项：已挂载的 FAT32 库仍可触发“格式化为 WBFS”（沿用既有行为与二次
+    确认，属破坏性操作）；拖放确认框在扫描目录前展示，目录扫描与镜像预检
+    随后以警告列出跳过项。真实 FAT32 设备写操作与拖放/深色主题的真机桌面
+    表现仍需按 `docs/ACCEPTANCE-hardware.md` 人工验收。
+- **验证：** 全量 `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` 为
+  **736 passed, 1 skipped**（跳过项为无 `makepkg` 的 `.SRCINFO` 检查）；
+  `python3 -m compileall -q wiithon_ng wiithon_ng.py`、
+  `python3 packaging/arch/make-srcinfo.py --check`、`bash -n` 维护脚本、
+  `git diff --check`、翻译重新生成/编译（345 finished, 0 unfinished）与隔离
+  HOME 的无头冒烟均通过。
+- **未解决/未验证：** 真机 WBFS/FAT32 验收、PKGBUILD 实体安装与真实桌面
+  深色模式切换（GNOME/KDE/GTK 平台主题）未在本环境执行；`pyside6-lupdate`
+  仍保留一条历史 `vanished` 条目（`One URL per line...`），不影响
+  `.qm`/测试。

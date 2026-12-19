@@ -184,16 +184,15 @@ def test_multi_selection_shows_a_summary_and_keeps_rename_single(make_window):
     assert window.delete_button.isEnabled() is True
 
 
-def test_multi_selection_including_a_read_only_partition_is_disabled(
-        make_window):
+def test_multi_selection_including_a_fat32_library_is_enabled(make_window):
     window = make_window()
     select_games(window, 'MKWEE9', 'RZDE01')  # one WBFS, one FAT32 library
 
     assert len(window._selected_games()) == 2
-    assert window.extract_action.isEnabled() is False
-    assert window.delete_action.isEnabled() is False
-    assert window.extract_button.isEnabled() is False
-    assert window.delete_button.isEnabled() is False
+    assert window.extract_action.isEnabled() is True
+    assert window.delete_action.isEnabled() is True
+    assert window.extract_button.isEnabled() is True
+    assert window.delete_button.isEnabled() is True
     assert window.rename_action.isEnabled() is False
 
 

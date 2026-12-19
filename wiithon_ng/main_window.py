@@ -33,11 +33,12 @@ import urllib.parse
 from datetime import datetime
 
 from PySide6.QtCore import (
-    QItemSelection, QItemSelectionModel, QObject, QRegularExpression, Qt,
-    QThread, QTimer, Signal,
+    QEvent, QItemSelection, QItemSelectionModel, QObject, QRegularExpression,
+    Qt, QThread, QTimer, Signal,
 )
 from PySide6.QtGui import (
     QAction, QGuiApplication, QKeySequence, QPixmap, QRegularExpressionValidator,
+    QShortcut,
 )
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
@@ -282,6 +283,9 @@ class MainWindow(QMainWindow):
         self._build_central()
         self._build_status_bar()
         self._restore_column_widths()
+        self.setAcceptDrops(True)
+        self._search_shortcut = QShortcut(QKeySequence('Ctrl+F'), self)
+        self._search_shortcut.activated.connect(self._focus_search)
 
         if repository.get_preference('init_minimize', 'False') == 'True':
             self.setWindowState(
@@ -307,6 +311,7 @@ class MainWindow(QMainWindow):
         self.refresh_action.triggered.connect(self.refresh_library)
 
         self.add_action = QAction(self.tr('Add ISO…'), self)
+        self.add_action.setShortcut(QKeySequence('Ctrl+O'))
         self.add_action.setToolTip(
             self.tr('Add ISO, WBFS or WDF images to the selected partition'))
         self.add_action.triggered.connect(self.add_games)
@@ -323,6 +328,7 @@ class MainWindow(QMainWindow):
         self.add_folder_action.triggered.connect(self.add_folder)
 
         self.extract_action = QAction(self.tr('Extract…'), self)
+        self.extract_action.setShortcut(QKeySequence('Ctrl+E'))
         self.extract_action.setToolTip(
             self.tr('Extract the selected game as ISO, WBFS or WDF'))
         self.extract_action.triggered.connect(self.extract_game)
@@ -344,11 +350,13 @@ class MainWindow(QMainWindow):
         self.convert_action.triggered.connect(self.convert_image)
 
         self.rename_action = QAction(self.tr('Rename…'), self)
+        self.rename_action.setShortcut(QKeySequence('F2'))
         self.rename_action.setToolTip(
             self.tr('Change the title or the IDGAME of the selected game'))
         self.rename_action.triggered.connect(self.rename_game)
 
         self.delete_action = QAction(self.tr('Delete'), self)
+        self.delete_action.setShortcut(QKeySequence('Delete'))
         self.delete_action.setToolTip(
             self.tr('Delete the selected game from its partition'))
         self.delete_action.triggered.connect(self.delete_game)
@@ -433,18 +441,6 @@ class MainWindow(QMainWindow):
         toolbar.addAction(self.rename_action)
         toolbar.addAction(self.delete_action)
 
-        spacer = QWidget()
-        spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        toolbar.addWidget(spacer)
-
-        self.search = QLineEdit()
-        self.search.setObjectName('searchBox')
-        self.search.setPlaceholderText(self.tr('Search title or ID…'))
-        self.search.setClearButtonEnabled(True)
-        self.search.setFixedWidth(260)
-        self.search.textChanged.connect(self._on_search_changed)
-        toolbar.addWidget(self.search)
-
         self.addToolBar(toolbar)
         return toolbar
 
@@ -515,6 +511,13 @@ class MainWindow(QMainWindow):
         header.addWidget(self.view_title)
         header.addWidget(self.view_count)
         header.addStretch(1)
+        self.search = QLineEdit()
+        self.search.setObjectName('searchBox')
+        self.search.setPlaceholderText(self.tr('Search title or ID…'))
+        self.search.setClearButtonEnabled(True)
+        self.search.setFixedWidth(260)
+        self.search.textChanged.connect(self._on_search_changed)
+        header.addWidget(self.search)
         layout.addLayout(header)
 
         self.stack = QStackedWidget()
@@ -575,6 +578,10 @@ class MainWindow(QMainWindow):
         self.table.verticalHeader().setVisible(False)
         self.table.verticalHeader().setDefaultSectionSize(52)
         self.table.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self.table.setAcceptDrops(True)
+        self.table.viewport().setAcceptDrops(True)
+        self.table.installEventFilter(self)
+        self.table.viewport().installEventFilter(self)
 
         header = self.table.horizontalHeader()
         header.setHighlightSections(False)
@@ -1021,11 +1028,20 @@ class MainWindow(QMainWindow):
         return self._partition_for(self._current_device())
 
     def _partition_writable(self, device):
-        '''A WBFS partition accepts writes; FAT32 ``wbfs`` folders do not.'''
+        '''WBFS partitions and FAT32 ``wbfs/`` libraries accept writes.'''
         partition = self._partition_for(device)
         if partition is None:
             return True
-        return partition.kind == 'wbfs' and not partition.library_path
+        if partition.kind == 'wbfs' and not partition.library_path:
+            return True
+        return self._fat32_state(partition) == 'library'
+
+    def _is_fat32_device(self, device):
+        '''True when *device* is stored as a FAT32 partition.'''
+        partition = self._partition_for(device)
+        if partition is not None:
+            return partition.kind == 'fat32'
+        return repository.stored_partition_kind(device) == 'fat32'
 
     def _partition_for(self, device):
         for partition in self._partitions:
@@ -1036,16 +1052,16 @@ class MainWindow(QMainWindow):
     def _fat32_state(self, partition):
         '''Classify a FAT32 row from the fields reported by the data layer.
 
-        ``library`` drives already keep games in a ``wbfs/`` folder and stay
-        read-only; ``empty`` drives are mounted and can be formatted; a drive
-        without a mount point is ``unmounted`` until the user mounts it.
+        ``library`` drives already keep games in a ``wbfs/`` folder and accept
+        library writes; ``empty`` drives are mounted and can be formatted; a
+        drive without a mount point is ``unmounted`` until the user mounts it.
         '''
         if partition.kind != 'fat32':
             return 'wbfs'
         if partition.has_wbfs_library or partition.library_path \
                 or partition.games:
-            # A drive with a `wbfs/` folder, or with known games, stays a
-            # read-only FAT32 library instead of being offered for formatting.
+            # A drive with a `wbfs/` folder, or with known games, is a FAT32
+            # library instead of an empty drive offered for formatting.
             return 'library'
         if partition.mount_point:
             return 'empty'
@@ -1079,10 +1095,13 @@ class MainWindow(QMainWindow):
             self._partition_writable(game.device) for game in games)
         can_single = can_batch and len(games) == 1
         writable = bool(
+            partition and self._partition_writable(partition.device)
+            and not busy)
+        wbfs_source = bool(
             partition and partition.kind == 'wbfs'
             and not partition.library_path and not busy)
         can_clone_all = bool(
-            writable and tool_available(config.WBFS_APP)
+            wbfs_source and tool_available(config.WBFS_APP)
             and self._clone_targets(partition))
 
         self.refresh_action.setEnabled(not busy)
@@ -1204,7 +1223,7 @@ class MainWindow(QMainWindow):
         for partition in self._partitions:
             state = self._fat32_state(partition)
             if state == 'library':
-                label = self.tr('FAT32 (wbfs library, read-only)')
+                label = self.tr('FAT32 (wbfs library)')
                 detail = '%.1f / %.0f GB' % (
                     partition.used_gb, partition.total_gb)
             elif state == 'empty':
@@ -1332,6 +1351,10 @@ class MainWindow(QMainWindow):
         self.model.set_text_filter(text)
         self._update_center()
         self._select_first()
+
+    def _focus_search(self):
+        self.search.setFocus()
+        self.search.selectAll()
 
     def _select_first(self):
         if self.model.rowCount():
@@ -1792,6 +1815,84 @@ class MainWindow(QMainWindow):
 
     # ---------------------------------------------------------------- writes
 
+    def _require_add_target(self, title):
+        '''Current partition when it accepts adds, else show why and return None.'''
+        partition = self._current_partition()
+        if partition is None:
+            QMessageBox.information(
+                self, title,
+                self.tr('Select a WBFS or FAT32 library partition first.'))
+            return None
+        if not self._partition_writable(partition.device):
+            QMessageBox.information(
+                self, title,
+                self.tr('Adding games is only available on WBFS partitions '
+                        'or FAT32 wbfs libraries.'))
+            return None
+        return partition
+
+    def _check_add_image(self, device, path, seen=None):
+        '''Validate one add with the FAT32 or WBFS data-layer pre-check.'''
+        if self._is_fat32_device(device):
+            return repository.fat32_add_target(
+                device, path, seen_paths=seen)
+        return repository.check_add_image(device, path, seen_paths=seen)
+
+    def _add_task(self, device, path):
+        '''Queueable add job; FAT32 libraries run repository.add_game().'''
+        if not self._is_fat32_device(device):
+            return Task(JobKind.ADD, (device, path), priority=Priority.HIGH)
+
+        def _handler(cancel_event, on_progress):
+            try:
+                repository.add_game(
+                    device, path, cancel_event=cancel_event,
+                    on_progress=on_progress)
+            except repository.RepositoryCancelled:
+                if not cancel_event.is_set():
+                    raise
+            return None
+
+        return Task(JobKind.ADD, (device, path), handler=_handler,
+                    priority=Priority.HIGH)
+
+    def _delete_task(self, game):
+        '''Queueable delete job; FAT32 libraries run repository.delete_game().'''
+        if not self._is_fat32_device(game.device):
+            return Task(
+                JobKind.DELETE, (game.device, game.idgame),
+                priority=Priority.HIGH)
+
+        def _handler(cancel_event, on_progress):
+            try:
+                repository.delete_game(game, cancel_event=cancel_event)
+            except repository.RepositoryCancelled:
+                if not cancel_event.is_set():
+                    raise
+            return None
+
+        return Task(JobKind.DELETE, (game.device, game.idgame),
+                    handler=_handler, priority=Priority.HIGH)
+
+    def _extract_task(self, game, format, destination, output_format):
+        '''Queueable extract job; FAT32 libraries run repository.extract_game().'''
+        args = (game.device, game.idgame, format, destination, output_format)
+        if not self._is_fat32_device(game.device):
+            return Task(JobKind.EXTRACT, args, priority=Priority.HIGH)
+
+        def _handler(cancel_event, on_progress):
+            try:
+                repository.extract_game(
+                    game, destination, format, wbfs_format=output_format,
+                    overwrite=True, cancel_event=cancel_event)
+            except repository.RepositoryCancelled:
+                if not cancel_event.is_set():
+                    raise
+            return None
+
+        return Task(JobKind.EXTRACT, args, handler=_handler,
+                    priority=Priority.HIGH)
+
     def _precheck_add_images(self, device, files, rejected=None):
         '''Validate picked images and skip the rejected ones.
 
@@ -1806,8 +1907,7 @@ class MainWindow(QMainWindow):
         problems = []
         seen = []
         for path in files:
-            check = repository.check_add_image(
-                device, path, seen_paths=seen)
+            check = self._check_add_image(device, path, seen=seen)
             if check.ok:
                 valid.append(check.image_path)
                 seen.append(check.image_path)
@@ -1819,18 +1919,217 @@ class MainWindow(QMainWindow):
                 rejected.append((name, reason, bool(check.duplicate)))
         return valid, problems
 
+    # ------------------------------------------------------------ drag & drop
+
+    @staticmethod
+    def _local_drop_paths(mime):
+        '''Local file paths carried by a drag-and-drop payload.'''
+        if mime is None or not mime.hasUrls():
+            return []
+        paths = []
+        for url in mime.urls():
+            if not url.isLocalFile():
+                continue
+            path = url.toLocalFile()
+            if path:
+                paths.append(path)
+        return paths
+
+    def _select_row_for_keyboard(self, row):
+        '''Select and scroll to *row* from a keyboard navigation key.'''
+        count = self.model.rowCount()
+        if count <= 0:
+            return False
+        row = max(0, min(row, count - 1))
+        index = self.model.index(row, 0)
+        self.table.setCurrentIndex(index)
+        self.table.selectionModel().select(
+            index,
+            QItemSelectionModel.SelectionFlag.ClearAndSelect
+            | QItemSelectionModel.SelectionFlag.Rows)
+        self.table.scrollTo(index)
+        return True
+
+    def eventFilter(self, obj, event):
+        table = getattr(self, 'table', None)
+        if table is not None and (obj is table or obj is table.viewport()):
+            if event.type() == QEvent.Type.KeyPress \
+                    and obj is table \
+                    and event.key() in (Qt.Key.Key_Home, Qt.Key.Key_End) \
+                    and not (event.modifiers()
+                             & Qt.KeyboardModifier.ShiftModifier):
+                row = 0 if event.key() == Qt.Key.Key_Home \
+                    else self.model.rowCount() - 1
+                if self._select_row_for_keyboard(row):
+                    return True
+            if event.type() in (QEvent.Type.DragEnter, QEvent.Type.DragMove):
+                if self._local_drop_paths(event.mimeData()):
+                    event.acceptProposedAction()
+                else:
+                    event.ignore()
+                return True
+            if event.type() == QEvent.Type.Drop:
+                paths = self._local_drop_paths(event.mimeData())
+                if paths:
+                    event.acceptProposedAction()
+                    self.handle_dropped_paths(paths)
+                else:
+                    event.ignore()
+                return True
+        return super().eventFilter(obj, event)
+
+    def dragEnterEvent(self, event):
+        if self._local_drop_paths(event.mimeData()):
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dragMoveEvent(self, event):
+        if self._local_drop_paths(event.mimeData()):
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dropEvent(self, event):
+        paths = self._local_drop_paths(event.mimeData())
+        if not paths:
+            event.ignore()
+            return
+        event.acceptProposedAction()
+        self.handle_dropped_paths(paths)
+
+    def handle_dropped_paths(self, paths):
+        '''Add dropped images, RAR/7z archives and folders to the current library.
+
+        Reuses the normal add flow: target validation, one confirmation, the
+        FAT32/WBFS add pre-check, archive/folder scanning, the shared task
+        queue and the usual summary/error dialogs.
+        '''
+        title = self.tr('Add dropped items')
+        clean = []
+        for path in paths or ():
+            if path and path not in clean:
+                clean.append(path)
+        if not clean:
+            return False
+        partition = self._require_add_target(title)
+        if partition is None:
+            return False
+        if self._write_busy():
+            self.statusBar().showMessage(
+                self.tr('Wait for the current operation to finish'), 3000)
+            return False
+
+        images = []
+        archives = []
+        folders = []
+        unsupported = []
+        for path in clean:
+            if os.path.isdir(path):
+                folders.append(path)
+            elif os.path.isfile(path):
+                if repository.detect_format(path):
+                    images.append(path)
+                elif os.path.splitext(path)[1].lower() in ('.rar', '.7z'):
+                    archives.append(path)
+                else:
+                    unsupported.append(path)
+            else:
+                unsupported.append(path)
+
+        if not images and not archives and not folders:
+            QMessageBox.warning(
+                self, title,
+                self.tr('No supported ISO/WBFS/WDF image, RAR/7z archive or '
+                        'folder was found in the dropped items.'))
+            return False
+
+        names = [os.path.basename(path.rstrip(os.sep)) or path
+                 for path in images + archives + folders]
+        preview = '\n'.join(names[:5])
+        if len(names) > 5:
+            preview += '\n' + self.tr('… and %d more') % (len(names) - 5)
+        question = self.tr('Add %d item(s) to %s?') % (
+            len(names), partition.device)
+        if preview:
+            question += '\n\n' + preview
+        if unsupported:
+            question += '\n\n' + self.tr(
+                '%d unsupported file(s) will be skipped.') % len(unsupported)
+        if QMessageBox.question(
+                self, title, question,
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No) \
+                != QMessageBox.StandardButton.Yes:
+            return False
+
+        scan_errors = []
+        all_images = list(images)
+        all_archives = list(archives)
+        for folder in folders:
+            scan = repository.scan_add_directory(folder)
+            scan_errors.extend(scan.errors)
+            all_images.extend(scan.images)
+            all_archives.extend(scan.archives)
+
+        if all_archives and not repository.archive_tools():
+            QMessageBox.critical(
+                self, title,
+                self.tr('No RAR/7z extractor was found; install unrar or 7z.'))
+            return False
+
+        rejected = []
+        valid, problems = self._precheck_add_images(
+            partition.device, all_images, rejected=rejected)
+        for path in unsupported:
+            name = os.path.basename(path)
+            reason = (self.tr('Unsupported file type: %s') % name
+                      if os.path.exists(path)
+                      else self.tr('File not found: %s') % name)
+            problems.append('%s: %s' % (name, reason))
+            rejected.append((name, reason, False))
+        if scan_errors:
+            QMessageBox.warning(
+                self, title,
+                self.tr('Some folders could not be read:\n%s')
+                % '\n'.join(scan_errors))
+        if problems:
+            QMessageBox.warning(
+                self, title,
+                self.tr('Some files were skipped:\n%s')
+                % '\n'.join(problems))
+        if not valid and not all_archives:
+            return False
+        if self._write_busy():
+            self.statusBar().showMessage(
+                self.tr('Wait for the current operation to finish'), 3000)
+            return False
+
+        tasks = [
+            (self._add_task(partition.device, path), os.path.basename(path))
+            for path in valid
+        ]
+        tasks.extend(
+            (repository.rar_add_task(partition.device, path,
+                                     priority=Priority.HIGH),
+             os.path.basename(path))
+            for path in all_archives)
+        duplicates = sum(1 for _name, _reason, copy in rejected if copy)
+        preset = {
+            'skipped': duplicates,
+            'duplicates': duplicates,
+            'invalid': len(rejected) - duplicates,
+            'failures': ['%s: %s' % (name, reason)
+                         for name, reason, copy in rejected if not copy],
+        }
+        return self._start_batch(
+            'add_drop', tasks, self.tr('Adding dropped items…'),
+            collect=self._collect_directory_task, preset=preset)
+
     def add_games(self):
         '''Pick images and queue one ADD task per file for the current partition.'''
-        partition = self._current_partition()
+        partition = self._require_add_target(self.tr('Add games'))
         if partition is None:
-            QMessageBox.information(
-                self, self.tr('Add games'),
-                self.tr('Select a WBFS partition first.'))
-            return
-        if partition.kind != 'wbfs' or partition.library_path:
-            QMessageBox.information(
-                self, self.tr('Add games'),
-                self.tr('Adding games is only available on WBFS partitions.'))
             return
 
         start_dir = repository.get_preference(ADD_DIR_PREF, os.getcwd())
@@ -1853,8 +2152,7 @@ class MainWindow(QMainWindow):
             return
 
         tasks = [
-            (Task(JobKind.ADD, (partition.device, path),
-                  priority=Priority.HIGH), os.path.basename(path))
+            (self._add_task(partition.device, path), os.path.basename(path))
             for path in valid
         ]
         self._start_batch('add', tasks, self.tr('Adding games…'))
@@ -1866,12 +2164,8 @@ class MainWindow(QMainWindow):
         and the per-image add report progress and can be cancelled.  The
         summary counts added, skipped (game already stored) and failed images.
         '''
-        partition = self._current_partition()
-        if partition is None or partition.kind != 'wbfs' \
-                or partition.library_path:
-            QMessageBox.information(
-                self, self.tr('Add archive'),
-                self.tr('Select a WBFS partition first.'))
+        partition = self._require_add_target(self.tr('Add archive'))
+        if partition is None:
             return
         if self._write_busy():
             self.statusBar().showMessage(
@@ -1910,12 +2204,8 @@ class MainWindow(QMainWindow):
         `rar_add_task()` jobs.  The batch shows current/total progress, can be
         cancelled and ends with duplicate/bad-image/failure counts.
         '''
-        partition = self._current_partition()
-        if partition is None or partition.kind != 'wbfs' \
-                or partition.library_path:
-            QMessageBox.information(
-                self, self.tr('Add folder'),
-                self.tr('Select a WBFS partition first.'))
+        partition = self._require_add_target(self.tr('Add folder'))
+        if partition is None:
             return
         if self._write_busy():
             self.statusBar().showMessage(
@@ -1954,8 +2244,7 @@ class MainWindow(QMainWindow):
             return
 
         tasks = [
-            (Task(JobKind.ADD, (partition.device, path),
-                  priority=Priority.HIGH), os.path.basename(path))
+            (self._add_task(partition.device, path), os.path.basename(path))
             for path in valid
         ]
         tasks.extend(
@@ -2054,10 +2343,8 @@ class MainWindow(QMainWindow):
                 return
 
         repository.set_preference(EXTRACT_DIR_PREF, destination, 'string')
-        task = Task(
-            JobKind.EXTRACT,
-            (game.device, game.idgame, format, destination, output_format),
-            priority=Priority.HIGH)
+        task = self._extract_task(
+            game, format, destination, output_format)
 
         def _verify(_task):
             if format == 'wbfs':
@@ -2139,10 +2426,8 @@ class MainWindow(QMainWindow):
         outputs = {}
         tasks = []
         for game, game_label, output in prepared:
-            task = Task(
-                JobKind.EXTRACT,
-                (game.device, game.idgame, format, destination, output_format),
-                priority=Priority.HIGH)
+            task = self._extract_task(
+                game, format, destination, output_format)
             outputs[task.id] = output
             tasks.append((task, game_label))
 
@@ -2488,8 +2773,7 @@ class MainWindow(QMainWindow):
             return
 
         tasks = [
-            (Task(JobKind.DELETE, (game.device, game.idgame),
-                  priority=Priority.HIGH), game.title or game.idgame)
+            (self._delete_task(game), game.title or game.idgame)
             for game in games
         ]
         self._start_batch(
@@ -3035,7 +3319,7 @@ class MainWindow(QMainWindow):
             dialog.setLabelText(
                 self.tr('Unpacking %s… (%d/%d)')
                 % (entry[1], position, batch['total']))
-        elif batch['kind'] == 'add_folder':
+        elif batch['kind'] in ('add_folder', 'add_drop'):
             template = (self.tr('Unpacking %s… (%d/%d)')
                          if task.kind is JobKind.RAR_ADD
                          else self.tr('Adding %s… (%d/%d)'))
@@ -3104,7 +3388,7 @@ class MainWindow(QMainWindow):
         dialog.setValue(int(batch['done'] * 100 + progress.percent))
         if self._batch is not batch or self._progress is not dialog:
             return
-        if batch['kind'] in ('add_archive', 'add_folder'):
+        if batch['kind'] in ('add_archive', 'add_folder', 'add_drop'):
             text = progress.message or entry[1]
             dialog.setLabelText(
                 self.tr('%s (%d/%d · %d%%)')
@@ -3170,6 +3454,11 @@ class MainWindow(QMainWindow):
             summary = self.tr(
                 'Folder add: %d added, %d skipped, %d failed') % (
                     added, skipped, failed)
+        elif kind == 'add_drop':
+            title = self.tr('Add dropped items')
+            summary = self.tr(
+                'Dropped add: %d added, %d skipped, %d failed') % (
+                    added, skipped, failed)
         else:
             title = self.tr('Add archive')
             summary = self.tr(
@@ -3219,7 +3508,7 @@ class MainWindow(QMainWindow):
 
     def _report_batch_result(self, batch):
         '''Show the batch dialogs and the matching status-bar message.'''
-        summary_kinds = ('add_archive', 'add_folder', 'clone_all')
+        summary_kinds = ('add_archive', 'add_folder', 'add_drop', 'clone_all')
         if batch.get('kind') in summary_kinds:
             title, summary, failures = self._batch_summary(batch)
             if not self._close_pending:
