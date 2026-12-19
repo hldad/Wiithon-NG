@@ -1,3 +1,88 @@
+## [0.11.0] - 2026-12-19
+
+### English
+
+#### Added
+
+- Explicit cross-device parallelism in `TaskManager`
+  (`parallel_devices=True`). It stays **off by default** and uses one worker,
+  so 0.10 behaviour is unchanged; when enabled it runs up to four workers and
+  lets different partitions overlap while `PartitionLocks` still serialises
+  every job on the same partition. The window accepts
+  `WIITHON_NG_PARALLEL_DEVICES=1` as the opt-in switch, but it must not be
+  enabled in the field until the real two-drive acceptance (HW-70) passes.
+- One final task log line with `status`, `duration`, `exit`, and
+  `bytes`/`total`/`throughput` (MiB/s) when the job reported byte counters.
+  `Progress` gained optional `bytes_done`/`bytes_total`, filled by the
+  chunked FAT32 copies and preserved by the closing 100 % event; jobs whose
+  helper only prints percentages log no throughput.
+- Tests for the cross-device switch (default single worker, same-partition
+  serialisation, two fake devices overlapping, cancellation/failure isolation
+  and lock release) and for duration/throughput logging.
+
+#### Changed
+
+- `TaskManager` now defaults to one worker instead of two; an explicit
+  `max_workers` keeps working for callers that manage their own concurrency.
+- The cancelled-pending and finished/cancelled task logs share one structured
+  summary line instead of two slightly different messages.
+
+#### Tests and documentation
+
+- Full offscreen suite, `compileall`, headless smoke, `make-srcinfo.py
+  --check`, `bash -n` and `git diff --check` pass; the new automated cases use
+  fake tools only.
+- README/README_CN, AGENTS, TODO (T6/T7 status), TESTING (T6/T7 matrix) and
+  REFACTOR-PLAN describe the switch, the default-off policy and the pending
+  real-hardware acceptance.
+
+#### Known limitations
+
+- T6 is code-ready but **disabled by default**; real two-drive overlap, hot
+  unplug and I/O failure recovery remain unverified until HW-70 is executed.
+- The duration/throughput line uses the byte counters of the chunked FAT32
+  copies; `wwt`/`wit` output does not expose bytes, so those jobs log no
+  throughput. Real 4 GiB copies and interrupted helper writes are still
+  pending (HW-66..HW-70).
+
+### 中文
+
+#### 新增
+
+- `TaskManager` 增加显式的跨设备并行开关（`parallel_devices=True`）。默认
+  **关闭**并保持单 worker，0.10 行为不变；打开后最多四个 worker，不同分区可
+  重叠执行，同一分区仍由 `PartitionLocks` 串行。窗口支持
+  `WIITHON_NG_PARALLEL_DEVICES=1` 作为显式开关，但在真机双盘验收（HW-70）
+  通过前不得在实机启用。
+- 每个任务结束时输出一行汇总日志：`status`、`duration`、`exit`，作业报告
+  字节计数时附 `bytes`/`total`/`throughput`（MiB/s）。`Progress` 新增可选的
+  `bytes_done`/`bytes_total`，由分块 FAT32 复制填充，并在最终 100% 事件中
+  保留；只打印百分比的 helper 不记录吞吐。
+- 新增跨设备开关测试（默认单 worker、同分区串行、两块假设备重叠、取消/失败
+  隔离与锁释放）以及耗时/吞吐日志测试。
+
+#### 变更
+
+- `TaskManager` 默认 worker 数由 2 改为 1；显式传入 `max_workers` 的调用方
+  仍可自行控制并发。
+- pending 取消与 finished/cancelled 日志统一为同一行结构化摘要，不再使用两套
+  略有差异的消息。
+
+#### 测试与文档
+
+- 完整无头测试、`compileall`、无头冒烟、`make-srcinfo.py --check`、
+  `bash -n`、`git diff --check` 均通过；新增自动化用例只使用假工具。
+- README/README_CN、AGENTS、TODO（T6/T7 状态）、TESTING（T6/T7 矩阵）与
+  REFACTOR-PLAN 记录开关、默认关闭策略与待完成的真机验收。
+
+#### 已知限制
+
+- T6 代码就绪但**默认关闭**；真实双盘并行、热插拔与 I/O 失败恢复在 HW-70
+  执行前仍未验证。
+- 耗时/吞吐行依赖分块 FAT32 复制的字节计数；`wwt`/`wit` 输出不含字节数，
+  这些任务不记录吞吐。真实 4 GiB 复制与 helper 中断后的部分写入仍待验证
+  （HW-66..HW-70）。
+
 ## [0.10.0] - 2026-12-19
 
 ### English

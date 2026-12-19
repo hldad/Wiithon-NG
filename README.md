@@ -7,7 +7,7 @@ to a WBFS partition or to the `wbfs/` directory of a FAT32 partition, and
 manages the games stored there (rename, delete, extract, clone, covers and
 metadata).
 
-Current version **0.10.0**. The application is a single **PySide6** desktop
+Current version **0.11.0**. The application is a single **PySide6** desktop
 program: `wiithon_ng.py` is the only entry point and nothing in the project
 depends on GTK. The GTK3 interface and the old command line were retired in
 0.5; the shared business layer moved to `wiithon_ng/core/` in 0.6. Since 0.9.0
@@ -22,7 +22,12 @@ the Wii tooling is no longer vendored:
 and the repository, chunked cancellable FAT32 copies with byte progress, the
 folder scan and add pre-check moved to a cancellable worker, progress
 coalescing at 10 Hz with a guaranteed final 100 %, and a rotating `proceso.log`
-under the XDG state directory. 0.9.5 was the documentation and planning patch
+under the XDG state directory. 0.11.0 adds an explicit cross-device
+parallelism switch (off by default, one worker, same-partition jobs still
+serialised) and one structured task summary line with duration, exit code and
+byte throughput when the job reports bytes. Cross-device parallelism is
+code-ready but waits for the real two-drive acceptance before it is enabled.
+0.9.5 was the documentation and planning patch
 that audited the project against a generic optimisation checklist and recorded
 the real gaps (T0-T7) plus the performance/observability phase in
 [docs/TODO-pyside6.md](docs/TODO-pyside6.md) and
@@ -146,7 +151,7 @@ Python 2, no vendored helpers); the generated package depends on `wit` and
 
 ```bash
 bash packaging/debian/build-deb.sh \
-  --distro debian --suite trixie --version 0.10.0 --output dist
+  --distro debian --suite trixie --version 0.11.0 --output dist
 ```
 
 ## Read-only resource paths
@@ -201,7 +206,7 @@ make qt-check
 
 Expected results are documented in [docs/TESTING.md](docs/TESTING.md)
 (currently `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` reports
-`844 passed, 1 skipped`). The tests isolate `HOME` and the XDG directories
+`883 passed, 1 skipped`). The tests isolate `HOME` and the XDG directories
 (config/data/cache/state/runtime), so they never read or write the real user
 directories or the old `~/.wiithon-ng`; they also run without GTK/PyGObject.
 Write operations, cancellation and failure recovery on real USB/WBFS/FAT32 media
@@ -224,7 +229,7 @@ are verified manually according to
 
 - The version is derived from `doc/VERSION` (which maps the revision number in
   `doc/REVISION` to a version) together with `doc/REVISION`; the current one is
-  `0.10.0` (revision `15`). These two files are the single source of truth; the
+  `0.11.0` (revision `16`). These two files are the single source of truth; the
   `version` field in `pyproject.toml` only feeds Python tooling and is kept in
   sync in the same release commit (a test fails when they differ). Versions
   follow Semantic Versioning (`X.Y.Z`): backward-compatible features raise the

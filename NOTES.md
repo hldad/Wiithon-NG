@@ -944,3 +944,60 @@
   `tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs` 与
   `test_high_priority_jumps_the_queue` 本次全量曾失败一次，隔离重跑通过，
   按既有 flaky 处理，未声称修复。
+
+### 0.11.0 — 阶段 7 T6（跨设备并行开关）与 T7（任务耗时/吞吐日志）
+
+- **提交范围：** `wiithon_ng/services/tasks.py`（`parallel_devices` 开关、
+  `PARALLEL_DEVICE_WORKERS=4`、`_task_duration()`、`_log_task_final()`，
+  pending 取消与 `_complete()` 统一走该日志，`_emit_final_progress()` 保留字节
+  计数）、`wiithon_ng/services/progress.py`（`Progress` 新增可选
+  `bytes_done`/`bytes_total`）、`wiithon_ng/services/repository.py`
+  （`_copy_file()` 填充字节计数）、`wiithon_ng/ui/main_window.py`
+  （`WIITHON_NG_PARALLEL_DEVICES=1` 显式打开）、
+  `tests/test_tasks_runtime.py`（5 个 T6 用例）、`tests/test_logging.py`
+  （2 个 T7 用例）、`tests/test_fat32_write.py`（字节计数断言），以及
+  0.11.0 版本元数据/CHANGELOG/README/AGENTS/TODO/TESTING/REFACTOR-PLAN/
+  ACCEPTANCE-hardware 同步。
+- **审查结论：**
+  - 默认 worker 由 2 改为 1，恢复 0.10 之前的串行行为；`max_workers` 显式传入
+    仍然优先，既有调用方（测试、直接构造 `TaskManager` 的代码）不受影响。
+  - 同设备串行仍由 `_take_eligible()` 在派发前非阻塞 `try_acquire`
+    `task.lock_devices` 的全部锁保证（`tasks.py:1018`），开关只影响 worker 数，
+    没有改动调度/锁协议，克隆的多设备取锁顺序不变，未引入新死锁路径。
+  - `Progress` 的新字段有默认值 `None`，旧的单参数/双参数构造（含测试与
+    `ui` 层）保持可用；`_emit_final_progress()` 用 `getattr` 读取并原样传给
+    最终 100% 事件，避免完成任务丢失吞吐数据（`tasks.py:1195-1206`）。
+  - `_log_task_final()`（`tasks.py:753-776`）在 pending 取消路径
+    （`tasks.py:1013-1016`）与运行结束路径（`tasks.py:1208-1217`）都在
+    `finished_at` 赋值之后调用，耗时不会为负；pending 取消因没有 `started_at`
+    记 0.000s，语义上表示「未执行」，不是错误。仅在 `bytes_done` 非空时追加
+    吞吐，`wwt`/`wit` 只输出百分比的任务不会伪造 MB/s。
+  - `bytes_done`/`bytes_total` 只来自分块 FAT32 复制；已核对 `_copy_file()` 的
+    取消分支不会把半成品字节当作完成量上报，最终 100% 由
+    `_emit_final_progress()` 补齐。
+  - `MainWindow` 只读环境变量、默认 `False`，没有把开关接到设置界面，符合
+    「默认不启用、待真机验收」的要求；无新增依赖，日志仍走标准库 `logging`。
+  - 未发现需要在本提交内修复的缺陷；未做性能声明，日志每任务一行，
+    `_progress_milestone`/节流逻辑未改。
+- **验证：**
+  - 分项：`tests/test_logging.py tests/test_tasks_runtime.py
+    tests/test_fat32_write.py` → **61 passed**；另外单独运行
+    `test_task_qt.py`、`test_clone_convert.py`、`test_clone_all.py`、
+    `test_archive_add.py`、`test_repository_locks.py`、`test_startup_order.py`
+    均通过（这些文件合并到一次 pytest 进程时在 `MainWindow.__init__` 崩溃，
+    已在 0.10.0 基线的临时 worktree 复现同样崩溃，与本次改动无关）。
+  - 全量 `QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q`
+    → **883 passed, 1 skipped**（跳过项为无 `makepkg` 的 `.SRCINFO` 检查；
+    首轮因 `.SRCINFO` 仍写 0.10.0 失败一次，`make-srcinfo.py --write` 后重跑
+    通过）。
+  - `python3 -m compileall -q wiithon_ng wiithon_ng.py`、无头冒烟、
+    `python3 packaging/arch/make-srcinfo.py --check`、`bash -n`（`scripts/*.sh`、
+    `packaging/debian/build-deb.sh`）、`git diff --check` 通过。
+- **未解决/未验证：**
+  - T6 仅代码就绪且默认关闭：真实双盘重叠、热插拔、I/O 失败与部分写入恢复
+    需按 `docs/ACCEPTANCE-hardware.md` HW-70 在专用介质上人工验收；未运行、
+    未声称通过。
+  - 真实 4 GiB FAT32 复制取消（HW-66/HW-67）、中断 `wwt`/`wit` 后的部分写入
+    （HW-68）、Arch `makepkg`/`dpkg` 实体安装均未执行。
+  - 已知偶发 `tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
+    与 `test_high_priority_jumps_the_queue` 本次全量未复现失败，仍按 flaky 记录。

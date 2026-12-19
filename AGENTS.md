@@ -111,7 +111,7 @@ for f in scripts/*.sh packaging/debian/build-deb.sh; do
 done
 ```
 
-- Expected result (0.10.0): `876 passed, 1 skipped` (the skip is the real
+- Expected result (0.11.0): `883 passed, 1 skipped` (the skip is the real
   `.SRCINFO` check when `makepkg` is unavailable).
 - Known flaky test: `tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   may fail under heavy load; rerun in isolation before investigating.
@@ -178,7 +178,7 @@ done
 
 ## Version and release
 
-- Current version: `0.10.0` (`doc/VERSION` maps revision `15` to `0.10.0`; see
+- Current version: `0.11.0` (`doc/VERSION` maps revision `16` to `0.11.0`; see
   `doc/REVISION`). Versions use Semantic Versioning (`X.Y.Z`); a
   backward-compatible feature release raises the minor number.
 - `doc/VERSION` + `doc/REVISION` are the single source of truth for the version;

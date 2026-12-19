@@ -523,13 +523,16 @@ images, `donate.html`, the bundled covers) plus the untouched XDG user-data
 locations. A real `makepkg` install and the hardware checklist are still
 pending.
 
-### Phase 7 — performance and observability (T0-T5 shipped in 0.10.0)
+### Phase 7 — performance and observability (T0-T7 shipped in 0.11.0)
 
-**Status (0.10.0):** 7.0 (T0), 7.1 (T1), 7.2 (T2 + T3), 7.3 (T4) and T5 of
-7.4 are implemented. T7 (duration/throughput metrics) and 7.5/7.6 (T6, GUI
-model changes) are still pending; the plan below is kept as the reference and
-each completed item names its tests. 0.9.5 added the plan only. The items come
-from the audit in [`TODO-pyside6.md`](TODO-pyside6.md) §5A (IDs T0-T7). The
+**Status (0.11.0):** 7.0 (T0), 7.1 (T1), 7.2 (T2 + T3), 7.3 (T4), 7.4 (T5 +
+T7) and 7.5 (T6) are implemented. T6 is code-ready but **disabled by default**
+(`parallel_devices=False`, one worker, same-partition jobs still serialised) and
+waits for the real two-drive acceptance before the switch is enabled; 7.6 (GUI
+model changes) is deliberately not scheduled. The plan below is kept as the
+reference and each completed item names its tests. 0.9.5 added the plan only;
+0.10.0 delivered T0-T5 and 0.11.0 delivered T6/T7. The items come from the
+audit in [`TODO-pyside6.md`](TODO-pyside6.md) §5A (IDs T0-T7). The
 order is dependency-driven: measure first, then fix the correctness-critical
 concurrency gap, then the cancellation/progress gaps, then logging, and only
 then consider parallelism or GUI-model changes. Every step must keep the full
@@ -580,13 +583,16 @@ green.
    XDG state root and a finished add/clone/convert leaves a parseable duration
    line; no log file is created inside the source tree.
    *No device needed.*
-6. **7.5 — Cross-device parallelism (T6, P2, conditional).** Raise
-   `MainWindow`'s `max_workers` above 1 only after 7.1 is merged and only if the
-   7.0 numbers show queue wait time dominating. Keep batch/progress semantics
-   unchanged and verify shutdown convergence.
+6. **7.5 — Cross-device parallelism (T6, P2, shipped default-off).**
+   `TaskManager` gained `parallel_devices` (default `False` → one worker;
+   `True` → four workers) and `MainWindow` opts in only through
+   `WIITHON_NG_PARALLEL_DEVICES=1`. Batch/progress semantics are unchanged and
+   `_take_eligible()` still acquires every `task.lock_devices` lock before
+   dispatch, so one drive keeps serialising.
    *Done when:* two drives overlap with a wall-clock proof and one drive still
-   serialises.
-   *Real hardware needed: two USB devices, plus the acceptance checklist.*
+   serialises. Fake-tool cases in `tests/test_tasks_runtime.py` cover the
+   overlap, the same-partition serialisation and cancellation/failure
+   isolation; the switch stays off until HW-70 passes on real hardware.
 7. **7.6 — GUI model changes (conditional, not scheduled).** Lazy/batched
    list loading and search debouncing are **not** planned: there is no evidence
    of a bottleneck and a partition holds tens to hundreds of games. Revisit
@@ -1197,11 +1203,13 @@ UI 组，并在 0.9.4 将服务组迁入 `wiithon_ng/services/`，两批均无�
 `/usr/share/wiithon-ng/resources/`（图标、图片、`donate.html`、随包封面）以及
 XDG 用户数据位置未被改动。`makepkg` 实体安装与真机验收仍待执行。
 
-**阶段 7 —— 性能与可观测性（T0-T5 已在 0.10.0 交付）**
+**阶段 7 —— 性能与可观测性（T0-T7 已在 0.11.0 交付）**
 
-**状态（0.10.0）：** 7.0（T0）、7.1（T1）、7.2（T2 + T3）、7.3（T4）与 7.4 中的
-T5 已实施；T7（耗时/吞吐埋点）与 7.5/7.6（T6、GUI 模型改动）仍待完成。下面的
-计划保留作为参照，已完成项注明对应测试。0.9.5 仅加入规划。条目来自
+**状态（0.11.0）：** 7.0（T0）、7.1（T1）、7.2（T2 + T3）、7.3（T4）、
+7.4（T5 + T7）与 7.5（T6）均已实施。T6 代码就绪但**默认关闭**
+（`parallel_devices=False`，单 worker，同分区仍串行），需等真实双盘验收通过后才
+打开开关；7.6（GUI 模型改动）有意不排期。下面的计划保留作为参照，已完成项注明
+对应测试。0.9.5 仅加入规划，0.10.0 交付 T0-T5，0.11.0 交付 T6/T7。条目来自
 [`TODO-pyside6.md`](TODO-pyside6.md) §5A 的审计（编号 T0-T7）。顺序按依赖排列：
 先测量，再修与正确性直接相关的并发锁缺口，然后补取消/进度，再做日志，最后才考虑
 并行度或 GUI 模型改动。每一步都必须保持全量 offscreen 用例、`compileall`、
@@ -1239,11 +1247,13 @@ T5 已实施；T7（耗时/吞吐埋点）与 7.5/7.6（T6、GUI 模型改动）
    *完成标准：* 启动后在 XDG state 根下生成有上限、会轮转的日志，完成的添加/克隆/
    转换留下可解析的耗时行；源码树内不产生日志文件。
    *无需真机。*
-6. **7.5 —— 跨设备并行（T6，P2，条件项）。** 只有在 7.1 合并且 7.0 数据显示排队等待
-   占主导时，才把 `MainWindow` 的 `max_workers` 提高。保持批次/进度语义不变，并验证
-   关闭收敛。
+6. **7.5 —— 跨设备并行（T6，P2，已交付但默认关闭）。** `TaskManager` 新增
+   `parallel_devices`（默认 `False` → 单 worker；`True` → 四个 worker），
+   `MainWindow` 仅通过 `WIITHON_NG_PARALLEL_DEVICES=1` 打开。批次/进度语义不变，
+   `_take_eligible()` 仍在派发前取满 `task.lock_devices` 全部锁，因此单盘继续串行。
    *完成标准：* 两块盘以墙钟数据证明重叠，单盘仍串行。
-   *需要真机：两个 USB 设备，并按验收清单执行。*
+   `tests/test_tasks_runtime.py` 的假工具用例覆盖重叠、同分区串行与取消/失败隔离；
+   在 HW-70 真机通过前开关保持关闭。
 7. **7.6 —— GUI 模型改动（条件项，暂不排期）。** 列表懒加载/分批刷新与搜索防抖
    **不计划实施**：目前没有任何瓶颈证据，单分区通常只有几十到几百个游戏。只有 7.0
    在真实库规模下测得 `set_games`/过滤/排序超过约 100 ms 或刷新超过约 1 s 时才重新

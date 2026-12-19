@@ -57,11 +57,23 @@ make test        # full suite
 make qt-check    # compileall + headless smoke test
 ```
 
-Expected result for 0.10.0:
+Expected result for 0.11.0:
 
 ```text
-876 passed, 1 skipped
+883 passed, 1 skipped
 ```
+
+- `tests/test_tasks_runtime.py` covers the T6 switch: the manager defaults to a
+  single worker, `parallel_devices=True` lets two fake devices overlap, jobs on
+  one partition still serialise, and cancellation/failure on one device leaves
+  the other untouched with every lock released. These are fake-tool cases only;
+  the real two-drive run is HW-70 in
+  [ACCEPTANCE-hardware.md](ACCEPTANCE-hardware.md).
+- `tests/test_logging.py` covers T7: a finished job logs one line with
+  `status`, `duration`, `exit` and the byte counters/throughput, and a cancelled
+  job logs the same line with `status=cancelled`.
+- `tests/test_fat32_write.py` additionally asserts that the chunked copy reports
+  `bytes_done`/`bytes_total` and finishes at exactly the file size.
 
 - `tests/conftest.py` redirects `HOME`, `WIITHON_NG_HOME` and all XDG variables
   (`XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_STATE_HOME`,
@@ -376,11 +388,20 @@ make test        # 全量
 make qt-check    # compileall + 无头冒烟
 ```
 
-当前 0.10.0 的预期结果：
+当前 0.11.0 的预期结果：
 
 ```text
-876 passed, 1 skipped
+883 passed, 1 skipped
 ```
+
+- `tests/test_tasks_runtime.py` 覆盖 T6 开关：管理器默认单 worker，
+  `parallel_devices=True` 时两个假设备可重叠，同一分区的作业仍串行，一端取消/
+  失败不会影响另一端且所有锁都被释放。这些只用假工具；真实双盘运行对应
+  [ACCEPTANCE-hardware.md](ACCEPTANCE-hardware.md) 的 HW-70。
+- `tests/test_logging.py` 覆盖 T7：完成任务输出一行含 `status`、`duration`、
+  `exit` 与字节计数/吞吐的日志；取消任务输出同样一行且 `status=cancelled`。
+- `tests/test_fat32_write.py` 另外断言分块复制会上报 `bytes_done`/`bytes_total`，
+  且最终值正好等于文件大小。
 
 - `tests/conftest.py` 会把 `HOME` 与 `WIITHON_NG_HOME` 重定向到独立临时目录，
   并设置 `XDG_CONFIG_HOME`、`XDG_DATA_HOME`、`XDG_CACHE_HOME`、

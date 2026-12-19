@@ -7,15 +7,15 @@
 > The GTK3 interface was retired in 0.5: `wiithon_ng.py` is the only entry point
 > and the project no longer ships or imports GTK.
 
-## 0. Current status (0.10.0)
+## 0. Current status (0.11.0)
 
-- Version `0.10.0` (`doc/REVISION` 15), Semantic Versioning `X.Y.Z`; public
+- Version `0.11.0` (`doc/REVISION` 16), Semantic Versioning `X.Y.Z`; public
   documentation is bilingual with English first: `README.md` (English) and
   `README_CN.md` (Chinese), `CHANGELOG.md` with `### English` / `### 中文`
   subsections per version, and complete English versions ahead of the Chinese
   text in the `docs/` files.
 - Tests: `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` →
-  **876 passed, 1 skipped** (the skip is `makepkg` being unavailable).
+  **883 passed, 1 skipped** (the skip is `makepkg` being unavailable).
 - The GTK/CLI front-end, the gettext catalogues and the Python 2 packaging are
   gone (`docs/REFACTOR-PLAN.md` phases 1-5). All P0, P1 and P2 items are
   complete: FAT32 `wbfs/` library write wiring, light/dark theme adaptation,
@@ -54,8 +54,14 @@
   cancellable FAT32 `.wbfs` copies with byte progress, the add-folder scan and
   pre-check moved to a cancellable worker, 10 Hz progress coalescing with a
   guaranteed final 100 %, and a rotating `proceso.log` in the XDG state root
-  that records task lifecycle. T6 (window parallelism) and T7 (duration and
-  throughput metrics) remain pending.
+  that records task lifecycle.
+- 0.11.0 finishes phase 7: `TaskManager(parallel_devices=True)` is an explicit
+  cross-device switch (default one worker, so 0.10 behaviour is unchanged; four
+  workers when enabled, same-partition jobs still serialised by
+  `PartitionLocks`), the window opts in with `WIITHON_NG_PARALLEL_DEVICES=1`,
+  and `_log_task_final()` writes one structured line per finished/cancelled task
+  with duration, exit code and throughput. The switch stays **off** until the
+  real two-drive acceptance (HW-70) passes.
 - 0.9.5 is a documentation and planning patch: §5A audits the project against a
   generic optimisation checklist and lists the real gaps (T0-T7), and
   `docs/REFACTOR-PLAN.md` gains phase 7 (performance and observability). No
@@ -265,10 +271,10 @@ are deliberately not repeated as TODO entries.
 | 2 | Path scanning | Partly present | the library scan uses `os.scandir` + `DirEntry` (no second `stat`, symlinked dirs not followed) and routes every `OSError` through `on_error` (`repository.py:1110-1144`); system mounts and unreadable mounts are handled (`repository.py:1147-1184`, `:1191-1206`) | the add-folder scan still uses `os.walk` and materialises whole tuples (`repository.py:2542-2577`, `archive.py:287-303`), so it blocks and cannot be cancelled (**T3**) |
 | 3 | Copy / big images | Partly present | every Python copy is `shutil.copyfile` (`repository.py:2280`, `:2480`), i.e. CPython's `sendfile`/`copy_file_range` fast path, so a hand-written buffer would be slower; partition writes and image conversion belong to `wwt`/`wit` (`services/toolchain.py`) and must not be re-implemented | one 4 GiB-class copy runs between one cancel check and the final rename (**T2**). Buffer tuning, sparse files and image splitting are not applicable |
 | 4 | Move / delete | Present / not applicable | renames stay inside one directory with `os.rename` (`repository.py:2381`, `:2400`, `:2428`, `:2451`), staging is created under the library root so there is no cross-device rename (`:2201`); delete removes the `.wbfs` and `.wbf1` companions after a `realpath` containment check (`:2326-2340`); there is no move-between-partitions feature | no gap; a cross-device `copy+delete` path does not exist by design |
-| 5 | Concurrency | Partly present | one scheduler plus N workers (`tasks.py:728-966`), priority order (`:907-936`), per-job `Event`, non-blocking multi-device acquisition so clones cannot deadlock (`:938-948`), workers hold no Qt object (`ui/task_qt.py:51-64`) | the window pins `max_workers=1` (`main_window.py:271-272`), and `repository` serialises all writes with a global `RLock` (`repository.py:48`) that is not the queue's `PartitionLocks` registry (`device.py:25`, `tasks.py:745`) → **T1**, **T6** |
+| 5 | Concurrency | Partly present | one scheduler plus N workers (`tasks.py:728-966`), priority order (`:907-936`), per-job `Event`, non-blocking multi-device acquisition so clones cannot deadlock (`:938-948`), workers hold no Qt object (`ui/task_qt.py:51-64`) | the window pins `max_workers=1` (`main_window.py:271-272`), and `repository` serialises all writes with a global `RLock` (`repository.py:48`) that is not the queue's `PartitionLocks` registry (`device.py:25`, `tasks.py:745`) → **T1**, **T6**. Closed: T1 in 0.10.0 (one shared registry), T6 in 0.11.0 (`parallel_devices`, default off until HW-70) |
 | 6 | GUI performance | Present | `QTableView` (`main_window.py:569`) over `GameTableModel(QAbstractTableModel)` (`ui/models.py:23`) with in-memory filter/sort and an icon cache; painting never touches a device | no blocking paint path; the per-signal progress-dialog update is the only real cost (**T4**). Lazy loading and log-line caps are not applicable: there is no in-app log view and one partition holds tens to hundreds of games |
 | 7 | Packaging | Present / not applicable | Arch `packaging/arch/PKGBUILD` + `.SRCINFO`, Debian `packaging/debian/build-deb.sh`, CI `build-packages.yml`; dependencies are distro packages (`pyside6`, `python-sqlalchemy`, `wit`, `libarchive`) | AppImage/Flatpak would duplicate a distro Qt plus system `wwt`/`wit`/`bsdtar`; not planned |
-| 8 | Observability | Gap | `config.HOME_WIITHON_LOGS_PROCESO` is defined (`core/config.py:47-48`) and documented as `proceso.log`, but no handler is installed (`tasks.py:43` and `repository.py:40` only create loggers, `ui/app.py` configures nothing), `Task.started_at`/`finished_at` are never reported, and there is no benchmark script or perf test | **T5** (file log with rotation) and **T7** (duration/throughput) |
+| 8 | Observability | Gap | `config.HOME_WIITHON_LOGS_PROCESO` is defined (`core/config.py:47-48`) and documented as `proceso.log`, but no handler is installed (`tasks.py:43` and `repository.py:40` only create loggers, `ui/app.py` configures nothing), `Task.started_at`/`finished_at` are never reported, and there is no benchmark script or perf test | **T5** (file log with rotation) and **T7** (duration/throughput). Closed: T5 in 0.10.0 (`core/logging_setup.py`), T7 in 0.11.0 (`_log_task_final`) |
 
 ### Real gaps (TODO)
 
@@ -354,26 +360,32 @@ introduced; if an implementation seems to need one, stop and re-evaluate.
   source tree, and tests assert handler wiring and rotation without leaving
   files behind. *Depends on:* nothing; keep it after T0 for ordering.
 
-- **T6 (P2) — Allow cross-device parallelism in the window.**
-  The queue supports several workers (`tasks.py:740-746`, proven by
-  `tests/test_tasks_runtime.py:150-175`) but `MainWindow` hardcodes
-  `max_workers=1` (`main_window.py:271-272`), so two USB drives are always
-  handled one after the other. Raise it only after T1 makes the lock registry
-  authoritative, and keep the batch/progress code unchanged.
-  *Acceptance:* two queued jobs on different devices overlap (fake tools,
-  wall-clock proof), jobs on one device still serialise, closing the window
-  still converges without QThread warnings, and a real two-drive run is recorded
-  in `docs/ACCEPTANCE-hardware.md`. *Depends on:* T1 and real hardware.
+- [x] **T6 (P2) — Cross-device parallelism behind an explicit switch.**
+  The queue now accepts `TaskManager(parallel_devices=False)`: the default keeps
+  one worker (0.10 behaviour), and `parallel_devices=True` raises it to
+  `PARALLEL_DEVICE_WORKERS` (4). `_take_eligible()` still non-blocking
+  `try_acquire`s every `task.lock_devices` before dispatch, so jobs on one
+  device stay serialised whatever the worker count. The window opts in with
+  `WIITHON_NG_PARALLEL_DEVICES=1` and nothing else changed in the
+  batch/progress code.
+  *Code-ready, default off:* the automated cases use fake tools only
+  (`tests/test_tasks_runtime.py`: single-worker default, different partitions
+  overlapping, same partition serialised, cancellation/failure isolation and
+  lock release). Real two-drive overlap, hot unplug and I/O failure recovery
+  stay unverified until HW-70 runs, so the switch must not be enabled in the
+  field yet.
 
-- **T7 (P2) — Task duration and throughput metrics.**
+- [x] **T7 (P2) — Task duration and throughput metrics.**
   `Task` records `started_at`/`finished_at` (`tasks.py:186-187`) but never
-  reports them, and nothing measures MB/s. Emit one structured log line per
-  finished task (kind, devices, status, exit code, duration, bytes and MB/s when
-  the tool reported a size) — log only, no UI change.
-  *Acceptance:* a completed add/clone/convert leaves one parseable line with a
-  duration; throughput is present for jobs whose output carries a size and
-  omitted otherwise; no new dependency and no measurable slowdown against T0.
-  *Depends on:* T5, T0.
+  reported them, and nothing measured MB/s. `_log_task_final()` now emits one
+  parseable line per finished or cancelled task (kind, devices, status, exit
+  code, duration) and appends bytes/total/throughput when the job reported a
+  size. `Progress` gained optional `bytes_done`/`bytes_total`, filled by the
+  chunked FAT32 copies and preserved by the closing 100 % event; helper
+  output that only prints percentages logs no throughput.
+  *Acceptance met:* no new dependency and no UI change; tests in
+  `tests/test_logging.py` cover the completed and the cancelled line, and
+  `tests/test_fat32_write.py` asserts the byte counters reach 100 %.
 
 ## 6. Testing and packaging requirements
 
@@ -453,7 +465,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   shell, shared layer, tests, build scripts) and asserts that the retired
   `legacy/`, `wiithon_ng_gtk.py`, `resources/glade/`, `po/`, `debian/`,
   `python2_pkgs/` and `wiithon_extract.sh` are gone and unreferenced.
-- Current expectation: **844 passed, 1 skipped** (no `makepkg`). The skip in
+- Current expectation: **883 passed, 1 skipped** (no `makepkg`). The skip in
   `tests/test_srcinfo.py` really runs on an Arch host with `makepkg`.
 - `tests/test_core_paths.py` pins the `resources/` rename: the source tree is
   the resource root, `config.ICONO`/`PLACEHOLDER_IMAGE` resolve inside
@@ -630,14 +642,14 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
 > 旧 GTK3 界面已在 0.5 退役：`wiithon_ng.py` 是唯一入口，项目不再随包发布或导入
 > GTK。
 
-## 0. 当前状态（0.10.0）
+## 0. 当前状态（0.11.0）
 
-- 版本 `0.10.0`（`doc/REVISION` 15），采用语义化版本 `X.Y.Z`；对外文档双语、
+- 版本 `0.11.0`（`doc/REVISION` 16），采用语义化版本 `X.Y.Z`；对外文档双语、
   英语为主：`README.md`（英文）与
   `README_CN.md`（中文），`CHANGELOG.md` 每个版本分 `### English` / `### 中文`，
   `docs/` 下文档在中文正文前提供英文摘要。
 - 测试：`QT_QPA_PLATFORM=offscreen python3 -m pytest -q`
-  → **876 passed, 1 skipped**（跳过项为环境无 `makepkg`）。
+  → **883 passed, 1 skipped**（跳过项为环境无 `makepkg`）。
 - GTK/CLI 前端、gettext 目录与 Python 2 打包已移除
   （`docs/REFACTOR-PLAN.md` 阶段 1-5）。P0、P1、P2 已全部完成：FAT32 `wbfs/`
   库写操作接线、浅/深色主题适配、键盘导航/快捷键与拖放导入均已在 0.8 落地。
@@ -668,7 +680,12 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
   repository 共用的 `PartitionLocks` 注册表（事务锁只覆盖数据库）、按字节上报进度
   且可取消的 FAT32 `.wbfs` 分块复制、移入可取消 worker 的目录扫描与添加预检、
   10 Hz 进度合并并保证最终 100%，以及写入 XDG state 根、记录任务生命周期的轮转
-  `proceso.log`。T6（窗口跨设备并行）与 T7（耗时/吞吐埋点）仍待实施。
+  `proceso.log`。
+- 0.11.0 收尾阶段 7：`TaskManager(parallel_devices=True)` 是显式的跨设备并行
+  开关（默认单 worker，0.10 行为不变；打开后四个 worker，同分区任务仍由
+  `PartitionLocks` 串行），窗口用 `WIITHON_NG_PARALLEL_DEVICES=1` 打开；同时
+  `_log_task_final()` 为每个完成/取消任务输出一行结构化日志，含耗时、退出码与
+  吞吐。在真机双盘验收（HW-70）通过前该开关保持**关闭**。
 - 0.9.5 是文档与规划补丁：§5A 对照通用优化清单完成审计并列出真实缺口（T0-T7），
   `docs/REFACTOR-PLAN.md` 新增阶段 7（性能与可观测性）。未改业务代码、测试或依赖。
 - 发布前仍需真机验收与 PKGBUILD 实体安装验证，见 §8、§9。
@@ -838,10 +855,10 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
 | 2 | 路径扫描 | 部分具备 | 库扫描用 `os.scandir` + `DirEntry`（不做二次 `stat`，不跟随符号链接目录），所有 `OSError` 走 `on_error`（`repository.py:1110-1144`）；系统挂载与不可读挂载已处理（`repository.py:1147-1184`、`:1191-1206`） | 添加目录扫描仍用 `os.walk` 且整份返回元组（`repository.py:2542-2577`、`archive.py:287-303`），会阻塞且无法取消（**T3**） |
 | 3 | 复制 / 大文件分割 | 部分具备 | Python 侧复制都是 `shutil.copyfile`（`repository.py:2280`、`:2480`），即 CPython 的 `sendfile`/`copy_file_range` 快路径，手写缓冲只会更慢；分区写入与镜像转换属于 `wwt`/`wit`（`services/toolchain.py`），不应重复实现 | 一次 4 GiB 级复制只在复制前检查一次取消，之后到 rename 之间无进度（**T2**）；缓冲区调优、稀疏文件与镜像分割不适用 |
 | 4 | 移动 / 删除 | 已具备 / 不适用 | 重命名都在同目录内用 `os.rename`（`repository.py:2381`、`:2400`、`:2428`、`:2451`），staging 建在库根下，因此不存在跨设备 rename（`:2201`）；删除在 `realpath` 越界检查后移除 `.wbfs` 与 `.wbf1`（`:2326-2340`）；没有「跨分区移动」功能 | 无缺口；`copy+delete` 的跨设备移动路径按设计不存在 |
-| 5 | 并发模型 | 部分具备 | 单调度线程 + N 个 worker（`tasks.py:728-966`）、优先级（`:907-936`）、每任务独立 `Event`、克隆按非阻塞方式同时取多把锁避免死锁（`:938-948`），worker 不持有任何 Qt 对象（`ui/task_qt.py:51-64`） | 窗口写死 `max_workers=1`（`main_window.py:271-272`），且 `repository` 用全局 `RLock`（`repository.py:48`）串行化写，与队列使用的 `PartitionLocks`（`device.py:25`、`tasks.py:745`）不是同一注册表 → **T1**、**T6** |
+| 5 | 并发模型 | 部分具备 | 单调度线程 + N 个 worker（`tasks.py:728-966`）、优先级（`:907-936`）、每任务独立 `Event`、克隆按非阻塞方式同时取多把锁避免死锁（`:938-948`），worker 不持有任何 Qt 对象（`ui/task_qt.py:51-64`） | 窗口写死 `max_workers=1`（`main_window.py:271-272`），且 `repository` 用全局 `RLock`（`repository.py:48`）串行化写，与队列使用的 `PartitionLocks`（`device.py:25`、`tasks.py:745`）不是同一注册表 → **T1**、**T6**。已关闭：T1 由 0.10.0（共享注册表）、T6 由 0.11.0（`parallel_devices`，默认关闭待 HW-70） |
 | 6 | GUI 性能 | 已具备 | `QTableView`（`main_window.py:569`）配 `GameTableModel(QAbstractTableModel)`（`ui/models.py:23`），内存过滤/排序与图标缓存，绘制路径不访问设备 | 无阻塞绘制的路径；唯一真实成本是逐个进度信号刷新对话框（**T4**）。懒加载与日志行数上限不适用：没有应用内日志视图，单分区通常几十到几百个游戏 |
 | 7 | 打包分发 | 已具备 / 不适用 | Arch `packaging/arch/PKGBUILD` + `.SRCINFO`、Debian `packaging/debian/build-deb.sh`、CI `build-packages.yml`；依赖全部来自发行版（`pyside6`、`python-sqlalchemy`、`wit`、`libarchive`） | AppImage/Flatpak 会重复发行版 Qt 与系统 `wwt`/`wit`/`bsdtar`，不引入 |
-| 8 | 可观测性 | 缺口 | `config.HOME_WIITHON_LOGS_PROCESO` 已定义（`core/config.py:47-48`）并在文档中承诺为 `proceso.log`，但没有任何 handler（`tasks.py:43`、`repository.py:40` 只创建 logger，`ui/app.py` 未配置 logging）；`Task.started_at`/`finished_at` 从不输出；没有基准脚本或性能测试 | **T5**（文件日志 + 轮转）与 **T7**（耗时/吞吐） |
+| 8 | 可观测性 | 缺口 | `config.HOME_WIITHON_LOGS_PROCESO` 已定义（`core/config.py:47-48`）并在文档中承诺为 `proceso.log`，但没有任何 handler（`tasks.py:43`、`repository.py:40` 只创建 logger，`ui/app.py` 未配置 logging）；`Task.started_at`/`finished_at` 从不输出；没有基准脚本或性能测试 | **T5**（文件日志 + 轮转）与 **T7**（耗时/吞吐）。已关闭：T5 由 0.10.0（`core/logging_setup.py`）、T7 由 0.11.0（`_log_task_final`） |
 
 ### 真实缺口（TODO）
 
@@ -910,21 +927,25 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
   中不产生日志文件，测试断言 handler 接线与轮转且不残留文件。
   *依赖：* 仅为排序依赖 T0。
 
-- **T6（P2）— 允许窗口内跨设备并行。**
-  队列本身支持多个 worker（`tasks.py:740-746`，`tests/test_tasks_runtime.py:150-175`
-  已证明），但 `MainWindow` 写死 `max_workers=1`（`main_window.py:271-272`），两块
-  U 盘总是串行处理。必须在 T1 让锁注册表成为唯一权威之后再放开，批次/进度代码不改。
-  *验收：* 不同设备的两个排队作业真正重叠（假工具 + 墙钟证明），同设备仍串行，
-  关闭窗口仍无线程警告地收敛，双盘真机运行记录进 `docs/ACCEPTANCE-hardware.md`。
-  *依赖：* T1 与真实硬件。
+- [x] **T6（P2）— 跨设备并行改为显式开关。**
+  队列新增 `TaskManager(parallel_devices=False)`：默认仍是单 worker（0.10 行为
+  不变），`parallel_devices=True` 时提升到 `PARALLEL_DEVICE_WORKERS`（4）。
+  `_take_eligible()` 派发前仍会非阻塞 `try_acquire` 任务涉及的全部
+  `task.lock_devices`，因此无论 worker 多少，同一设备的作业始终串行。窗口用
+  `WIITHON_NG_PARALLEL_DEVICES=1` 显式打开，批次/进度代码未改。
+  *代码就绪、默认关闭：* 自动化用例只使用假工具
+  （`tests/test_tasks_runtime.py`：默认单 worker、不同分区重叠、同分区串行、
+  取消/失败隔离与锁释放）。真实双盘重叠、热插拔与 I/O 失败恢复在 HW-70 执行前
+  仍未验证，因此实机暂不启用该开关。
 
-- **T7（P2）— 任务耗时与吞吐埋点。**
+- [x] **T7（P2）— 任务耗时与吞吐埋点。**
   `Task` 记录了 `started_at`/`finished_at`（`tasks.py:186-187`）却从不输出，也没有
-  MB/s。每个任务结束时输出一行结构化日志（kind、设备、状态、退出码、耗时，工具报告
-  大小时附字节数与 MB/s），只写日志，不改 UI。
-  *验收：* 完成的添加/克隆/转换任务留下一行可解析的耗时记录；输出带大小的任务才有
-  吞吐值，其余省略；不新增依赖，且相对 T0 无可测的变慢。
-  *依赖：* T5、T0。
+  MB/s。现在 `_log_task_final()` 会为每个完成或取消的任务输出一行可解析日志
+  （kind、设备、状态、退出码、耗时），作业报告大小时追加字节数/总量/吞吐。
+  `Progress` 新增可选的 `bytes_done`/`bytes_total`，由分块 FAT32 复制填充，并在
+  最终 100% 事件中保留；只打印百分比的 helper 不记录吞吐。
+  *验收达成：* 不新增依赖、不改 UI；`tests/test_logging.py` 覆盖完成与取消两行，
+  `tests/test_fat32_write.py` 断言字节计数最终到达 100%。
 
 ## 6. 测试与打包要求
 
@@ -996,7 +1017,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
 - `tests/test_no_gtk_in_qt.py` 扫描全仓 Python 源码（Qt 外壳、共享层、测试与构建
   脚本），并断言 `legacy/`、`wiithon_ng_gtk.py`、`resources/glade/`、`po/`、
   `debian/`、`python2_pkgs/`、`wiithon_extract.sh` 已删除且无人引用。
-- 当前预期：**844 passed, 1 skipped**（无 `makepkg`）。`tests/test_srcinfo.py`
+- 当前预期：**883 passed, 1 skipped**（无 `makepkg`）。`tests/test_srcinfo.py`
   的跳过项在有 `makepkg` 的 Arch 环境会真正执行。
 - `tests/test_core_paths.py` 固定 `resources/` 改名：源码树即资源根，
   `config.ICONO`/`PLACEHOLDER_IMAGE` 落在 `resources/` 内；模拟
