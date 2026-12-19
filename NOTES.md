@@ -415,3 +415,20 @@
 - **未解决/未验证：** WBFS 写入工具不是设备事务性的，取消后仍可能有设备侧
   残片，需刷新/真机 HW-19 检查；目录读取故障由 monkeypatch 注入，未在真实
   权限/坏盘/热拔插硬件上执行 HW-05a。未做完整原生编译、系统安装或真机验收。
+
+### `chore(repo): drop obsolete .bzrignore` 审查
+
+- **范围：** 删除根目录 `.bzrignore`；更新 `AGENTS.md:150-152`、
+  `docs/TODO-pyside6.md`（英文/中文 Bazaar 说明）、
+  `docs/REFACTOR-PLAN.md`（§3.4、§4、阶段 6、§7.3 及中文对应段落）中的
+  残留引用；在 `CHANGELOG.md` 的 0.7 中英文章节补充本次变更。
+- **发现：** 未发现代码变更；`CHANGELOG.md`、`NOTES.md` 与
+  `docs/REFACTOR-PLAN.md` 的历史记录（含 `.bzrignore` 的基线清单）保持原样，
+  仅更新描述“当前保留”或目标状态的表述，避免与删除后的事实冲突。
+  `Makefile`、`scripts/`、`packaging/` 与 `tests/` 无 `.bzrignore` 引用，
+  `packaging/arch/PKGBUILD` 中的 `.bzr` 目录排除规则与实际目录无关，未改动。
+- **结果：** 全仓（除历史记录外）不再引用 `.bzrignore`；
+  `git diff --check` 通过；文档变更不影响测试数量。
+- **验证：** 详见本次发布验证记录（全量 `pytest -q`、`compileall`、
+  `make-srcinfo.py --check`、无头冒烟）。
+- **未解决：** 无。

@@ -32,6 +32,11 @@
 - Updated revision `6` / version `0.7`, Arch metadata, bilingual README,
   roadmap/testing counts and hardware cases HW-05a/HW-19. Hardware acceptance
   remains unverified in this environment.
+- Deleted the obsolete root `.bzrignore` and cleaned its references from
+  `AGENTS.md`, `docs/TODO-pyside6.md` and `docs/REFACTOR-PLAN.md`; added the
+  application style / dark-mode adaptation TODO (the former combined
+  "dark theme, keyboard navigation, drag-and-drop import" entry is now split,
+  keeping keyboard navigation and drag-and-drop import).
 
 #### Verification
 
@@ -64,6 +69,9 @@
   替换对照。
 - 更新 revision `6` / 版本 `0.7`、Arch 元数据、双语 README、路线图/测试数量和
   真机用例 HW-05a/HW-19。本环境仍未完成真机验收。
+- 删除已废弃的根目录 `.bzrignore`，并清理 `AGENTS.md`、`docs/TODO-pyside6.md`
+  与 `docs/REFACTOR-PLAN.md` 中的相关引用；新增“应用样式/深色模式适配”待办，
+  原“深色主题、键盘导航、拖放导入”合并条目已拆分，键盘导航与拖放导入条目保留。
 
 #### 验证
 

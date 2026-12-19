@@ -17,8 +17,8 @@
   **687 passed, 1 skipped** (the skip is `makepkg` being unavailable).
 - The GTK/CLI front-end, the gettext catalogues and the Python 2 packaging are
   gone (`docs/REFACTOR-PLAN.md` phases 1-5). All P0 items are complete; P1 only
-  lacks the FAT32 `wbfs/` library UI wiring; P2 still has dark theme / keyboard
-  navigation / drag-and-drop.
+  lacks the FAT32 `wbfs/` library UI wiring; P2 still has application style /
+  dark-mode adaptation, keyboard navigation and drag-and-drop import.
 - Hardware acceptance and a real PKGBUILD install check are still required
   before a release; see §8 and §9.
 
@@ -306,14 +306,15 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   task, rebase onto the latest `main` before merging, and never force-push the
   main branch.
 - Legacy Bazaar metadata: the `.bzr/` directory no longer exists but
-  `.gitignore` keeps the ignore rules; `.bzrignore` is not removed yet and no
-  bzr→git history conversion is planned.
+  `.gitignore` keeps the ignore rules; the root `.bzrignore` was deleted in 0.7
+  and no file references it, and no bzr→git history conversion is planned.
 
 ## 8. Open items and next steps
 
 1. **FAT32 `wbfs/` UI wiring** (P1): lift the sidebar "read-only" restriction,
    wire add/delete/rename/extract, add headless tests and zh_CN strings.
-2. **Dark theme, keyboard navigation, drag-and-drop import** (P2).
+2. **Application style / dark-mode adaptation, keyboard navigation,
+   drag-and-drop import** (P2).
 3. **Real PKGBUILD install check**: the layout test only simulates the
    `install` rules; before release, install on an Arch host and confirm
    `QTranslator` loads
@@ -445,7 +446,7 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
   → **687 passed, 1 skipped**（跳过项为环境无 `makepkg`）。
 - GTK/CLI 前端、gettext 目录与 Python 2 打包已移除
   （`docs/REFACTOR-PLAN.md` 阶段 1-5）。P0 已全部完成；P1 只剩 FAT32 `wbfs/`
-  库的界面接线；P2 剩深色主题/键盘导航/拖放。
+  库的界面接线；P2 剩应用样式/深色模式适配、键盘导航与拖放导入。
 - 发布前仍需真机验收与 PKGBUILD 实体安装验证，见 §8、§9。
 
 ## 1. 目标
@@ -683,13 +684,13 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
 - 并行开发用 `git worktree add ../wiithon-<task> main`，一个 worktree 一个任务，
   合并前 rebase 到 `main` 最新；禁止 force-push 主分支。
 - 旧 Bazaar 元数据：`.bzr/` 目录已不存在，`.gitignore` 仍保留忽略规则；
-  `.bzrignore` 暂不删除，也不计划做 bzr→git 历史转换。
+  根目录 `.bzrignore` 已在 0.7 删除且无任何文件引用，也不计划做 bzr→git 历史转换。
 
 ## 8. 未完成项与下一步
 
 1. **FAT32 `wbfs/` 界面接线**（P1）：放开侧栏“只读”限制，接添加/删除/重命名/
    提取，补无头测试与 zh_CN 文案。
-2. **深色主题、键盘导航、拖放导入**（P2）。
+2. **应用样式/深色模式适配、键盘导航、拖放导入**（P2）。
 3. **PKGBUILD 实体安装验证**：安装布局测试只模拟 `install` 规则，发布前需在
    Arch 环境实际安装并确认 `QTranslator` 能加载
    `/usr/share/wiithon-ng/wiithon_ng/translations/*.qm`。

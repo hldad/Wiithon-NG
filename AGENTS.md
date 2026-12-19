@@ -148,7 +148,8 @@ done
   binaries, packaging artifacts, secrets, or tokens. `.gitignore` already covers
   these paths.
 - `.bzr/` is gone; do not recreate Bazaar metadata or attempt bzr-to-git history
-  conversion. `.bzrignore` is kept for reference.
+  conversion. The root `.bzrignore` was deleted in 0.7 and is not referenced
+  anywhere; `.gitignore` is the only ignore file.
 - Coordinate before changing shared entry points, CI workflows, or packaging
   files; keep changes scoped to the task.
 

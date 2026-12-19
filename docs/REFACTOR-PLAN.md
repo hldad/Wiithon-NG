@@ -129,7 +129,7 @@ verifiable only by importing them on a GTK host.
 `pytest.ini` (`testpaths = tests` — root `test.py` is therefore not collected),
 `wiithon-ng.desktop` (`Exec=/usr/bin/wiithon-ng`, unaffected by module moves),
 `AGENTS.md`, `NOTES.md`, `CHANGELOG.md`, `LICENSE`, `.gitignore`, `.bzrignore`
-(keep: TODO §7 states it is deliberately retained), `TODO` (Spanish scratch
+(removed in 0.7; the earlier TODO §7 retention decision was reversed), `TODO` (Spanish scratch
 list), `doc/` (historical Spanish docs + `VERSION`/`REVISION` read at runtime),
 `po/` (GTK gettext + man pages), `recursos/` (glade UI, images, icons),
 `debian/` (legacy debhelper tree), `python2_pkgs/` (868 KB of Py2 `.deb`s),
@@ -140,7 +140,7 @@ list), `doc/` (historical Spanish docs + `VERSION`/`REVISION` read at runtime),
 **keep at the root (all phases)**
 `wiithon_ng.py`, `wiithon_ng_gtk.py` (thin legacy launcher), `pytest.ini`,
 `Makefile`, `LICENSE`, `CHANGELOG.md`, `AGENTS.md`, `NOTES.md`,
-`.gitignore`, `.bzrignore`, `wiithon-ng.desktop`.
+`.gitignore`, `wiithon-ng.desktop` (`.bzrignore` was kept then and removed in 0.7).
 
 **keep, then `move` to `wiithon_ng/core/` (phase 4)**
 `config.py`, `util.py`, `wiitdb_schema.py` (file name kept — it is referenced by
@@ -167,7 +167,7 @@ Makefile targets after phase 5.
 `cli.py` + `wiithon_autodetectar_lector.sh` (when does the CLI retire?),
 `wiithon_extract.sh`, `wiithon_debug.sh`, `python2_pkgs/*.deb`,
 `debian/` + `make deb`/PPA targets, `recursos/nautilus-wiithon-ng-extension/`,
-`doc/` Spanish documents, `po/` GTK catalogues, `.bzrignore`,
+`doc/` Spanish documents, `po/` GTK catalogues,
 and the `util.py` per-file vulture candidates (used only by `gui.py`).
 
 ## 5. Target layouts
@@ -407,7 +407,7 @@ reopened and completed in 0.6 as recorded above.
 ### Phase 6 — root hygiene (optional)
 
 Root contains only `wiithon_ng.py`, `Makefile`, `pytest.ini`, `LICENSE`,
-`CHANGELOG.md`, `AGENTS.md`, `NOTES.md`, `.gitignore`, `.bzrignore`,
+`CHANGELOG.md`, `AGENTS.md`, `NOTES.md`, `.gitignore`,
 `wiithon-ng.desktop` and the resource/packaging directories. Adding a
 `pyproject.toml` is *out of scope* here and `needs confirmation`.
 
@@ -447,7 +447,7 @@ texts, `LICENSE`, `doc/CHANGELOG` and the historical `doc/` documents are
 | `core.py`, `trabajo.py`, `wiitdb_xml.py`, `preferencias.py` | Duplicated by `wiithon_ng/repository.py`, `wiitdb_import.py` and `settings_dialog.py`; deleting them early removes the only reference implementation |
 | `recursos/nautilus-wiithon-ng-extension/` | Nautilus extension, self-contained `Makefile` + `nautilus.py`; not imported by the application and not a dead-code finding in the usual sense |
 | `doc/*` (Spanish legacy docs) and `po/` | historical/licence material: keep, do not list as redundant |
-| `.bzrignore` | TODO §7 records an explicit decision to keep it |
+| `.bzrignore` | Removed in 0.7 by user request; the earlier TODO §7 retention decision was reversed and no file references it |
 | `util.py` candidates from a per-file vulture run (`SesionWiiTDB` 103 lines, `descargarImagen`, `configurarLenguaje`, `getMagicISO`, …) | whole-tree vulture at 80 % reports **none** of them as unused: they are used by `gui.py`/`core.py`/`trabajo.py` (e.g. `trabajo.py:14` imports `SesionWiiTDB`). Removing them is only justified together with the GTK UI |
 
 Incidental dead code worth a later cleanup (not a file removal):
@@ -683,7 +683,7 @@ REFACTOR-PLAN.md §6-§8。
 `pytest.ini`（`testpaths = tests`，因此根 `test.py` 不会被收集）、
 `wiithon-ng.desktop`（`Exec=/usr/bin/wiithon-ng`，模块移动不影响它）、
 `AGENTS.md`、`NOTES.md`、`CHANGELOG.md`、`LICENSE`、`.gitignore`、
-`.bzrignore`（保留：TODO §7 已明确不删）、`TODO`（西语草稿清单）、`doc/`
+`.bzrignore`（0.7 已删除；此前 TODO §7 的保留决定已撤销）、`TODO`（西语草稿清单）、`doc/`
 （历史西语文档 + 运行时读取的 `VERSION`/`REVISION`）、`po/`（GTK gettext 与
 man 手册）、`recursos/`（glade 界面、图片、图标）、`debian/`（旧 debhelper
 树）、`python2_pkgs/`（868 KB 的 Py2 `.deb`）、`packaging/`、`docs/`、`tests/`。
@@ -693,7 +693,7 @@ man 手册）、`recursos/`（glade 界面、图片、图标）、`debian/`（�
 **始终留在根目录**
 `wiithon_ng.py`、`wiithon_ng_gtk.py`（薄启动器）、`pytest.ini`、`Makefile`、
 `LICENSE`、`CHANGELOG.md`、`AGENTS.md`、`NOTES.md`、`.gitignore`、
-`.bzrignore`、`wiithon-ng.desktop`。
+`wiithon-ng.desktop`（`.bzrignore` 当时保留，0.7 删除）。
 
 **保留，但在阶段 4 `move` 到 `wiithon_ng/core/`**
 `config.py`、`util.py`、`wiitdb_schema.py`（文件名保持不变：测试、文档以及
@@ -721,7 +721,7 @@ Bazaar/deb 相关的 Makefile 目标。
 `cli.py` + `wiithon_autodetectar_lector.sh`（CLI 何时退役）、
 `wiithon_extract.sh`、`wiithon_debug.sh`、`python2_pkgs/*.deb`、`debian/` 与
 `make deb`/PPA 目标、`recursos/nautilus-wiithon-ng-extension/`、`doc/` 西语文档、
-`po/` GTK 目录、`.bzrignore`，以及 `util.py` 中仅被 `gui.py` 使用的候选项。
+`po/` GTK 目录，以及 `util.py` 中仅被 `gui.py` 使用的候选项。
 
 ### 11.5 目标目录结构
 
@@ -925,7 +925,7 @@ shim。新增 `core/paths.py`：优先 `WIITHON_NG_FILES`，其次包相邻的�
 
 **阶段 6 — 根目录收尾（可选）**
 根目录只剩 `wiithon_ng.py`、`Makefile`、`pytest.ini`、`LICENSE`、
-`CHANGELOG.md`、`AGENTS.md`、`NOTES.md`、`.gitignore`、`.bzrignore`、
+`CHANGELOG.md`、`AGENTS.md`、`NOTES.md`、`.gitignore`、
 `wiithon-ng.desktop` 与资源/打包目录。新增 `pyproject.toml` **不在本方案范围内**，
 列入 `needs confirmation`。
 
@@ -964,7 +964,7 @@ shim。新增 `core/paths.py`：优先 `WIITHON_NG_FILES`，其次包相邻的�
 | `core.py`、`trabajo.py`、`wiitdb_xml.py`、`preferencias.py` | 逻辑已被 `wiithon_ng/repository.py`、`wiitdb_import.py`、`settings_dialog.py` 复写；过早删除会失去唯一的参考实现 |
 | `recursos/nautilus-wiithon-ng-extension/` | Nautilus 扩展，自带 `Makefile` 与 `nautilus.py`；不被应用导入，属于用户可见功能而非典型死代码 |
 | `doc/*`（西语旧文档）与 `po/` | 历史/授权材料，保留，不列入冗余 |
-| `.bzrignore` | TODO §7 有明确保留决定 |
+| `.bzrignore` | 0.7 按用户要求删除；此前 TODO §7 的保留决定已撤销，且没有任何文件引用它 |
 | `util.py` 单文件 vulture 候选（`SesionWiiTDB` 103 行、`descargarImagen`、`configurarLenguaje`、`getMagicISO` 等） | 全树 80% 置信度下**没有**一个被判为未使用：它们被 `gui.py`/`core.py`/`trabajo.py` 使用（例如 `trabajo.py:14` 导入 `SesionWiiTDB`）。只有随 GTK 一起删除才成立 |
 
 顺带记录、留待后续清理的零散死代码（不是整文件删除）：
