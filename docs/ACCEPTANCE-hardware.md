@@ -65,12 +65,13 @@ Notes:
 
 | ID | Step | Expected result | Result |
 | --- | --- | --- | --- |
-| HW-00 | From the installed package (Arch/deb or `make install`), unset `WIITHON_NG_FILES` and start the UI; optionally inspect `config.WIITHON_FILES`, `config.SCRIPTS_DIR` and `util.getVersionRevision()` with `PYTHONPATH` pointing at the installed app | `WIITHON_FILES` is `/usr/share/wiithon-ng` (or the chosen prefix), scripts resolve under `scripts/`, bundled covers/version data load, and the title/status report 0.6; no import of a removed root `config.py` occurs | ☐ |
+| HW-00 | From the installed package (Arch/deb or `make install`), unset `WIITHON_NG_FILES` and start the UI; optionally inspect `config.WIITHON_FILES`, `config.SCRIPTS_DIR` and `util.getVersionRevision()` with `PYTHONPATH` pointing at the installed app | `WIITHON_FILES` is `/usr/share/wiithon-ng` (or the chosen prefix), scripts resolve under `scripts/`, bundled covers/version data load, and the title/status report 0.7; no import of a removed root `config.py` occurs | ☐ |
 | HW-01 | Insert A and B, start `python3 wiithon_ng.py` | Main window shows; sidebar lists both partitions with capacity; A shows its games, B shows the games inside `wbfs/`; status bar counts are correct; no abnormal log | ☐ |
 | HW-02 | Start with no Wii partition, then rescan | Empty state "No WBFS partition found"; no crash; the existing library is not wiped | ☐ |
 | HW-03 | Select A, check menu/toolbar/details buttons | Add, extract, rename, delete enabled; format disabled (not supported for WBFS) | ☐ |
 | HW-04 | Select B, check menu/toolbar/details buttons | Add, extract, rename, delete disabled; format enabled | ☐ |
 | HW-05 | Unplug A and refresh (B still inserted) | No crash; A records are pruned per the current sync policy while B is kept; after reinserting A and refreshing the games return. Unplug everything and refresh: existing library records are not wiped | ☐ |
+| HW-05a | On disposable test media, make the FAT32 `wbfs/` root or one game subdirectory unreadable (permissions/removal during scan), then refresh | Refresh fails with the directory path; the previous game rows and current list remain, with no partial deletion; restore access and refresh successfully | ☐ |
 | HW-06 | Restart the application | Partition selection, game list, rename and delete results persist; no duplicates after refresh | ☐ |
 
 ## 3. WBFS partition A: add
@@ -86,6 +87,7 @@ Notes:
 | HW-16 | Make free space on A smaller than the image and add again | The operation fails with an error; no new record; no crash; existing library/games are kept | ☐ |
 | HW-17 | Unplug A during an add (only on test devices safe to power off) | A failure message instead of a crash; the failed transaction rolls back with no ghost record; reinsert and refresh to recover | ☐ |
 | HW-18 | Try rename/delete/add while an add is running | Other write operations are disabled; a message asks to wait for the current operation; no concurrent writes to the same partition | ☐ |
+| HW-19 | Add a multi-image RAR/7z archive, wait until extraction finishes and the first WBFS write is active, then cancel | The writer stops promptly, the task ends as cancelled, no later image is added, temporary extraction files are removed and existing database rows remain; refresh and inspect the device for partial WBFS state and record any leftover for manual cleanup | ☐ |
 
 ## 4. WBFS partition A: rename (title / IDGAME)
 
@@ -223,12 +225,13 @@ detector/wrapper，只能证明逻辑与界面接线正确，**不能替代本�
 
 | ID | 步骤 | 期望结果 | 结果 |
 | --- | --- | --- | --- |
-| HW-00 | 从安装包（Arch/deb 或 `make install`）启动，先取消 `WIITHON_NG_FILES`；也可将 `PYTHONPATH` 指向安装后的应用，检查 `config.WIITHON_FILES`、`config.SCRIPTS_DIR` 与 `util.getVersionRevision()` | `WIITHON_FILES` 为 `/usr/share/wiithon-ng`（或所选前缀），脚本位于 `scripts/`，封面与版本数据可读取，标题/状态栏显示 0.6；不会导入已删除的根目录 `config.py` | ☐ |
+| HW-00 | 从安装包（Arch/deb 或 `make install`）启动，先取消 `WIITHON_NG_FILES`；也可将 `PYTHONPATH` 指向安装后的应用，检查 `config.WIITHON_FILES`、`config.SCRIPTS_DIR` 与 `util.getVersionRevision()` | `WIITHON_FILES` 为 `/usr/share/wiithon-ng`（或所选前缀），脚本位于 `scripts/`，封面与版本数据可读取，标题/状态栏显示 0.7；不会导入已删除的根目录 `config.py` | ☐ |
 | HW-01 | 插入 A、B 后启动 `python3 wiithon_ng.py` | 主窗口正常显示；侧栏列出两个分区及容量；A 显示游戏，B 显示 `wbfs/` 内游戏；状态栏计数正确；无异常日志 | ☐ |
 | HW-02 | 在无任何 Wii 分区时启动，随后重新扫描 | 显示空状态“未找到 WBFS 分区”；不崩溃；已有库不被清空 | ☐ |
 | HW-03 | 选中 A，检查菜单/工具栏/详情按钮 | 添加、提取、重命名、删除可用；格式化为不可用（WBFS 不支持此操作） | ☐ |
 | HW-04 | 选中 B，检查菜单/工具栏/详情按钮 | 添加、提取、重命名、删除禁用；格式化可用 | ☐ |
 | HW-05 | 拔掉 A 后点击刷新（B 仍插着） | 不崩溃；A 的记录按当前同步策略被裁剪，B 保持；重新插入 A 并刷新后游戏恢复。再全部拔出后刷新，已有库记录不被清空 | ☐ |
+| HW-05a | 在专用测试介质上令 FAT32 `wbfs/` 根目录或某个游戏子目录不可读（权限/扫描中移除），然后刷新 | 刷新失败并显示目录路径；旧游戏记录和当前列表保留，不发生部分删除。恢复访问后可成功刷新 | ☐ |
 | HW-06 | 重启应用 | 分区选择、游戏列表、重命名结果、删除结果等状态持久；刷新后无重复条目 | ☐ |
 
 ## 3. WBFS 分区 A：添加
@@ -244,6 +247,7 @@ detector/wrapper，只能证明逻辑与界面接线正确，**不能替代本�
 | HW-16 | 让 A 剩余空间小于待添加镜像，再执行添加 | 操作失败并显示错误；无新增记录；应用不崩溃；已有库/游戏保留 | ☐ |
 | HW-17 | 添加过程中拔掉 A（仅在可安全断电的测试设备上执行） | 显示失败错误而非崩溃；失败事务回滚，无幽灵记录；重新插入后可刷新恢复 | ☐ |
 | HW-18 | 添加进行中尝试重命名/删除/再次添加 | 其他写操作被禁用；提示等待当前操作完成；不会并发写同一分区 | ☐ |
+| HW-19 | 添加含多个镜像的 RAR/7z，等解压完成且首个 WBFS 写入开始后取消 | 写入进程及时终止，任务以取消结束，不再添加后续镜像；临时解压目录清理，已有数据库记录保留。随后刷新并检查设备上的部分 WBFS 状态，如有残留记录并人工清理 | ☐ |
 
 ## 4. WBFS 分区 A：重命名（标题 / IDGAME）
 

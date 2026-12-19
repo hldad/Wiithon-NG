@@ -1,3 +1,76 @@
+## [0.7] - 2026-12-19
+
+### English
+
+#### Fixed
+
+- WBFS image adds now forward the cancellation event and progress callback
+  from `add_game()` to the actual writer. Archive imports pass the same event
+  and a per-image progress mapping through every unpacked image; cancellation
+  during the WBFS write terminates and reaps the helper, stops later images,
+  keeps `RepositoryCancelled`/`ArchiveAddResult.cancelled` semantics, rolls back
+  the database transaction and removes temporary extraction files. Existing
+  database rows remain. WBFS tools are not device-transactional, so a cancelled
+  write can still leave partial on-device state; the usual post-task refresh
+  and hardware inspection remain necessary.
+- FAT32 library scans no longer mistake unreadable or incomplete directory
+  listings for a smaller library. A strict `scandir` walk reports iteration,
+  entry-metadata and game-file size errors, including during partition
+  detection. Any such error aborts the refresh before replacing stored games;
+  the existing transaction rolls back, the current rows stay visible and the
+  UI reports `Refresh failed: <path/error>`. Only a complete successful scan
+  prunes stale records. A genuinely absent `<mount>/wbfs` still means an empty
+  FAT32 volume, and display-only sidebar probing remains best-effort.
+
+#### Tests and documentation
+
+- Added real blocking-subprocess cancellation tests for direct and archive
+  WBFS writes, including child termination, progress, rollback with an
+  existing row, temporary-directory cleanup and no later-image writes. Added
+  FAT32 root/subdirectory/metadata/size-error and partial-listing cases plus a
+  headless refresh-failure UI test and a successful replacement control.
+- Updated revision `6` / version `0.7`, Arch metadata, bilingual README,
+  roadmap/testing counts and hardware cases HW-05a/HW-19. Hardware acceptance
+  remains unverified in this environment.
+
+#### Verification
+
+- Full offscreen `pytest -q` → **687 passed, 1 skipped** (`.SRCINFO` check
+  requiring `makepkg`). `compileall`, `git diff --check`,
+  `make-srcinfo.py --check` and shell syntax checks passed.
+
+### 中文
+
+#### 修复
+
+- WBFS 镜像添加现在把取消事件与进度回调从 `add_game()` 传到实际写入命令。
+  压缩包导入向每个解压后的镜像传递同一取消事件，并把单图进度映射到归档
+  写入阶段；解压完成后的 WBFS 写入期间取消，也会终止并回收子进程、停止后续
+  镜像、保持 `RepositoryCancelled`/`ArchiveAddResult.cancelled` 语义、回滚数据库
+  事务并清理临时解压文件，已有数据库记录保留。WBFS 工具对设备不是事务性的，
+  取消写入仍可能留下设备侧部分状态，任务后刷新和真机检查仍然必要。
+- FAT32 库扫描不再把目录读取失败或不完整列表误认为库变小。严格的 `scandir`
+  遍历会报告目录迭代、目录项元数据和游戏文件大小读取错误，包括分区检测阶段
+  的错误。任一错误都会在替换游戏记录前中止刷新，现有事务整体回滚，当前列表
+  保留，界面显示 `Refresh failed: <路径/错误>`。只有完整成功的扫描才允许删除
+  失效记录。`<mount>/wbfs` 确实不存在时仍按空 FAT32 卷处理，仅用于侧栏显示的
+  探测仍保持容错。
+
+#### 测试与文档
+
+- 新增直接/归档 WBFS 写入的真实阻塞子进程取消测试，覆盖子进程退出、进度、
+  带既有记录的事务回滚、临时目录清理及不再添加后续镜像；新增 FAT32 根目录/
+  子目录/元数据/文件大小错误与部分列表场景，以及无头 UI 刷新失败测试和成功
+  替换对照。
+- 更新 revision `6` / 版本 `0.7`、Arch 元数据、双语 README、路线图/测试数量和
+  真机用例 HW-05a/HW-19。本环境仍未完成真机验收。
+
+#### 验证
+
+- 全量 offscreen `pytest -q` → **687 passed, 1 skipped**（跳过项为需要
+  `makepkg` 的 `.SRCINFO` 检查）。`compileall`、`git diff --check`、
+  `make-srcinfo.py --check` 与 shell 语法检查均通过。
+
 ## [0.6] - 2026-12-19
 
 ### English
