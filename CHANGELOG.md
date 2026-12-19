@@ -49,9 +49,12 @@
 
 #### Verification and known limitations
 
-- Full offscreen suite, compileall, headless smoke, `make-srcinfo.py --check`,
-  maintained-script `bash -n` and `git diff --check`; actual results are
-  recorded in `NOTES.md` and `docs/TESTING.md`.
+- Final full offscreen suite: **897 passed, 1 skipped** (898 collected; the
+  skip is `makepkg` being unavailable). `compileall`, the direct headless smoke
+  (`3 passed`), `make-srcinfo.py --check`, maintained-script `bash -n` and
+  `git diff --check` passed. `make` itself was unavailable in the sandbox, so
+  the equivalent `qt-check` commands were run directly. Details are in
+  `NOTES.md` and `docs/TESTING.md`.
 - `python -m build` produced wheel/sdist and `twine check` passed. A clean venv
   without PySide6 installed the wheel, read the distribution version and
   created/read a temporary SQLite library. Wheel contents were inspected for
@@ -104,8 +107,10 @@
 
 #### 验证与已知限制
 
-- 完整无头测试、compileall、无头冒烟、`make-srcinfo.py --check`、维护脚本
-  `bash -n`、`git diff --check`；实际结果记录于 `NOTES.md` 与
+- 最终完整无头测试：**897 passed, 1 skipped**（共收集 898 项；跳过项为无
+  `makepkg`）。`compileall`、直接运行的无头冒烟（**3 passed**）、
+  `make-srcinfo.py --check`、维护脚本 `bash -n`、`git diff --check` 均通过。
+  沙箱没有 `make`，因此 `qt-check` 按等价命令直接执行；详见 `NOTES.md` 与
   `docs/TESTING.md`。
 - `python -m build` 生成 wheel/sdist，`twine check` 通过；无 PySide6 的干净
   venv 成功安装 wheel、读取分发版本并用临时 SQLite 库建表/读取。已检查 wheel
