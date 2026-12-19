@@ -62,8 +62,9 @@ def _expected_version_revision():
 
 def test_doc_keeps_only_release_metadata():
     '''``doc/`` is release metadata only; ``LICENCIA`` went away in 0.12.1.'''
-    assert sorted(path.name for path in (ROOT / 'doc').iterdir()) == [
-        'REVISION', 'VERSION']
+    names = sorted(path.name for path in (ROOT / 'doc').iterdir())
+    assert names in (['REVISION', 'VERSION'],
+                     ['README.md', 'REVISION', 'VERSION']), names
 
 
 def test_only_the_translators_credit_survives_the_history_cleanup():

@@ -6,31 +6,14 @@ Wiithon-NG 是 GNU/Linux 上的 Wii 备份管理工具：把 ISO/WBFS/WDF 镜像
 FAT32 分区的 `wbfs/` 目录，并管理其中的游戏（重命名、删除、提取、克隆、封面与
 元数据）。
 
-当前版本 **0.12.0**。项目已是单一的 **PySide6** 桌面程序：`wiithon_ng.py` 是唯一
-入口，整个项目不再依赖 GTK。旧 GTK3 界面与命令行在 0.5 中退役；共享业务层在
-0.6 迁入 `wiithon_ng/core/`。自 0.9.0 起 Wii 工具链不再随源码附带：
-`wiithon_ng/services/toolchain.py` 统一驱动发行版包 `wit`（`wwt`/`wit`/`wdf`）与
-`libarchive`（`bsdtar`）。0.9.3 把 Qt 外壳迁入 `wiithon_ng/ui/`；0.9.4 把服务组
+当前版本 **0.12.2**。项目是单一的 **PySide6** 桌面程序：`wiithon_ng.py` 是唯一
+入口，整个项目不依赖 GTK。Qt 外壳位于 `wiithon_ng/ui/`，无 GTK 服务层
 （`repository`、`tasks`、`toolchain`、`archive`、`covers`、`device`、`progress`、
-`wiitdb_import`）迁入 `wiithon_ng/services/`，不建兼容 shim 也不改变行为。
-0.10.0 落地阶段 7 的 T0-T5：可选基准脚本（0.12.1 清理时已删除）、任务队列与
-repository 共用的分区锁注册表、按字节上报进度且可取消的 FAT32 分块复制、移入可
-取消 worker 的目录扫描与添加预检、10 Hz 进度合并并保证最终 100%，以及写入 XDG
-state 目录的轮转 `proceso.log`。0.11.0 增加显式的跨设备并行开关（默认关闭、
-单 worker，同分区任务仍串行）以及每个任务一行的结构化摘要日志（状态、耗时、
-退出码，作业报告字节数时附吞吐）。跨设备并行代码就绪，但在真机双盘验收通过前
-不启用。0.9.5 是文档与规划补丁：对照通用优化清单完成
-审计，把真实缺口（T0-T7）与性能/可观测性阶段写入
-[TODO-pyside6.md](TODO-pyside6.md) 与
-[REFACTOR-PLAN.md](REFACTOR-PLAN.md)，不改业务代码。
-0.9.2 把随包的只读资源目录从 `recursos/` 重命名为
-`resources/`（安装后位于 `/usr/share/wiithon-ng/resources/`）；0.9.1 让 `doc/`
-只保留发布元数据，把历史西语文档移到 `docs/history/`（0.12.1 删除该目录，仅保留
-译者 credit `docs/TRANSLATORS`），并新增供 Python 工具使用的
-`pyproject.toml`（pytest 配置与项目元数据；Arch/Debian 打包方式不变）。0.12.1
-把仅维护者使用的本地文档与过期资源移出公开仓库，详见 `CHANGELOG.md`。版本号遵循
-语义化版本（`X.Y.Z`）。路线图与剩余工作见
-[TODO-pyside6.md](TODO-pyside6.md)。
+`wiitdb_import`）位于 `wiithon_ng/services/`，共享的配置/XDG/资源路径模块位于
+`wiithon_ng/core/`。Wii 工具链不随源码附带：
+`wiithon_ng/services/toolchain.py` 统一驱动发行版包 `wit`（`wwt`/`wit`/`wdf`）与
+`libarchive`（`bsdtar`），项目本身不编译任何原生辅助程序。版本号遵循语义化版本
+（`X.Y.Z`）：向后兼容的新功能提升次版本号。
 
 ## 功能
 
@@ -61,7 +44,7 @@ state 目录的轮转 `proceso.log`。0.11.0 增加显式的跨设备并行开�
 | `packaging/arch/` | Arch `PKGBUILD` 与 `.SRCINFO` |
 | `packaging/debian/build-deb.sh` | Debian/Ubuntu `.deb` 构建脚本 |
 | `docs/` | 测试指南、真机验收清单、库使用指南与译者 credit（`TRANSLATORS`） |
-| `doc/` | 运行时版本元数据（`VERSION`、`REVISION`） |
+| `doc/` | 运行时版本元数据（`VERSION`、`REVISION`）与 `doc/`、`docs/` 分工说明 |
 | `pyproject.toml` | Python 项目元数据、运行/测试依赖与 pytest 配置 |
 
 ## 环境要求
@@ -107,10 +90,9 @@ python3 wiithon_ng.py
 
 ### 作为核心库使用
 
-自 **0.12.0** 起，`core/` + `services/` 可作为无 Qt 的
-`wiithon-ng-core` 分发安装，唯一必需 Python 依赖是 SQLAlchemy。导入
-`wiithon_ng.api` 不会创建 XDG 目录、打开数据库或安装日志；数据库读写前需显式
-初始化：
+`core/` + `services/` 也可作为无 Qt 的 `wiithon-ng-core` 分发安装，唯一必需
+Python 依赖是 SQLAlchemy。导入 `wiithon_ng.api` 不会创建 XDG 目录、打开数据库或
+安装日志；数据库读写前需显式初始化：
 
 ```python
 import wiithon_ng.api as api
@@ -126,7 +108,6 @@ WIITDB、进度与任务管理器，原内部模块路径仍可使用。
 `pip install 'wiithon-ng-core[gui]'` 只增加 PySide6，**不会**把已从核心 wheel
 排除的桌面 UI 装回来。安装、外部 `wwt`/`wit`/`wdf`/`bsdtar` 与检测脚本要求、
 取消/进度契约以及线程/进程锁边界见 [docs/LIBRARY.md](docs/LIBRARY.md)（英文）。
-该核心分发包未上传 PyPI；2026-12-19 查询名称 `wiithon-ng-core` 尚未被占用。
 
 ### Arch Linux
 
@@ -137,7 +118,7 @@ makepkg -si
 
 包会安装 `/usr/bin/wiithon-ng`，以及 `/usr/share/wiithon-ng/` 下的 Qt 入口、
 `wiithon_ng/ui/`、`wiithon_ng/services/`、`wiithon_ng/core/` 与 `.qm` 翻译、
-`scripts/`（检测/调试脚本，位于
+`scripts/`（检测脚本，位于
 `/usr/share/wiithon-ng/scripts/`）与 `resources/`。包依赖 `wit` 与 `libarchive`
 提供 Wii 工具链，不再编译或安装任何原生辅助程序。PKGBUILD 里的
 `pkgver` 是静态占位值，CI 会按 tag 覆盖；本地打包需要时先手动改
@@ -156,7 +137,7 @@ python3 packaging/arch/make-srcinfo.py --write   # 无 makepkg 时
 
 ```bash
 bash packaging/debian/build-deb.sh \
-  --distro debian --suite trixie --version 0.12.0 --output dist
+  --distro debian --suite trixie --version 0.12.2 --output dist
 ```
 
 ## 只读资源路径
@@ -205,7 +186,7 @@ make qt-check
 ```
 
 预期结果见 [docs/TESTING.md](docs/TESTING.md)（当前
-`QT_QPA_PLATFORM=offscreen python3 -m pytest -q` 为 `898 passed, 1 skipped`）。
+`QT_QPA_PLATFORM=offscreen python3 -m pytest -q` 为 `899 passed, 1 skipped`）。
 测试会隔离 `HOME` 与 XDG 目录（config/data/cache/state/runtime），不读写真实
 用户目录或旧 `~/.wiithon-ng`，也不依赖 GTK/PyGObject。真实 USB/WBFS/FAT32
 介质上的写操作、取消与失败恢复按
@@ -215,15 +196,15 @@ make qt-check
 
 - `.github/workflows/ci.yml`：push/PR 到 `main` 时安装 Python 3.13、PySide6、
   SQLAlchemy、pytest 与 `libegl1 libgl1`，执行无头 pytest。
-- `.github/workflows/build-packages.yml`：push 到 `main`/`rewrite-qt`、推送
-  `v*` tag 或手动触发时，构建 Debian（trixie）与 Ubuntu（resolute）的 `.deb`、
-  Arch 包并上传 artifact；tag 触发时额外创建 GitHub Release、上传全部产物与
-  `SHA256SUMS`。Release 正文取自 `CHANGELOG.md` 对应版本段落。
+- `.github/workflows/build-packages.yml`：push 到 `main`、推送 `v*` tag 或手动
+  触发时，构建 Debian（trixie）与 Ubuntu（resolute）的 `.deb`、Arch 包并上传
+  artifact；tag 触发时额外创建 GitHub Release、上传全部产物与 `SHA256SUMS`。
+  Release 正文取自 `CHANGELOG.md` 对应版本段落。
 
 ## 版本与发布
 
 - 版本号由 `doc/VERSION`（按 `doc/REVISION` 的修订号映射到版本）与
-  `doc/REVISION` 共同决定，当前为 `0.12.1`（revision `18`）。这两个文件是源码/
+  `doc/REVISION` 共同决定，当前为 `0.12.2`（revision `19`）。这两个文件是源码/
   应用版本的唯一事实来源；已安装核心分发优先使用 `importlib.metadata`，见
   [docs/LIBRARY.md](docs/LIBRARY.md)。`pyproject.toml` 的 `version` 只供 Python
   工具使用，在同一次发布

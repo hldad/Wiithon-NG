@@ -7,41 +7,16 @@ to a WBFS partition or to the `wbfs/` directory of a FAT32 partition, and
 manages the games stored there (rename, delete, extract, clone, covers and
 metadata).
 
-Current version **0.12.1**. The application is a single **PySide6** desktop
+Current version **0.12.2**. The application is a single **PySide6** desktop
 program: `wiithon_ng.py` is the only entry point and nothing in the project
-depends on GTK. The GTK3 interface and the old command line were retired in
-0.5; the shared business layer moved to `wiithon_ng/core/` in 0.6. Since 0.9.0
-the Wii tooling is no longer vendored:
-`wiithon_ng/services/toolchain.py` drives the distribution packages `wit`
-(`wwt`/`wit`/`wdf`) and `libarchive` (`bsdtar`). 0.9.3 moved the Qt shell into
-`wiithon_ng/ui/`; 0.9.4 moved the service group (`repository`, `tasks`,
-`toolchain`, `archive`, `covers`, `device`, `progress`, `wiitdb_import`) into
-`wiithon_ng/services/`, with no compatibility shims or behaviour changes.
-0.10.0 implements the phase 7 work items T0-T5: an opt-in benchmark script
-(removed again in the 0.12.1 cleanup), one partition-lock registry shared by the task queue
-and the repository, chunked cancellable FAT32 copies with byte progress, the
-folder scan and add pre-check moved to a cancellable worker, progress
-coalescing at 10 Hz with a guaranteed final 100 %, and a rotating `proceso.log`
-under the XDG state directory. 0.11.0 adds an explicit cross-device
-parallelism switch (off by default, one worker, same-partition jobs still
-serialised) and one structured task summary line with duration, exit code and
-byte throughput when the job reports bytes. Cross-device parallelism is
-code-ready but waits for the real two-drive acceptance before it is enabled.
-0.9.5 was the documentation and planning patch
-that audited the project against a generic optimisation checklist and recorded
-the real gaps (T0-T7) plus the performance/observability phase in
-[TODO-pyside6.md](TODO-pyside6.md) and
-[REFACTOR-PLAN.md](REFACTOR-PLAN.md) without touching business code.
-0.9.2 renames the bundled read-only assets from `recursos/` to `resources/`
-(the installed copy lives in `/usr/share/wiithon-ng/resources/`); 0.9.1 kept
-`doc/` for release metadata only, moved the historical Spanish documents to
-`docs/history/` (deleted in 0.12.1, which keeps the translator credit as
-`docs/TRANSLATORS`), and added a `pyproject.toml` for Python tooling (pytest
-configuration and project metadata; Arch/Debian packaging is unchanged).
-0.12.1 removes the maintainer-only notes and the obsolete bundled assets from
-the public repository (see `CHANGELOG.md`).
-Versions follow Semantic Versioning (`X.Y.Z`). The roadmap and
-remaining work are tracked in [TODO-pyside6.md](TODO-pyside6.md).
+depends on GTK. The Qt shell lives in `wiithon_ng/ui/`, the GTK-free services
+(`repository`, `tasks`, `toolchain`, `archive`, `covers`, `device`, `progress`,
+`wiitdb_import`) in `wiithon_ng/services/`, and the shared
+configuration/XDG/resource-path helpers in `wiithon_ng/core/`. The Wii tooling
+is not vendored: `wiithon_ng/services/toolchain.py` drives the distribution
+packages `wit` (`wwt`/`wit`/`wdf`) and `libarchive` (`bsdtar`), and the project
+compiles no native helper. Versions follow Semantic Versioning (`X.Y.Z`):
+backward-compatible features raise the minor number.
 
 ## Features
 
@@ -77,7 +52,7 @@ remaining work are tracked in [TODO-pyside6.md](TODO-pyside6.md).
 | `packaging/arch/` | Arch `PKGBUILD` and `.SRCINFO` |
 | `packaging/debian/build-deb.sh` | Debian/Ubuntu `.deb` build script |
 | `docs/` | Testing guide, hardware acceptance checklist, library guide and the translator credit (`TRANSLATORS`) |
-| `doc/` | Runtime version metadata (`VERSION`, `REVISION`) |
+| `doc/` | Runtime version metadata (`VERSION`, `REVISION`) and a note on the `doc/` vs `docs/` split |
 | `pyproject.toml` | Python project metadata, runtime/test dependencies and pytest configuration |
 
 ## Requirements
@@ -126,7 +101,7 @@ window.
 
 ### Library usage
 
-Since **0.12.0**, `core/` + `services/` can be installed as the Qt-free
+The `core/` + `services/` layer can also be installed as the Qt-free
 `wiithon-ng-core` distribution (SQLAlchemy is its only required Python
 dependency). Importing `wiithon_ng.api` has no XDG/database/logging side
 effects; initialize explicit storage before database reads or writes:
@@ -147,8 +122,6 @@ and the task manager; existing internal module paths remain available.
 excluded desktop UI to the core wheel. See [docs/LIBRARY.md](docs/LIBRARY.md)
 for installation, external `wwt`/`wit`/`wdf`/`bsdtar` and detector-script
 requirements, cancellation/progress contracts and thread/process-lock limits.
-The core distribution was not uploaded to PyPI; the name was checked as
-available on 2026-12-19.
 
 ## Arch Linux
 
@@ -160,7 +133,7 @@ makepkg -si
 The package installs `/usr/bin/wiithon-ng` and, under
 `/usr/share/wiithon-ng/`, the Qt entry point, `wiithon_ng/ui/`,
 `wiithon_ng/services/`, `wiithon_ng/core/` and the `.qm` translations,
-`scripts/` (the detection/debug scripts,
+`scripts/` (the detection scripts,
 `/usr/share/wiithon-ng/scripts/`) and `resources/`.
 It depends on `wit` and `libarchive` for the Wii tooling and does not build or
 install any native helper. `pkgver` in the PKGBUILD is a static placeholder
@@ -180,7 +153,7 @@ Python 2, no vendored helpers); the generated package depends on `wit` and
 
 ```bash
 bash packaging/debian/build-deb.sh \
-  --distro debian --suite trixie --version 0.12.0 --output dist
+  --distro debian --suite trixie --version 0.12.2 --output dist
 ```
 
 ## Read-only resource paths
@@ -235,7 +208,7 @@ make qt-check
 
 Expected results are documented in [docs/TESTING.md](docs/TESTING.md)
 (currently `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` reports
-`898 passed, 1 skipped`). The tests isolate `HOME` and the XDG directories
+`899 passed, 1 skipped`). The tests isolate `HOME` and the XDG directories
 (config/data/cache/state/runtime), so they never read or write the real user
 directories or the old `~/.wiithon-ng`; they also run without GTK/PyGObject.
 Write operations, cancellation and failure recovery on real USB/WBFS/FAT32 media
@@ -247,9 +220,9 @@ are verified manually according to
 - `.github/workflows/ci.yml`: on push/PR to `main`, installs Python 3.13,
   PySide6, SQLAlchemy, pytest and `libegl1 libgl1`, then runs the headless
   pytest suite.
-- `.github/workflows/build-packages.yml`: on push to `main`/`rewrite-qt`, on
-  `v*` tag pushes or when triggered manually, builds the Debian (trixie) and
-  Ubuntu (resolute) `.deb` packages and the Arch package, and uploads them as
+- `.github/workflows/build-packages.yml`: on push to `main`, on `v*` tag
+  pushes or when triggered manually, builds the Debian (trixie) and Ubuntu
+  (resolute) `.deb` packages and the Arch package, and uploads them as
   artifacts; a tag also creates a GitHub Release, uploads all artifacts and
   `SHA256SUMS`. The release body is taken from the matching version section of
   `CHANGELOG.md`.
@@ -258,7 +231,7 @@ are verified manually according to
 
 - The version is derived from `doc/VERSION` (which maps the revision number in
   `doc/REVISION` to a version) together with `doc/REVISION`; the current one is
-  `0.12.1` (revision `18`). These two files are the single source of truth for
+  `0.12.2` (revision `19`). These two files are the single source of truth for
   source/application versioning; installed core distributions prefer
   `importlib.metadata` as described in [docs/LIBRARY.md](docs/LIBRARY.md). The
   `version` field in `pyproject.toml` only feeds Python tooling and is kept in

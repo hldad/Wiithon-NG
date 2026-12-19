@@ -8,7 +8,7 @@ name = "wiithon-ng-core"
 # only feeds standard Python tooling (packaging metadata, editors, test
 # discovery).  tests/test_core_paths.py fails when the two disagree, so
 # bump them together as described in AGENTS.md ("Version and release").
-version = "0.12.1"
+version = "0.12.2"
 description = "Qt-free core library for Wiithon-NG Wii backup management"
 readme = "README.md"
 requires-python = ">=3.10"

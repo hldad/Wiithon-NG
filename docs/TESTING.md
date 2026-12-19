@@ -3,8 +3,7 @@
 **English** | [中文](#测试与冒烟运行说明)
 
 For Wiithon-NG development and packaging: how to run pytest locally, start the
-Qt interface headless, and which cases cover each scenario. Related conventions
-are in [TODO-pyside6.md](../TODO-pyside6.md) §6.
+Qt interface headless, and which cases cover each scenario.
 
 ## 1. Environment setup
 
@@ -15,11 +14,9 @@ pip install -U pip
 pip install PySide6 SQLAlchemy pytest
 ```
 
-- Python 3.10+; this integration round was verified with Python 3.13 +
-  PySide6 6.11.3 + SQLAlchemy 2.0.
-- **GTK is not a prerequisite and is no longer shipped**: the GTK3 front-end was
-  retired in 0.5, so no source file imports `gi`, `gtk` or `gi_compat` and the
-  pytest suite runs on a host without PyGObject/GTK3.
+- Python 3.10+; verified with Python 3.13 + PySide6 6.11.3 + SQLAlchemy 2.0.
+- **GTK is not a prerequisite**: no source file imports `gi`, `gtk` or
+  `gi_compat`, so the pytest suite runs on a host without PyGObject/GTK3.
 - **System graphics libraries**: PySide6 needs `libEGL.so.1` / `libGL.so.1`
   (also in headless mode). Debian/Ubuntu: `sudo apt install libegl1 libgl1`;
   Arch: `mesa`.
@@ -57,28 +54,29 @@ make test        # full suite
 make qt-check    # compileall + headless smoke test
 ```
 
-Expected result for 0.12.1 (899 tests collected):
+Expected result for 0.12.2 (900 tests collected):
 
 ```text
-898 passed, 1 skipped
+899 passed, 1 skipped
 ```
 
-- `tests/test_tasks_runtime.py` covers the T6 switch: the manager defaults to a
-  single worker, `parallel_devices=True` lets two fake devices overlap, jobs on
-  one partition still serialise, and cancellation/failure on one device leaves
-  the other untouched with every lock released. These are fake-tool cases only;
-  the real two-drive run is HW-70 in
+- `tests/test_tasks_runtime.py` covers the cross-device parallelism switch: the
+  manager defaults to a single worker, `parallel_devices=True` lets two fake
+  devices overlap, jobs on one partition still serialise, and
+  cancellation/failure on one device leaves the other untouched with every lock
+  released. These are fake-tool cases only; the real two-drive run is HW-70 in
   [ACCEPTANCE-hardware.md](ACCEPTANCE-hardware.md).
-- `tests/test_logging.py` covers T7: a finished job logs one line with
-  `status`, `duration`, `exit` and the byte counters/throughput, and a cancelled
-  job logs the same line with `status=cancelled`.
+- `tests/test_logging.py` covers the structured task summary log: a finished job
+  logs one line with `status`, `duration`, `exit` and the byte
+  counters/throughput, and a cancelled job logs the same line with
+  `status=cancelled`.
 - `tests/test_fat32_write.py` additionally asserts that the chunked copy reports
   `bytes_done`/`bytes_total` and finishes at exactly the file size.
 
 - `tests/conftest.py` redirects `HOME`, `WIITHON_NG_HOME` and all XDG variables
   (`XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_STATE_HOME`,
   `XDG_RUNTIME_DIR`) to isolated temporary directories, so the real
-  `~/.config`, `~/.cache` and `~/.local` are never touched. Since 0.12 importing
+  `~/.config`, `~/.cache` and `~/.local` are never touched. Importing
   `wiithon_ng.core.config` has no delete/create side effects; the session
   fixture explicitly calls `repository.initialize(create_schema=True)`.
   `tests/test_config_paths.py` covers absolute values, empty/relative
@@ -89,11 +87,10 @@ Expected result for 0.12.1 (899 tests collected):
   `WIITHON_NG_FILES` resource roots, package-adjacent and `sys.prefix/share`
   installed layouts, `doc/VERSION`/`REVISION` lookup, the Qt package's
   forced `AUTOINIT=0` guarantee (an old-version database file survives import,
-  including when the environment presets `AUTOINIT=1`), (since 0.9.1) that
-  `doc/` holds only the release metadata, and since 0.12.1 that
-  `docs/history/` is gone while `docs/TRANSLATORS` and `LICENSE` remain and
-  `pyproject.toml` matches the declared version, and (since 0.9.2) that the
-  bundled assets live in `resources/`:
+  including when the environment presets `AUTOINIT=1`), that `doc/` holds only
+  the release metadata plus its short `README.md`, that `docs/TRANSLATORS` and
+  `LICENSE` remain and `pyproject.toml` matches the declared version, and that
+  the bundled assets live in `resources/`:
   `config.ICONO`/`PLACEHOLDER_IMAGE` resolve inside it, `resources/` keeps its
   four directories and the 15 accessory images, a staged
   `<prefix>/share/wiithon-ng` install resolves icon,
@@ -121,16 +118,14 @@ Expected result for 0.12.1 (899 tests collected):
   `gi_compat` imports, asserts that the retired `legacy/`, `wiithon_ng_gtk.py`,
   `resources/glade/`, `po/`, `debian/`, `python2_pkgs/` and `wiithon_extract.sh`
   are gone, and imports `wiithon_ng.services.repository` in a subprocess with those
-  modules blocked. Its case count is the reason the suite grew from 552 to 658
-  cases in 0.5.
+  modules blocked.
 - GTK is not required, so nothing is skipped for it; only the UI cases would
   skip with a reason if PySide6 were missing. The only skip is
   `tests/test_srcinfo.py` comparing the real `.SRCINFO` when `makepkg` is
   unavailable.
 - Known flake: `tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   can fail on loaded/slow machines due to the race between cancellation and
-  worker dequeue; it is stable when run alone (see
-  [TODO-pyside6.md](../TODO-pyside6.md) §8).
+  worker dequeue; it is stable when run alone.
 
 CI is a separate `.github/workflows/ci.yml`: on push/PR to `main` it installs
 Python 3.13, PySide6, SQLAlchemy, pytest and the Qt runtime libraries
@@ -147,7 +142,7 @@ CI.
 | WBFS only | `test_wbfs_only_populates_library` | partition `kind == wbfs`; game count/title/ID stored |
 | FAT32 + WBFS | `test_fat32_and_wbfs_partitions_are_listed_separately` | the two partitions have separate lists and filter correctly by device |
 | FAT32 + `wbfs/` directory | `test_reported_layout_is_detected_and_listed` | paths with two consecutive spaces, Chinese text, single quotes, parentheses or brackets still store partitions and games |
-| `ls` failure | `test_ls_failure_does_not_wipe_games` | space data is updated, existing games are not wiped (TODO §9 regression) |
+| `ls` failure | `test_ls_failure_does_not_wipe_games` | space data is updated, existing games are not wiped (sync regression) |
 
 Additionally:
 
@@ -222,14 +217,17 @@ Additionally:
 
 ## 4. Manual headless smoke test
 
-Minimal verification without pytest (equivalent to the snippet in TODO §6):
+Minimal verification without pytest (point `WIITHON_NG_HOME` at a temporary
+directory so the run does not touch the real profile):
 
 ```bash
 QT_QPA_PLATFORM=offscreen python3 - <<'PY'
 import time
 from PySide6.QtWidgets import QApplication
+from wiithon_ng.services import repository
 from wiithon_ng.ui.main_window import MainWindow
 from wiithon_ng.ui.theme import apply_theme
+repository.initialize(create_schema=True)
 app = QApplication([])
 apply_theme(app)
 w = MainWindow(); w.show()
@@ -247,7 +245,7 @@ print("smoke ok")
 PY
 ```
 
-Current output with the real detector:
+Current output:
 
 ```text
 No WBFS partition found | 0 partitions · 0 games · DB v7
@@ -291,7 +289,7 @@ failure and out-of-space scenarios, and keep the record as the release basis.
 [English](#testing-and-smoke-run-guide) | **中文**
 
 面向 Wiithon-NG 开发与打包：如何在本地跑 pytest、无头启动 Qt 界面，以及各场景
-对应的用例。相关约定见 [TODO-pyside6.md](../TODO-pyside6.md) §6。
+对应的用例。
 
 ## 1. 环境准备
 
@@ -302,10 +300,9 @@ pip install -U pip
 pip install PySide6 SQLAlchemy pytest
 ```
 
-- Python 3.10+；本轮集成验证环境为 Python 3.13 + PySide6 6.11.3 + SQLAlchemy 2.0。
-- **GTK 不是运行前提，也不再随包发布**：旧 GTK3 前端已在 0.5 退役，源码中已无任何
-  `gi`/`gtk`/`gi_compat` 导入，整个 pytest 套件可在未安装 PyGObject/GTK3 的主机上
-  运行。
+- Python 3.10+；已验证环境为 Python 3.13 + PySide6 6.11.3 + SQLAlchemy 2.0。
+- **GTK 不是运行前提**：源码中已无任何 `gi`/`gtk`/`gi_compat` 导入，整个 pytest
+  套件可在未安装 PyGObject/GTK3 的主机上运行。
 - **系统图形库**：PySide6 需要 `libEGL.so.1` / `libGL.so.1`（无头模式同样会加载）。
   Debian/Ubuntu：`sudo apt install libegl1 libgl1`；Arch：`mesa`。
 - 无需 `make compile`，也不需要 `wwt`/`wit`/`wdf`/`bsdtar` 等二进制：测试通过
@@ -338,25 +335,26 @@ make test        # 全量
 make qt-check    # compileall + 无头冒烟
 ```
 
-当前 0.12.1 的预期结果（共收集 899 个测试）：
+当前 0.12.2 的预期结果（共收集 900 个测试）：
 
 ```text
-898 passed, 1 skipped
+899 passed, 1 skipped
 ```
 
-- `tests/test_tasks_runtime.py` 覆盖 T6 开关：管理器默认单 worker，
+- `tests/test_tasks_runtime.py` 覆盖跨设备并行开关：管理器默认单 worker，
   `parallel_devices=True` 时两个假设备可重叠，同一分区的作业仍串行，一端取消/
   失败不会影响另一端且所有锁都被释放。这些只用假工具；真实双盘运行对应
   [ACCEPTANCE-hardware.md](ACCEPTANCE-hardware.md) 的 HW-70。
-- `tests/test_logging.py` 覆盖 T7：完成任务输出一行含 `status`、`duration`、
-  `exit` 与字节计数/吞吐的日志；取消任务输出同样一行且 `status=cancelled`。
+- `tests/test_logging.py` 覆盖结构化任务摘要日志：完成任务输出一行含 `status`、
+  `duration`、`exit` 与字节计数/吞吐的日志；取消任务输出同样一行且
+  `status=cancelled`。
 - `tests/test_fat32_write.py` 另外断言分块复制会上报 `bytes_done`/`bytes_total`，
   且最终值正好等于文件大小。
 
 - `tests/conftest.py` 会把 `HOME` 与 `WIITHON_NG_HOME` 重定向到独立临时目录，
   并设置 `XDG_CONFIG_HOME`、`XDG_DATA_HOME`、`XDG_CACHE_HOME`、
   `XDG_STATE_HOME`、`XDG_RUNTIME_DIR`，避免污染真实 `~/.config`、`~/.cache`、
-  `~/.local`；0.12 起导入 `wiithon_ng.core.config` 本身不再删库/建目录，session
+  `~/.local`；导入 `wiithon_ng.core.config` 本身不删库/建目录，session
   fixture 显式调用 `repository.initialize(create_schema=True)`。
   `tests/test_config_paths.py` 覆盖各变量的绝对路径、空值/相对路径回退、HOME
   缺失、应用单根覆盖和实际派生路径。
@@ -364,10 +362,10 @@ make qt-check    # compileall + 无头冒烟
   `config.py`/`util.py`/`wiitdb_schema.py`/`xdg_paths.py`，覆盖源码根、
   `WIITHON_NG_FILES`、包相邻安装根与 `sys.prefix/share` 布局、
   `doc/VERSION`/`REVISION` 查找，Qt 包强制 `AUTOINIT=0`（即使外部预置
-  `1`，导入后旧版本数据库文件仍保留），0.9.1 起 `doc/` 只保留发布元数据、
-  0.12.1 起 `docs/history/` 已删除而 `docs/TRANSLATORS` 与 `LICENSE` 保留、
-  `pyproject.toml` 的版本与声明版本一致，以及 0.9.2 起随包资源位于
-  `resources/`：`config.ICONO`/`PLACEHOLDER_IMAGE` 落在该目录内、四个子目录与
+  `1`，导入后旧版本数据库文件仍保留）、`doc/` 只保留发布元数据与简短
+  `README.md`、`docs/TRANSLATORS` 与 `LICENSE` 保留、`pyproject.toml` 的版本
+  与声明版本一致，以及随包资源位于 `resources/`：
+  `config.ICONO`/`PLACEHOLDER_IMAGE` 落在该目录内、四个子目录与
   15 张配件图齐全、
   模拟 `<prefix>/share/wiithon-ng` 安装根能解析图标/默认封面/`scripts/`/版本数据、
   `_prefix_candidates` 保留自定义前缀对 `/usr/share/wiithon-ng` 的回退。
@@ -386,13 +384,12 @@ make qt-check    # compileall + 无头冒烟
   脚本）禁止 `gi`/`gtk`/`gobject`/`pango`/`gi_compat` 导入，断言
   `legacy/`、`wiithon_ng_gtk.py`、`resources/glade/`、`po/`、`debian/`、
   `python2_pkgs/`、`wiithon_extract.sh` 均已删除，并在屏蔽这些模块的子进程中
-  导入 `wiithon_ng.services.repository`。0.5 用例数从 552 增加到 658 就是它的全仓扫描。
+  导入 `wiithon_ng.services.repository`。
 - 不依赖 GTK，因此没有相关 skip；缺少 PySide6 时只有 UI 用例会带原因跳过。
   唯一的跳过项是 `tests/test_srcinfo.py` 在无 `makepkg` 环境下跳过真实
   `.SRCINFO` 比对。
 - 已知偶发：`tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
-  在满载/慢机器上会因取消与 worker 出队的竞争偶发失败，单独运行稳定
-  （见 [TODO-pyside6.md](../TODO-pyside6.md) §8）。
+  在满载/慢机器上会因取消与 worker 出队的竞争偶发失败，单独运行稳定。
 
 CI 由独立的 `.github/workflows/ci.yml` 承担：push/PR 到 `main` 时安装
 Python 3.13、PySide6、SQLAlchemy、pytest 以及 Qt 运行库 `libegl1`/`libgl1`，
@@ -407,7 +404,7 @@ workflow `build-packages.yml` 保持独立，不在 CI 中构建包。
 | 仅 WBFS | `test_wbfs_only_populates_library` | 分区 `kind == wbfs`，游戏数/标题/ID 写入 |
 | FAT32 + WBFS | `test_fat32_and_wbfs_partitions_are_listed_separately` | 两个分区各自列表，按设备过滤正确 |
 | FAT32 + `wbfs/` 目录 | `test_reported_layout_is_detected_and_listed` | 路径含两个连续空格、中文、单引号、括号、方括号时分区与游戏仍入库 |
-| `ls` 失败 | `test_ls_failure_does_not_wipe_games` | 空间数据更新，已有游戏不被清空（TODO §9 回归） |
+| `ls` 失败 | `test_ls_failure_does_not_wipe_games` | 空间数据更新，已有游戏不被清空（同步回归） |
 
 外加：
 
@@ -464,14 +461,17 @@ workflow `build-packages.yml` 保持独立，不在 CI 中构建包。
 
 ## 4. 手工无头冒烟
 
-不依赖 pytest 的最小验证（等价于 TODO §6 的 snippet）：
+不依赖 pytest 的最小验证（把 `WIITHON_NG_HOME` 指向临时目录，避免污染真实
+profile）：
 
 ```bash
 QT_QPA_PLATFORM=offscreen python3 - <<'PY'
 import time
 from PySide6.QtWidgets import QApplication
+from wiithon_ng.services import repository
 from wiithon_ng.ui.main_window import MainWindow
 from wiithon_ng.ui.theme import apply_theme
+repository.initialize(create_schema=True)
 app = QApplication([])
 apply_theme(app)
 w = MainWindow(); w.show()
@@ -489,7 +489,7 @@ print("smoke ok")
 PY
 ```
 
-真实 detector 下当前输出：
+当前输出：
 
 ```text
 No WBFS partition found | 0 partitions · 0 games · DB v7

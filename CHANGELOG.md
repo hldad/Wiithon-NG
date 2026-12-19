@@ -1,3 +1,79 @@
+## [0.12.2] - 2026-12-20
+
+### English
+
+#### Changed
+
+- **Public-repository cleanup (C group).** `README.md` / `README_CN.md` no
+  longer carry the internal version chronicle, maintainer plan references
+  (`TODO-pyside6.md`, `REFACTOR-PLAN.md`) or the "not uploaded to PyPI" note;
+  the feature, installation, usage and release sections remain.
+- `.github/workflows/build-packages.yml` now triggers only on pushes to `main`,
+  `v*` tags and `workflow_dispatch`; the merged `rewrite-qt` branch trigger is
+  gone and the README packaging section matches.
+- `wiithon-ng.desktop` drops `MimeType=application/x-iso9660-image;` because
+  `Exec` does not accept `%f` and the application has no file-argument
+  handling. Every localised `GenericName[...]`/`Comment[...]` entry except
+  `zh_CN` is removed, leaving the English base values and Simplified Chinese.
+- Arch packaging text is English: `pkgdesc` in `PKGBUILD`/`.SRCINFO`, the
+  `wiithon-ng.install` post-install message and the PKGBUILD comments. Package
+  name, dependencies and install layout are unchanged; `.SRCINFO` is
+  regenerated.
+- `.gitignore` drops the stale Bazaar (`/.bzr/`) and gettext (`po/locale/`,
+  `*.mo`, `*.pot`, `make lang`) entries; the local-document, IDE, Python,
+  native-build and packaging-output rules remain.
+- `docs/TESTING.md` and `docs/ACCEPTANCE-hardware.md` no longer reference
+  maintainer plans or release-by-release history; the commands, expected
+  results (`899 passed, 1 skipped`) and hardware cases stay.
+- New `doc/README.md` documents the split between `doc/` (runtime version
+  metadata) and `docs/` (user/developer documentation); neither directory is
+  renamed.
+- Version `0.12.2` (revision `19`); `pyproject.toml`, `PKGBUILD` and
+  `.SRCINFO` are aligned.
+
+#### Verification and known limitations
+
+- Full offscreen suite, `compileall`, the headless smoke test,
+  `make-srcinfo.py --check`, maintained-script `bash -n`, `git diff --check`
+  and a local `.deb` staging build were run. Automated tests still fake the
+  detectors/tools and do not replace the real-device checklist in
+  `docs/ACCEPTANCE-hardware.md`; no real Arch/deb installation was performed
+  in this environment.
+
+### 中文
+
+#### 变更
+
+- **公开仓库 C 类清理。**`README.md` / `README_CN.md` 去掉内部版本编年史、
+  维护者计划引用（`TODO-pyside6.md`、`REFACTOR-PLAN.md`）与“未上传 PyPI”
+  说明，保留功能、安装、使用与发版段落。
+- `.github/workflows/build-packages.yml` 只在 push 到 `main`、推送 `v*` tag 与
+  `workflow_dispatch` 时触发；已合并的 `rewrite-qt` 分支触发删除，README 的
+  打包段落同步。
+- `wiithon-ng.desktop` 移除 `MimeType=application/x-iso9660-image;`：`Exec`
+  不含 `%f`，应用也没有文件参数打开逻辑。除 `zh_CN` 外的
+  `GenericName[...]`/`Comment[...]` 本地化条目全部删除，只保留英文基础值与
+  简体中文。
+- Arch 打包文案改为英文：`PKGBUILD`/`.SRCINFO` 的 `pkgdesc`、
+  `wiithon-ng.install` 安装提示与 PKGBUILD 注释。包名、依赖与安装布局不变；
+  `.SRCINFO` 已重新生成。
+- `.gitignore` 删除失效的 Bazaar（`/.bzr/`）与 gettext（`po/locale/`、
+  `*.mo`、`*.pot`、`make lang`）条目；本地文档、IDE、Python、原生构建与
+  打包产物规则保留。
+- `docs/TESTING.md` 与 `docs/ACCEPTANCE-hardware.md` 去掉维护者计划与逐版本
+  历史叙述，保留可执行命令、预期结果（`899 passed, 1 skipped`）与真机用例。
+- 新增 `doc/README.md`，说明 `doc/`（运行时版本元数据）与 `docs/`（用户/开发者
+  文档）的分工；两个目录都不改名。
+- 版本 `0.12.2`（revision `19`）；`pyproject.toml`、`PKGBUILD`、`.SRCINFO`
+  已对齐。
+
+#### 验证与已知限制
+
+- 已运行全量无头 pytest、`compileall`、无头冒烟、`make-srcinfo.py --check`、
+  脚本 `bash -n`、`git diff --check` 与本地 `.deb` 暂存构建。自动化测试仍使用
+  假检测器/工具，不能替代 `docs/ACCEPTANCE-hardware.md` 的真机清单；本环境
+  未做 Arch/deb 实体安装。
+
 ## [0.12.1] - 2026-12-19
 
 ### English

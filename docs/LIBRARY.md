@@ -10,17 +10,16 @@ cancellation and the in-process task queue. It does **not** include the PySide6
 windows, translations, image resources, desktop entry or a new command-line
 interface.
 
-- Distribution name: `wiithon-ng-core` (not uploaded to PyPI by this task).
+- Distribution name: `wiithon-ng-core`.
 - Python: 3.10 or newer; verified on Python 3.13.
 - Platform: GNU/Linux. Device discovery and writes depend on Linux mount
   tables, removable-media paths, `udev`/distribution scripts and the external
   Wii tools.
 - Required Python dependency: `SQLAlchemy>=1.4` (the current suite uses
   SQLAlchemy 2.0). No Qt, GTK or PyGObject import is required.
-- API status: the common façade was added in **0.12.0**. The project follows
-  0.x Semantic Versioning; this is not a frozen 1.0 API. The existing
-  `wiithon_ng.core` and `wiithon_ng.services` import paths remain available for
-  advanced callers.
+- API status: the project follows 0.x Semantic Versioning; this is not a frozen
+  1.0 API. The existing `wiithon_ng.core` and `wiithon_ng.services` import paths
+  remain available for advanced callers.
 
 ## Installation
 
@@ -29,7 +28,7 @@ From a built wheel in this repository:
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate
-pip install dist/wiithon_ng_core-0.12.0-py3-none-any.whl
+pip install dist/wiithon_ng_core-0.12.2-py3-none-any.whl
 ```
 
 From a source checkout:

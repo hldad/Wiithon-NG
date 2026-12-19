@@ -1,8 +1,8 @@
 # Maintainer: Wiithon-NG packaging
 pkgname=wiithon-ng
-pkgver=0.12.1
+pkgver=0.12.2
 pkgrel=1
-pkgdesc="Gestor de particiones WBFS y copias de seguridad de Wii (Wiithon-NG, PySide6)"
+pkgdesc="WBFS partition manager and Wii backup manager (Wiithon-NG, PySide6)"
 arch=('x86_64')
 url="https://github.com/hldad/Wiithon-NG"
 license=('GPL3')
@@ -13,7 +13,7 @@ options=('!debug')
 source=()
 sha256sums=()
 
-# Arbol de fuentes: este PKGBUILD vive en packaging/arch
+# Source tree: this PKGBUILD lives in packaging/arch
 prepare() {
 	local srcroot src
 	srcroot="$(cd "${startdir}/../.." && pwd)"
@@ -25,7 +25,7 @@ prepare() {
 		--exclude=./.trae --exclude=./.venv --exclude=./.pytest_cache \
 		--exclude=./packaging -cf - . | tar -C "${src}" -xf -
 
-	# metadatos y material que no forma parte del paquete
+	# metadata and material that is not part of the package
 	rm -rf "${src}/.bzr" "${src}/.git" "${src}/.github" "${src}/.trae" \
 		"${src}/.venv" "${src}/.pytest_cache" "${src}/packaging"
 	find "${src}" -name '__pycache__' -type d -prune -exec rm -rf {} +
@@ -41,17 +41,17 @@ package() {
 	install -dm755 "${pkgdir}/usr/share/licenses/${pkgname}"
 	install -dm755 "${pkgdir}/usr/share/doc/${pkgname}"
 
-	# lanzador: la interfaz PySide6 es la unica entrada
+	# launcher: the PySide6 interface is the only entry point
 	cat > "${pkgdir}/usr/bin/${pkgname}" <<'EOF'
 #!/bin/sh
 exec python3 /usr/share/wiithon-ng/wiithon_ng.py "$@"
 EOF
 	chmod 755 "${pkgdir}/usr/bin/${pkgname}"
 
-	# codigo python (unica entrada Qt; el resto vive en el paquete)
+	# Python code (the only Qt entry point; the rest lives in the package)
 	install -m755 wiithon_ng.py "${pkgdir}/usr/share/${pkgname}/"
 
-	# interfaz PySide6 (wiithon_ng/ui/), servicios y capa compartida wiithon_ng/core/
+	# PySide6 interface (wiithon_ng/ui/), services and the shared wiithon_ng/core/ layer
 	install -dm755 "${pkgdir}/usr/share/${pkgname}/wiithon_ng/ui"
 	install -dm755 "${pkgdir}/usr/share/${pkgname}/wiithon_ng/services"
 	install -dm755 "${pkgdir}/usr/share/${pkgname}/wiithon_ng/core"
@@ -60,33 +60,33 @@ EOF
 	install -m644 wiithon_ng/services/*.py "${pkgdir}/usr/share/${pkgname}/wiithon_ng/services/"
 	install -m644 wiithon_ng/core/*.py "${pkgdir}/usr/share/${pkgname}/wiithon_ng/core/"
 
-	# catalogos de traduccion (.qm) que carga wiithon_ng/ui/app.py
+	# translation catalogues (.qm) loaded by wiithon_ng/ui/app.py
 	install -dm755 "${pkgdir}/usr/share/${pkgname}/wiithon_ng/translations"
 	install -m644 wiithon_ng/translations/*.qm \
 		"${pkgdir}/usr/share/${pkgname}/wiithon_ng/translations/"
 
-	# herramientas externas: wwt/wit/wdf llegan con el paquete 'wit' y bsdtar
-	# con 'libarchive', ambos en depends; el paquete ya no compila helpers.
+	# external tools: wwt/wit/wdf come from the 'wit' package and bsdtar from
+	# 'libarchive', both in depends; the package no longer compiles helpers.
 
-	# scripts de autodeteccion (config los busca en scripts/)
+	# autodetection scripts (config looks them up under scripts/)
 	install -dm755 "${pkgdir}/usr/share/${pkgname}/scripts"
 	install -m755 scripts/wiithon_autodetectar.sh \
 		scripts/wiithon_autodetectar_fat32.sh \
 		"${pkgdir}/usr/share/${pkgname}/scripts/"
 
-	# resources (imagenes, iconos)
+	# resources (images, icons)
 	cp -a resources "${pkgdir}/usr/share/${pkgname}/"
 	find "${pkgdir}/usr/share/${pkgname}/resources" -type d -exec chmod 755 {} +
 	find "${pkgdir}/usr/share/${pkgname}/resources" -type f -exec chmod 644 {} +
 
-	# documentacion y datos de version (los usa la propia aplicacion)
+	# documentation and version data (read by the application itself)
 	cp -a doc "${pkgdir}/usr/share/${pkgname}/"
 	install -m644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
 	install -m644 doc/VERSION doc/REVISION "${pkgdir}/usr/share/doc/${pkgname}/"
 	chmod 755 "${pkgdir}/usr/share/${pkgname}/doc/VERSION"
 	install -m644 docs/TRANSLATORS "${pkgdir}/usr/share/doc/${pkgname}/"
 
-	# iconos y acceso directo
+	# icons and desktop entry
 	install -m644 resources/icons/wiithon-ng.png "${pkgdir}/usr/share/pixmaps/wiithon-ng.png"
 	install -m644 resources/icons/wiithon-ng.svg "${pkgdir}/usr/share/pixmaps/wiithon-ng.svg"
 	install -m644 wiithon-ng.desktop "${pkgdir}/usr/share/applications/wiithon-ng.desktop"

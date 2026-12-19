@@ -23,6 +23,7 @@ PKGBUILD = ROOT / 'packaging' / 'arch' / 'PKGBUILD'
 SRCINFO = ROOT / 'packaging' / 'arch' / '.SRCINFO'
 MAKEFILE = ROOT / 'Makefile'
 DEB_SCRIPT = ROOT / 'packaging' / 'debian' / 'build-deb.sh'
+DESKTOP = ROOT / 'wiithon-ng.desktop'
 TRANSLATIONS = ROOT / 'wiithon_ng' / 'translations'
 QM_MAGIC = bytes.fromhex('3cb86418')
 
@@ -187,6 +188,25 @@ def test_config_resolves_the_detector_scripts():
         path = Path(getattr(config, name))
         assert path.parent == ROOT / 'scripts', path
         assert path.is_file(), path
+
+
+def test_desktop_entry_has_no_unsupported_file_association():
+    '''Desktop entry: no ``MimeType`` without ``%f`` in ``Exec`` and only
+    English plus the zh_CN localisation are declared.'''
+    entries = {}
+    for line in DESKTOP.read_text(encoding='utf-8').splitlines():
+        if not line or line.startswith('[') or '=' not in line:
+            continue
+        key, value = line.split('=', 1)
+        entries[key] = value
+
+    assert entries['Exec'] == '/usr/bin/wiithon-ng'
+    assert '%f' not in entries['Exec']
+    assert 'MimeType' not in entries
+    localized = sorted(key for key in entries if key.endswith(']'))
+    assert localized == ['Comment[zh_CN]', 'GenericName[zh_CN]'], localized
+    for key in ('Name', 'GenericName', 'Comment'):
+        assert entries.get(key), key
 
 
 def test_packagers_drop_the_retired_desktop_assets():

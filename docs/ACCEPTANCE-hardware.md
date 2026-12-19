@@ -77,7 +77,7 @@ Notes:
 
 | ID | Step | Expected result | Result |
 | --- | --- | --- | --- |
-| HW-00 | From the installed package (Arch/deb or `make install`), unset `WIITHON_NG_FILES` and start the UI; optionally inspect `config.WIITHON_FILES`, `config.SCRIPTS_DIR` and `util.getVersionRevision()` with `PYTHONPATH` pointing at the installed app | `WIITHON_FILES` is `/usr/share/wiithon-ng` (or the chosen prefix), scripts resolve under `scripts/`, the bundled icons/images are read from `<root>/resources/`, bundled covers/version data load, and the version helper reports 0.11.0; no import of a removed root `config.py` occurs | ☐ |
+| HW-00 | From the installed package (Arch/deb or `make install`), unset `WIITHON_NG_FILES` and start the UI; optionally inspect `config.WIITHON_FILES`, `config.SCRIPTS_DIR` and `util.getVersionRevision()` with `PYTHONPATH` pointing at the installed app | `WIITHON_FILES` is `/usr/share/wiithon-ng` (or the chosen prefix), scripts resolve under `scripts/`, the bundled icons/images are read from `<root>/resources/`, bundled covers/version data load, and the version helper reports 0.12.2; no import of a removed root `config.py` occurs | ☐ |
 | HW-01 | Insert A and B, start `python3 wiithon_ng.py` | Main window shows; sidebar lists both partitions with capacity; A shows its games, B shows the games inside `wbfs/`; status bar counts are correct; no abnormal log | ☐ |
 | HW-02 | Start with no Wii partition, then rescan | Empty state "No WBFS partition found"; no crash; the existing library is not wiped | ☐ |
 | HW-03 | Select A, check menu/toolbar/details buttons | Add, extract, rename, delete enabled; format disabled (not supported for WBFS) | ☐ |
@@ -164,7 +164,7 @@ formatting, raise a separate requirement with automated and hardware cases.
 | HW-67 | Add a ≥ 4 GiB ISO to a FAT32 `wbfs/` library, watch the progress, then repeat and cancel mid-copy | Progress advances by copied bytes up to 100 %; a completed add leaves no staging folder; a cancelled add leaves no game folder or database row | ☐ |
 | HW-68 | Interrupt a real `wwt`/`wit` write (kill the helper or unplug the medium) | The task ends as failed/cancelled and never reports success; device locks are released for the next operation; after refresh compare database and partition and record any partial write for manual repair | ☐ |
 | HW-69 | Queue jobs on two USB devices and, while one runs, start a direct FAT32 write on the other | Same-device jobs stay serialised, the queue job and the direct write never touch the same partition, and unrelated devices are not blocked by the global database lock. Run it with the default single worker; cross-device job overlap is HW-70 | ☐ |
-| HW-70 | Start with `WIITHON_NG_PARALLEL_DEVICES=1` and run queued jobs on two USB drives at once, then repeat with a cancel and with a helper failure | The two jobs really overlap (wall clock), jobs on the same drive still serialise, cancelling or failing one does not disturb the other, every lock is released afterwards, and closing the window converges without QThread warnings. **This is the gate for enabling T6 by default; until it passes the switch stays off** | ☐ |
+| HW-70 | Start with `WIITHON_NG_PARALLEL_DEVICES=1` and run queued jobs on two USB drives at once, then repeat with a cancel and with a helper failure | The two jobs really overlap (wall clock), jobs on the same drive still serialise, cancelling or failing one does not disturb the other, every lock is released afterwards, and closing the window converges without QThread warnings. **This is the gate for enabling cross-device parallelism by default; until it passes the switch stays off** | ☐ |
 
 ## 9. Records and conclusion
 
@@ -251,7 +251,7 @@ detector 与假 `wwt`/`wit`/`bsdtar`，只能证明逻辑与界面接线正确�
 
 | ID | 步骤 | 期望结果 | 结果 |
 | --- | --- | --- | --- |
-| HW-00 | 从安装包（Arch/deb 或 `make install`）启动，先取消 `WIITHON_NG_FILES`；也可将 `PYTHONPATH` 指向安装后的应用，检查 `config.WIITHON_FILES`、`config.SCRIPTS_DIR` 与 `util.getVersionRevision()` | `WIITHON_FILES` 为 `/usr/share/wiithon-ng`（或所选前缀），脚本位于 `scripts/`，随包图标/图片从 `<root>/resources/` 读取，封面与版本数据可读取，版本辅助函数返回 0.12.0（或已安装分发的元数据版本）；不会导入已删除的根目录 `config.py` | ☐ |
+| HW-00 | 从安装包（Arch/deb 或 `make install`）启动，先取消 `WIITHON_NG_FILES`；也可将 `PYTHONPATH` 指向安装后的应用，检查 `config.WIITHON_FILES`、`config.SCRIPTS_DIR` 与 `util.getVersionRevision()` | `WIITHON_FILES` 为 `/usr/share/wiithon-ng`（或所选前缀），脚本位于 `scripts/`，随包图标/图片从 `<root>/resources/` 读取，封面与版本数据可读取，版本辅助函数返回 0.12.2（或已安装分发的元数据版本）；不会导入已删除的根目录 `config.py` | ☐ |
 | HW-01 | 插入 A、B 后启动 `python3 wiithon_ng.py` | 主窗口正常显示；侧栏列出两个分区及容量；A 显示游戏，B 显示 `wbfs/` 内游戏；状态栏计数正确；无异常日志 | ☐ |
 | HW-02 | 在无任何 Wii 分区时启动，随后重新扫描 | 显示空状态“未找到 WBFS 分区”；不崩溃；已有库不被清空 | ☐ |
 | HW-03 | 选中 A，检查菜单/工具栏/详情按钮 | 添加、提取、重命名、删除可用；格式化为不可用（WBFS 不支持此操作） | ☐ |
@@ -337,7 +337,7 @@ detector 与假 `wwt`/`wit`/`bsdtar`，只能证明逻辑与界面接线正确�
 | HW-67 | 向 FAT32 `wbfs/` 库添加 ≥ 4 GiB ISO 并观察进度，随后重复一次并在复制中取消 | 进度按已复制字节推进到 100%；完成的添加不残留 staging 目录；取消的添加不留下游戏目录或数据库记录 | ☐ |
 | HW-68 | 中断真实 `wwt`/`wit` 写操作（结束 helper 进程或拔出介质） | 任务以失败/取消结束，绝不谎报成功；设备锁释放以便后续操作；刷新后对比数据库与分区，记录部分写入并人工修复 | ☐ |
 | HW-69 | 在两块 USB 盘上排队作业，并在其中一个运行时对另一块盘发起直接 FAT32 写 | 同设备作业保持串行，队列作业与直接写不会同时触碰同一分区，不同设备不被全局数据库锁阻塞。用默认单 worker 执行；跨设备作业重叠属于 HW-70 | ☐ |
-| HW-70 | 以 `WIITHON_NG_PARALLEL_DEVICES=1` 启动，在两块 USB 盘上同时运行排队作业，再分别重复一次取消与一次 helper 失败 | 两个作业真正重叠（墙钟），同一块盘的作业仍串行，一端取消或失败不影响另一端，结束后所有锁已释放，关闭窗口无线程警告地收敛。**这是把 T6 改为默认开启的门槛；通过前开关保持关闭** | ☐ |
+| HW-70 | 以 `WIITHON_NG_PARALLEL_DEVICES=1` 启动，在两块 USB 盘上同时运行排队作业，再分别重复一次取消与一次 helper 失败 | 两个作业真正重叠（墙钟），同一块盘的作业仍串行，一端取消或失败不影响另一端，结束后所有锁已释放，关闭窗口无线程警告地收敛。**这是把跨设备并行改为默认开启的门槛；通过前开关保持关闭** | ☐ |
 
 ## 9. 记录与结论
 
