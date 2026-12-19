@@ -36,7 +36,7 @@ from enum import Enum, IntEnum
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from wiithon_ng.services import toolchain
-from wiithon_ng.services.device import PartitionLocks
+from wiithon_ng.services.device import PartitionLocks, shared_locks
 from wiithon_ng.services.progress import Progress, parse_progress
 from wiithon_ng.services.toolchain import Toolchain
 
@@ -195,6 +195,14 @@ class Task:
     # how many images/games were added, skipped or failed.
     result: Optional[Any] = field(default=None, repr=False, compare=False)
     _order: int = field(default=0, repr=False)
+    # Monotonic timestamp of the last PROGRESS event actually emitted, used to
+    # coalesce high-frequency helper output into at most 10 events per second.
+    _progress_emitted_at: Optional[float] = field(
+        default=None, repr=False, compare=False)
+    # Last progress object delivered to the listeners, so a stage/index change
+    # or a percentage reset is never throttled away.
+    _progress_sent: Optional[Any] = field(
+        default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         self.kind = JobKind(self.kind)
@@ -724,6 +732,16 @@ def run_command(command: Sequence[str], cwd: Optional[str] = None,
 
 _STOP = object()
 
+# Minimum seconds between two PROGRESS events of one task; the final 100 % is
+# always delivered by `TaskManager._complete`.
+_PROGRESS_INTERVAL = 0.1
+
+
+def _progress_milestone(progress: Progress) -> Tuple[Any, Any, Any]:
+    '''Stage identity of *progress*; clone-all steps must never be throttled.'''
+    return (getattr(progress, 'index', None), getattr(progress, 'total', None),
+            getattr(progress, 'stage', None))
+
 
 class TaskManager:
     '''Priority queue with per-partition serialisation and cancellation.
@@ -742,8 +760,13 @@ class TaskManager:
                  max_workers: int = 2,
                  runner: Optional[CommandRunner] = None) -> None:
         self.toolchain = toolchain
-        self.locks = locks if locks is not None else PartitionLocks()
+        self.locks = locks if locks is not None else shared_locks()
         self.max_workers = max(1, int(max_workers))
+        # A job only leaves the pending queue when a worker can run it.  If a
+        # dispatch sat in the ready queue until a busy worker was free, it
+        # would hold its device lock while waiting and a later high-priority
+        # job could not jump ahead.
+        self._slots = threading.Semaphore(self.max_workers)
         self._runner = runner if runner is not None else CommandRunner()
 
         self._cond = threading.Condition()
@@ -791,6 +814,9 @@ class TaskManager:
             self._known[task.id] = task
             self._pending.append(task)
             self._cond.notify_all()
+        _LOG.info('task queued id=%s kind=%s devices=%s priority=%s',
+                  task.id, task.kind.value, ','.join(task.lock_devices) or '-',
+                  task.priority.name)
         self._emit(TaskEvent(TaskEventType.QUEUED, task))
         return task
 
@@ -884,8 +910,18 @@ class TaskManager:
             self._workers.append(thread)
 
     def _schedule(self) -> None:
-        '''Move eligible jobs to the workers until shutdown is requested.'''
+        '''Move eligible jobs to free workers until shutdown is requested.'''
         while True:
+            if not self._slots.acquire(False):
+                with self._cond:
+                    stopping = (self._stopping and not self._pending
+                                and not self._active)
+                    if not stopping:
+                        self._cond.wait(0.1)
+                if stopping:
+                    return
+                continue
+
             cancelled = []
             with self._cond:
                 task = self._take_eligible(cancelled)
@@ -899,10 +935,12 @@ class TaskManager:
             if cancelled and self.idle:
                 self._emit(TaskEvent(TaskEventType.IDLE))
 
-            if stopping:
-                return
             if task is not None:
                 self._ready.put(task)
+            else:
+                self._slots.release()
+            if stopping:
+                return
 
     def _take_eligible(self, cancelled: List[Task]) -> Optional[Task]:
         '''Pick the best pending job whose partitions are all free.
@@ -925,13 +963,22 @@ class TaskManager:
                 task.status = TaskStatus.CANCELLED
                 task.finished_at = time.time()
                 cancelled.append(task)
+                _LOG.info('task cancelled id=%s kind=%s devices=%s',
+                          task.id, task.kind.value,
+                          ','.join(task.lock_devices) or '-')
                 continue
             if not self._acquire_all(task.lock_devices):
                 continue
+            # The scheduler must not re-enter these locks for the next job;
+            # the worker reowns them before running the handler.
+            self.locks.detach(task.lock_devices)
             self._pending.remove(task)
             task.status = TaskStatus.RUNNING
             task.started_at = time.time()
             self._active[task.id] = task
+            _LOG.info('task started id=%s kind=%s devices=%s',
+                      task.id, task.kind.value,
+                      ','.join(task.lock_devices) or '-')
             return task
         return None
 
@@ -953,11 +1000,15 @@ class TaskManager:
             task = self._ready.get()
             if task is _STOP:
                 return
+            # The scheduler took the locks; hand them to this worker so a
+            # repository call made by the job is reentrant on the same device.
+            self.locks.reown(task.lock_devices)
             try:
                 self._execute(task)
             finally:
                 for device in task.lock_devices:
                     self.locks.release(device)
+                self._slots.release()
                 with self._cond:
                     self._active.pop(task.id, None)
                     self._cond.notify_all()
@@ -1068,10 +1119,40 @@ class TaskManager:
         self._complete(task, TaskStatus.FAILED, error=detail)
 
     def _report_progress(self, task: Task, progress: Progress) -> None:
-        '''Store *progress* on *task* and notify the listeners.'''
+        '''Store *progress* on *task* and notify the listeners, at most 10 Hz.
+
+        A helper can print thousands of percentage lines; every event would
+        cross a queued Qt connection and pump the GUI event loop.  Repeated
+        values are throttled, but a new clone-all step (``index``/``stage``), a
+        percentage reset (a new phase of the job) and the final 100 % are always
+        delivered, so the dialog label and bar never skip a stage.
+        '''
         task.progress = progress
+        ahora = time.monotonic()
+        anterior = task._progress_sent
+        ultimo = task._progress_emitted_at
+        hito = _progress_milestone(progress)
+        cambio_hito = (anterior is None
+                       or hito != _progress_milestone(anterior))
+        reinicio = anterior is not None and progress.percent < anterior.percent
+        if (not cambio_hito and not reinicio and progress.percent < 100.0
+                and ultimo is not None
+                and ahora - ultimo < _PROGRESS_INTERVAL):
+            return
+        task._progress_emitted_at = ahora
+        task._progress_sent = progress
         self._emit(TaskEvent(TaskEventType.PROGRESS, task,
                              progress=progress))
+
+    def _emit_final_progress(self, task: Task) -> None:
+        '''Deliver the closing 100 % event when the job reported progress.'''
+        if task.progress is None or task.progress.percent >= 100.0:
+            return
+        final = Progress(100.0, task.progress.message)
+        task.progress = final
+        task._progress_emitted_at = time.monotonic()
+        task._progress_sent = final
+        self._emit(TaskEvent(TaskEventType.PROGRESS, task, progress=final))
 
     def _complete(self, task: Task, status: TaskStatus,
                   error: str = '') -> None:
@@ -1080,6 +1161,17 @@ class TaskManager:
         if error:
             task.error = error
         task.finished_at = time.time()
+        if status is TaskStatus.DONE:
+            self._emit_final_progress(task)
+        if status is TaskStatus.CANCELLED:
+            _LOG.info('task cancelled id=%s kind=%s devices=%s',
+                      task.id, task.kind.value,
+                      ','.join(task.lock_devices) or '-')
+        else:
+            _LOG.info('task finished id=%s kind=%s status=%s devices=%s '
+                      'exit=%s error=%r', task.id, task.kind.value,
+                      status.value, ','.join(task.lock_devices) or '-',
+                      task.returncode, task.error or '')
         event_type = (TaskEventType.CANCELLED if status is TaskStatus.CANCELLED
                       else TaskEventType.FINISHED)
         self._emit(TaskEvent(event_type, task))

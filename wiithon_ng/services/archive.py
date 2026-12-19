@@ -284,23 +284,58 @@ def list_members(archive: str, tool: Any = None,
     return tuple(line.strip() for line in lines if line.strip())
 
 
-def find_images(root: str) -> Tuple[str, ...]:
+def find_images(root: str, cancel_event=None,
+                on_progress=None) -> Tuple[str, ...]:
     '''ISO/WBFS/WDF files below *root*, recursively and case-insensitively.
 
     Hidden folders and ``__MACOSX`` are skipped; the result is sorted so a
-    batch is deterministic.
+    batch is deterministic.  The walk uses ``os.scandir`` and checks
+    *cancel_event* once per folder, so a cancelled unpack stops instead of
+    listing a huge tree; *on_progress* receives `Progress` with the counts.
     '''
-    images = []
-    for folder, subfolders, files in os.walk(root):
-        subfolders[:] = sorted(
-            name for name in subfolders
-            if name not in SKIP_DIRS and not name.startswith('.'))
-        for name in sorted(files):
-            if name.startswith('.'):
+    imagenes = []
+    contadores = {'files': 0, 'folders': 0}
+
+    def _walk(carpeta):
+        if cancel_event is not None and cancel_event.is_set():
+            raise ArchiveCancelled('The image scan was cancelled')
+        try:
+            with os.scandir(carpeta) as entradas:
+                nombres = sorted(entradas, key=lambda entrada: entrada.name)
+        except OSError:
+            return
+        subcarpetas = []
+        ficheros = []
+        for entrada in nombres:
+            if entrada.name.startswith('.'):
                 continue
-            if os.path.splitext(name)[1].lower() in IMAGE_EXTENSIONS:
-                images.append(os.path.join(folder, name))
-    return tuple(images)
+            try:
+                if entrada.is_symlink():
+                    if entrada.is_dir(follow_symlinks=True):
+                        continue
+                    ficheros.append(entrada.name)
+                elif entrada.is_dir(follow_symlinks=False):
+                    if entrada.name in SKIP_DIRS:
+                        continue
+                    subcarpetas.append(entrada.path)
+                else:
+                    ficheros.append(entrada.name)
+            except OSError:
+                continue
+        for nombre in sorted(ficheros):
+            if os.path.splitext(nombre)[1].lower() in IMAGE_EXTENSIONS:
+                imagenes.append(os.path.join(carpeta, nombre))
+        contadores['files'] += len(ficheros)
+        contadores['folders'] += 1
+        if on_progress is not None:
+            on_progress(Progress(
+                0.0, 'Scanned %d files in %d folders'
+                % (contadores['files'], contadores['folders'])))
+        for subcarpeta in subcarpetas:
+            _walk(subcarpeta)
+
+    _walk(root)
+    return tuple(imagenes)
 
 
 def extract_archive(archive: str, destination: str, tool: Any = None,
@@ -326,7 +361,7 @@ def extract_archive(archive: str, destination: str, tool: Any = None,
               resolved.extract_command(path, os.path.abspath(destination)),
               path, cancel_event=cancel_event, on_progress=on_progress,
               timeout=timeout)
-    return find_images(destination)
+    return find_images(destination, cancel_event=cancel_event)
 
 
 @contextmanager

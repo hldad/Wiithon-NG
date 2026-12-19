@@ -7,6 +7,7 @@ import sys
 
 from PySide6.QtWidgets import QApplication
 
+from wiithon_ng.core.logging_setup import configure_logging
 from wiithon_ng.ui import i18n
 from wiithon_ng.ui.main_window import MainWindow
 from wiithon_ng.ui.theme import apply_theme
@@ -14,6 +15,9 @@ from wiithon_ng.ui.theme import apply_theme
 
 def main(argv=None):
     arguments = list(sys.argv if argv is None else argv)
+    # Install the rotating log before any window is built, so task lifecycle
+    # and repository failures reach the XDG state directory.
+    configure_logging()
     app = QApplication(arguments)
     app.setApplicationName('Wiithon-NG')
     app.setApplicationDisplayName('Wiithon-NG')

@@ -476,8 +476,9 @@ def test_archive_cancel_during_wbfs_write_stops_later_images_and_cleans_up(
     assert [game.idgame for game in repository.load_games(DEVICE)] == [
         THIRD_IDGAME]
     assert list(temp_parent.iterdir()) == []
-    assert any(getattr(evento.progress, 'percent', None) == 12.5
-               for evento in eventos)
+    assert any(
+        getattr(evento.progress, 'message', '') == 'Adding game1.iso'
+        for evento in eventos)
     assert not any(
         getattr(evento.progress, 'percent', None) == 100.0
         and getattr(evento.progress, 'message', '').startswith('Added ')

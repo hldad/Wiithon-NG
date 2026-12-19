@@ -658,6 +658,74 @@ def test_extract_target_flags_wdf_from_a_fat32_library(drive, tmp_path):
         repository.extract_game(_game_info(), str(destino), 'wdf')
 
 
+# ------------------------------------------------------- chunked copy (T2)
+
+def test_chunked_copy_reports_bytes_and_finishes_at_100(tmp_path):
+    origen = tmp_path / 'source.bin'
+    origen.write_bytes(os.urandom(3 * 1024 * 1024 + 17))
+    destino = tmp_path / 'target.bin'
+    vistos = []
+
+    copiado = repository._copy_file(
+        str(origen), str(destino), on_progress=vistos.append)
+
+    assert copiado == origen.stat().st_size
+    assert destino.read_bytes() == origen.read_bytes()
+    assert vistos
+    assert vistos[-1].percent == 100.0
+    assert [progreso.percent for progreso in vistos] == sorted(
+        progreso.percent for progreso in vistos)
+
+
+def test_chunked_copy_cancel_removes_the_partial_file(tmp_path):
+    origen = tmp_path / 'source.bin'
+    origen.write_bytes(b'\0' * (8 * 1024 * 1024))
+    destino = tmp_path / 'target.bin'
+    evento = threading.Event()
+    vistos = []
+
+    def _on_progress(progreso):
+        vistos.append(progreso.percent)
+        if len(vistos) >= 2:
+            evento.set()
+
+    with pytest.raises(repository.RepositoryCancelled):
+        repository._copy_file(str(origen), str(destino), evento,
+                              on_progress=_on_progress)
+
+    assert vistos and vistos[-1] < 100.0
+    assert not destino.exists()
+
+
+def test_chunked_copy_falls_back_when_copy_file_range_is_unsupported(
+        tmp_path, monkeypatch):
+    origen = tmp_path / 'source.bin'
+    origen.write_bytes(b'chunk' * 1024)
+    destino = tmp_path / 'target.bin'
+
+    def _unsupported(*_args, **_kwargs):
+        raise OSError(repository.errno.EINVAL, 'not supported')
+
+    monkeypatch.setattr(repository.os, 'copy_file_range', _unsupported)
+
+    repository._copy_file(str(origen), str(destino))
+
+    assert destino.read_bytes() == origen.read_bytes()
+
+
+def test_extract_wbfs_reports_progress(drive, tmp_path):
+    _create_game(drive)
+    destino = tmp_path / 'out'
+    destino.mkdir()
+    vistos = []
+
+    repository.extract_game(
+        _game_info(), str(destino), 'wbfs', wbfs_format='-l d2',
+        on_progress=vistos.append)
+
+    assert vistos and vistos[-1].percent == 100.0
+
+
 # -------------------------------------------------------------- dispatch
 
 def test_a_wbfs_partition_uses_wwt_not_wit(tmp_path, tools):

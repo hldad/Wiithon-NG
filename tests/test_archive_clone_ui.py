@@ -10,6 +10,7 @@ independent from the non-free binaries while covering progress, cancellation,
 the final summary and the sidebar switch to the clone target.
 '''
 
+import threading
 import time
 import zipfile
 from unittest import mock
@@ -351,6 +352,7 @@ def test_add_folder_scans_recursively_and_summarises_duplicates(
             mock.patch.object(QMessageBox, 'warning') as aviso2, \
             mock.patch.object(QMessageBox, 'critical') as error:
         window.add_folder_action.trigger()
+        assert wait_until(qapp, lambda: window._batch is not None)
         lote = window._batch
         assert lote is not None
         assert lote['kind'] == 'add_folder'
@@ -412,6 +414,42 @@ def test_add_folder_can_be_cancelled(
     assert refresh_mock.call_count == 1
 
 
+def test_add_folder_scan_runs_off_the_gui_thread_and_can_be_cancelled(
+        make_window, qapp, monkeypatch, tmp_path):
+    window = make_window()
+    select_partition(window, 1)
+    carpeta = tmp_path / 'tree'
+    carpeta.mkdir()
+    iniciado = threading.Event()
+
+    def _slow_scan(directory, cancel_event=None, on_progress=None):
+        iniciado.set()
+        while not cancel_event.is_set():
+            time.sleep(0.01)
+        raise repository.RepositoryCancelled('cancelled')
+
+    monkeypatch.setattr(repository, 'scan_add_directory', _slow_scan)
+
+    with mock.patch.object(
+            QFileDialog, 'getExistingDirectory',
+            return_value=str(carpeta)), \
+            mock.patch.object(QMessageBox, 'information'), \
+            mock.patch.object(QMessageBox, 'warning'), \
+            mock.patch.object(QMessageBox, 'critical') as error:
+        window.add_folder_action.trigger()
+        # The slot returned immediately and no batch exists yet.
+        assert window._batch is None
+        assert wait_until(qapp, lambda: window._scan_thread is not None)
+        assert iniciado.wait(5)
+        window._cancel_scan()
+        assert wait_until(qapp, lambda: window._scan_thread is None)
+
+    error.assert_not_called()
+    assert window._batch is None
+    assert window._scan_progress is None
+    assert 'cancelled' in window.statusBar().currentMessage().lower()
+
+
 # ------------------------------------------------------------------- clone all
 
 def _target_label():
@@ -466,9 +504,11 @@ def test_clone_all_confirms_and_switches_to_the_target(
     textos = dialogs(aviso, aviso2)
     assert any('Clone all: 2 succeeded, 0 skipped, 0 failed' in texto
                for texto in textos)
-    assert any(paso.index == 1 and paso.total == 2 and paso.percent == 10.0
-               for paso in pasos)
+    # Coalescing may drop an intermediate percentage, but every clone step
+    # and the final 100 % are delivered.
+    assert any(paso.index == 1 and paso.total == 2 for paso in pasos)
     assert any(paso.index == 2 and paso.total == 2 for paso in pasos)
+    assert pasos[-1].percent == 100.0
     assert {juego.idgame for juego in repository.load_games(TARGET)} == {
         'RAAA01', 'RBBB02'}
     assert refresh_mock.call_count == 1

@@ -879,3 +879,68 @@
   Arch `makepkg` 实体安装与真实 `dpkg` 安装同样未验证。T1 需要与数据层负责人
   对齐 repository 事务与锁边界后才能实施。
 
+### `feat(perf): implement phase 7 T0-T5` / 0.10.0 审查
+
+- **Scope:** 按阶段 7 实施 T0-T5（T6/T7 不做）：新增 `scripts/benchmark.py`；
+  `device.PartitionLocks` 增加共享注册表与 owner 重入/移交；`repository` 写操作
+  改按设备取同一注册表锁、`_write_lock` 只覆盖 SQLite 事务；两处 FAT32 `.wbfs`
+  复制改分块并可取消/上报字节；`repository.scan_add_directory()`、
+  `archive.find_images()` 改 `os.scandir` 并支持取消/进度，添加目录扫描与预检移入
+  `ScanWorker`；`TaskManager` 进度按 10 Hz 合并并保证最终 100%；新增
+  `core/logging_setup.py` 轮转日志与任务生命周期日志。同步版本 0.10.0
+  （revision 15）、CHANGELOG 双语、README/AGENTS/TODO/TESTING/REFACTOR-PLAN/
+  ACCEPTANCE。
+- **发现与处理（文件:行）：**
+  - `wiithon_ng/services/device.py:25` 的 `PartitionLocks` 原用 `threading.Lock`，
+    无法让“调度器取锁、worker 释放、worker 内 repository 再次取同一设备”共存。
+    改为每设备 `threading.Lock` + `_owners`/`_depth` 记账：同一 owner 重入，
+    `reown()` 把锁移交给执行任务的 worker；`release()` 允许跨线程释放以保留队列
+    原有契约。`tests/test_device.py` 增加重入/移交/单例用例，
+    `tests/test_import_layout.py` 的互斥断言改为跨线程验证。
+  - `wiithon_ng/services/repository.py:48` 的全局 `_write_lock` 原先包住外部工具，
+    导致不同设备串行。新增 `_device_lock()`（排序取锁、每 0.1 s 轮询取消），
+    `sync_library/add_game/rename_*/delete_game/format_partition/clone_game/
+    _fat32_add_game` 均在设备锁内先完成列举/测量，事务只用于写库；`_partition_usage()`
+    与 `_list_partition_games()` 把 `wwt` 调用移出事务。公开函数签名与错误/刷新语义
+    未变，`rename_idgame` 在锁内重新检查重复。
+  - `repository.py` 原 `shutil.copyfile`（转换与提取）改为 `_copy_file()`：
+    `copy_file_range` 不可用时回退 read/write，每 MiB 检查取消并按字节上报，
+    取消删除半成品；多卷提取按总字节计算百分比并清理已复制文件。
+  - `repository.scan_add_directory()`/`archive.find_images()` 改为 `scandir`
+    DFS，保持隐藏项/`SKIP_DIRS`/符号链接目录不跟随的旧语义与确定性顺序；
+    `archive.extract_archive()` 不再把 `find_images` 的 0% 扫描进度发到工具进度之后，
+    避免进度回退。
+  - `tasks.py` 新增 `_PROGRESS_INTERVAL=0.1`：重复百分比事件最多 10 Hz；克隆全部的
+    `index/total/stage` 变化、百分比回退与最终 100% 强制送达。`_complete()` 对
+    DONE 且已上报进度的任务补发最终 100%。相关既有用例改为断言最终 100% 与步骤
+    事件，不再依赖可能被合并的中间百分比。
+  - `tasks.py` 调度器只在 `_slots`（`max_workers` 个）可用时派发任务：原先
+    `_ready` 队列可堆积多个已标记 RUNNING 且已持设备锁的任务，单 worker 时低优先级
+    任务会先占住 ready 且占着分区锁，使后到的高优先级任务无法插队（既有
+    flaky 用例 `test_high_priority_jumps_the_queue`、`test_cancelled_pending_task_never_runs`
+    本次全量失败即由此暴露）。worker 结束时释放槽位并唤醒调度器；连续 8 次隔离
+    重跑两组用例均通过。
+  - `core/logging_setup.py` 用 `RotatingFileHandler`（1 MiB×3，`WIITHON_NG_LOG_LEVEL`
+    覆盖），幂等安装；`tasks.py` 记录 queued/started/finished/cancelled（kind、
+    devices、status、exit、error）。`ui/app.py` 在 `QApplication` 前调用。
+- **验证：**
+  - 分项：`tests/test_device.py`、`tests/test_repository_locks.py`、
+    `tests/test_fat32_write.py`、`tests/test_folder_scan.py`、
+    `tests/test_logging.py`、`tests/test_tasks_runtime.py`、
+    `tests/test_archive_clone_ui.py` 等均通过。
+  - 全量 `QT_QPA_PLATFORM=offscreen ... pytest -q` → **876 passed, 1 skipped**
+    （跳过项为无 `makepkg` 的 `.SRCINFO` 检查）。
+  - `.venv/bin/python -m compileall -q wiithon_ng wiithon_ng.py`、
+    `make-srcinfo.py --check`、`bash -n scripts/*.sh
+    packaging/debian/build-deb.sh`、`git diff --check` 通过。
+  - T0 基线（改动前，同一机器、virtiofs、`--repeat 3`）：library-scan 0.0125 s、
+    add-folder-scan 0.0169 s、model-500 0.0004 s、model-2000 0.0015 s、
+    copy-256MiB 1.0636 s / 240.7 MiB/s；改动后基准与说明见
+    `docs/TESTING.md` §7。
+- **未解决/未验证：** T6（窗口跨设备并行）与 T7（耗时/吞吐埋点）未实施；真实
+  4 GiB U 盘/FAT32 复制取消、双盘并行、结束真实 `wwt`/`wit` 后的部分写入、Arch
+  `makepkg`/`dpkg` 实体安装均未执行，已列入 `docs/ACCEPTANCE-hardware.md`
+  HW-66..HW-69。已知偶发
+  `tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs` 与
+  `test_high_priority_jumps_the_queue` 本次全量曾失败一次，隔离重跑通过，
+  按既有 flaky 处理，未声称修复。

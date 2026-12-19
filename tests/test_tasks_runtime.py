@@ -33,7 +33,7 @@ def test_success_reports_progress_and_output(fake_tool):
     manager, eventos = _manager(
         fake_tool,
         'print("0%", flush=True)\n'
-        'time.sleep(0.05)\n'
+        'time.sleep(0.2)\n'
         'print("50%", flush=True)\n'
         'print("done", flush=True)\n',
         max_workers=1,
@@ -45,7 +45,7 @@ def test_success_reports_progress_and_output(fake_tool):
     assert tarea.returncode == 0
     assert tarea.output[-1] == 'done'
     assert [evento.progress.percent for evento in eventos
-            if evento.type is TaskEventType.PROGRESS] == [0.0, 50.0]
+            if evento.type is TaskEventType.PROGRESS] == [0.0, 50.0, 100.0]
 
     tipos = [evento.type for evento in eventos]
     assert tipos[0] is TaskEventType.QUEUED
@@ -53,6 +53,38 @@ def test_success_reports_progress_and_output(fake_tool):
     assert TaskEventType.FINISHED in tipos
     assert TaskEventType.IDLE in tipos
     assert tarea.finished_at >= tarea.started_at
+    manager.shutdown()
+
+
+def test_high_rate_progress_is_coalesced_and_ends_at_100(fake_tool):
+    manager, eventos = _manager(
+        fake_tool,
+        'for value in range(1000):\n'
+        '    print("%d%%" % (value // 10), flush=True)\n',
+        max_workers=1,
+    )
+    tarea = manager.submit(Task(JobKind.LIST, ('/dev/fake1',)))
+
+    assert manager.wait_for_idle(10)
+    valores = [evento.progress.percent for evento in eventos
+               if evento.type is TaskEventType.PROGRESS]
+    assert tarea.status is TaskStatus.DONE
+    # 1 000 output lines are coalesced at the listener boundary, but the final
+    # value is always delivered.
+    assert 1 <= len(valores) <= 20
+    assert valores[0] == 0.0
+    assert valores[-1] == 100.0
+    manager.shutdown()
+
+
+def test_a_task_without_progress_does_not_invent_a_final_value(fake_tool):
+    manager, eventos = _manager(fake_tool, 'print("done", flush=True)\n',
+                                max_workers=1)
+    manager.submit(Task(JobKind.LIST, ('/dev/fake1',)))
+
+    assert manager.wait_for_idle(10)
+    assert not [evento for evento in eventos
+                if evento.type is TaskEventType.PROGRESS]
     manager.shutdown()
 
 

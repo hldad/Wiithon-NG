@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 
@@ -25,6 +26,7 @@ from sqlalchemy.orm import sessionmaker
 
 from wiithon_ng.core import config, util
 from wiithon_ng.services import archive, toolchain
+from wiithon_ng.services.device import shared_locks
 from wiithon_ng.services.progress import Progress, parse_progress
 from wiithon_ng.services.tasks import (
     CommandError, Priority, clone_all_task as _clone_all_task,
@@ -42,10 +44,39 @@ _LOG = logging.getLogger(__name__)
 _engine = util.getBDD()
 _Session = sessionmaker(bind=_engine, expire_on_commit=False)
 
-# One hardware writer at a time. A rename/delete/add/extract/format call holds
-# the lock while it runs the bundled tool and commits its transaction, so a
-# background sync_library() cannot interleave rows for the same partition.
+# Serialises the database transaction itself, never the external tool or the
+# device.  Device access is serialised per partition through the registry the
+# task queue also uses (`wiithon_ng.services.device.shared_locks`), so a
+# queued ``wwt`` job and a direct FAT32 write cannot touch one device at the
+# same time while different devices stay independent.
 _write_lock = threading.RLock()
+
+
+@contextmanager
+def _device_lock(*devices, cancel_event=None):
+    '''Hold the shared per-device locks of *devices* in a deterministic order.
+
+    The queue and the repository use the same registry, so a write helper can
+    never overlap a queued job on the same partition.  Locks are taken sorted
+    (no deadlock with another repository call) and polled with a short timeout
+    so a cancel request raised while waiting is honoured instead of hanging.
+    '''
+    ordered = sorted({device for device in devices if device})
+    registry = shared_locks()
+    taken = []
+    try:
+        for device in ordered:
+            while not registry.try_acquire(device):
+                _check_cancel(
+                    cancel_event,
+                    'The operation was cancelled while waiting for %s'
+                    % device)
+                time.sleep(0.1)
+            taken.append(device)
+        yield
+    finally:
+        for device in reversed(taken):
+            registry.release(device)
 
 DEFAULT_WBFS_OUTPUT = '-l f1'
 _IDGAME_RE = re.compile(r'^[A-Z0-9]{6}$')
@@ -785,47 +816,59 @@ def check_add_image(device, image_path, seen_paths=None):
     )
 
 
-def _reload_partition_games(session, particion, library_path=''):
-    '''Replace the stored game list of one partition with the hardware one.
+def _list_partition_games(device, library_path=''):
+    '''Read the game list of one partition without touching the database.
 
-    `library_path` points at a `<mount>/wbfs` folder; those partitions keep
+    `library_path` points at a ``<mount>/wbfs`` folder; those partitions keep
     their games as `.wbfs` files and are listed by scanning the folder.  All
     other partitions are listed by ``wwt -H -l ls`` and parsed with
-    `wiithon_ng.services.toolchain.parse_listing`.
+    `wiithon_ng.services.toolchain.parse_listing`.  Returns ``None`` when the
+    tool failed, so the caller keeps the stored rows instead of replacing them
+    with a partial listing.
     '''
     if library_path:
-        juegos = _scan_wbfs_dir(library_path)
-    else:
-        herramienta = _toolchain().wwt
-        codigo, lineas = _run(
-            list(toolchain.list_command(herramienta, particion.device)))
-        if codigo != 0:
-            return False
-        juegos = []
-        for listado in parse_listing(lineas):
-            try:
-                juegos.append(Juego(
-                    [listado.idgame, listado.title, listado.size_gb]))
-            except (util.SintaxisInvalida, ValueError):
-                continue
+        return _scan_wbfs_dir(library_path)
+
+    herramienta = _toolchain().wwt
+    codigo, lineas = _run(
+        list(toolchain.list_command(herramienta, device)))
+    if codigo != 0:
+        return None
+    juegos = []
+    for listado in parse_listing(lineas):
+        try:
+            juegos.append(Juego(
+                [listado.idgame, listado.title, listado.size_gb]))
+        except (util.SintaxisInvalida, ValueError):
+            continue
+    return juegos
+
+
+def _store_partition_games(session, particion, juegos):
+    '''Replace the stored game rows of *particion* inside one transaction.'''
     session.query(Juego).filter(
         Juego.idParticion == particion.idParticion).delete()
     for juego in juegos:
         juego.particion = particion
         session.add(juego)
     session.flush()
-    return True
 
 
-def _refresh_partition_usage(session, particion):
-    '''Best-effort refresh of used/free/total GB after a write.'''
+def _partition_usage(device):
+    '''Best-effort ``wwt df`` values of *device*, or ``None``.
+
+    Kept outside the database transaction and outside ``_write_lock`` so the
+    transaction never covers an external command.
+    '''
     herramienta = _toolchain().wwt
     codigo, lineas = _run(
-        list(toolchain.space_command(herramienta, particion.device)),
-        timeout=20)
+        list(toolchain.space_command(herramienta, device)), timeout=20)
     if codigo != 0 or not lineas:
-        return
-    espacio = parse_space(lineas)
+        return None
+    return parse_space(lineas)
+
+
+def _apply_partition_usage(particion, espacio):
     if espacio is None:
         return
     particion.usado = espacio.used_gb
@@ -864,6 +907,13 @@ _WBFS_LIBRARY_DIR = 'wbfs'
 _FAT32_NAME_INVALID = frozenset('/\\:*?"<>|')
 _FAT32_TITLE_MAX = 160
 _FAT32_TEMP_PREFIX = '.wiithon-ng-add-'
+# Chunked Python-side copy: one poll per MiB keeps cancellation responsive
+# without throwing away the kernel copy (`copy_file_range`).  Filesystems or
+# kernels that do not support it fall back to read/write.
+_COPY_CHUNK = 1024 * 1024
+_COPY_RANGE_FALLBACK = frozenset((
+    errno.EXDEV, errno.ENOSYS, errno.EINVAL, errno.EOPNOTSUPP, errno.ENOTSUP,
+))
 
 
 def _wrapper_iso_title(title):
@@ -1327,7 +1377,7 @@ def _scan_wbfs_dir(carpeta):
 
     A directory read error invalidates the whole scan: returning the games
     found before the error would look like a complete but partial listing and
-    make `_reload_partition_games()` delete valid database rows.
+    make the folder refresh delete valid database rows.
     '''
     juegos = []
     vistos = set()
@@ -1573,11 +1623,19 @@ def sync_library():
 
     The database is only pruned when at least one partition was detected, so
     running on a machine without WBFS hardware never wipes an existing library.
+    Every detected partition is listed while holding its shared device lock;
+    only the row replacement runs inside the database transaction, so listing
+    cannot block writes to unrelated devices.
     Returns (refreshed, partitions, games).
     '''
     detectadas = detect_partitions()
     if not detectadas:
         return False, load_partitions(), load_games()
+
+    with _device_lock(*(info.device for info in detectadas)):
+        listados = [(info, _list_partition_games(info.device,
+                                                info.library_path))
+                    for info in detectadas]
 
     with _write_lock, _session() as session:
         dispositivos = {info.device for info in detectadas}
@@ -1587,7 +1645,7 @@ def sync_library():
                 session.query(Juego).filter(Juego.idParticion == particion.idParticion).delete()
                 session.delete(particion)
 
-        for info in detectadas:
+        for info, juegos in listados:
             particion = session.query(Particion).filter(Particion.device == info.device).first()
             if particion is None:
                 particion = Particion([
@@ -1604,7 +1662,8 @@ def sync_library():
                 particion.fabricante = info.vendor
             session.flush()
 
-            _reload_partition_games(session, particion, info.library_path)
+            if juegos is not None:
+                _store_partition_games(session, particion, juegos)
 
     return True, load_partitions(), load_games()
 
@@ -1628,21 +1687,28 @@ def rename_title(game, title, cancel_event=None):
     must refresh the library.
     '''
     titulo = _validate_title(title)
-    with _write_lock, _session() as session:
-        juego = _require_game(session, game)
-        if _is_fat32_partition(juego.particion):
-            titulo = _fat32_rename_title(juego.particion, juego, titulo,
+    with _device_lock(game.device, cancel_event=cancel_event):
+        with _session() as session:
+            juego = _require_game(session, game)
+            dispositivo = juego.particion.device
+            idgame = juego.idgame
+            fat32 = _is_fat32_partition(juego.particion)
+
+        if fat32:
+            titulo = _fat32_rename_title(dispositivo, idgame, titulo,
                                          cancel_event)
         else:
             herramientas = _toolchain()
             _require_tool('wwt', herramientas)
             _run_checked(
-                herramientas.set_title_command(juego.particion.device,
-                                               juego.idgame, titulo),
+                herramientas.set_title_command(dispositivo, idgame, titulo),
                 timeout=300, cancel=cancel_event)
-        juego.title = titulo
-        session.flush()
-        return _game_info(juego)
+
+        with _write_lock, _session() as session:
+            juego = _require_game(session, game)
+            juego.title = titulo
+            session.flush()
+            return _game_info(juego)
 
 
 def rename_idgame(game, new_idgame, cancel_event=None):
@@ -1658,26 +1724,33 @@ def rename_idgame(game, new_idgame, cancel_event=None):
     codigo = _validate_idgame(new_idgame)
     if codigo == game.idgame:
         return game
-    with _write_lock, _session() as session:
-        juego = _require_game(session, game)
-        existente = session.query(Juego).filter(
-            Juego.idParticion == juego.idParticion,
-            Juego.idgame == codigo).first()
-        if existente is not None:
-            raise RepositoryError(
-                'Game %s already exists in %s' % (codigo, game.device))
-        if _is_fat32_partition(juego.particion):
-            _fat32_rename_idgame(juego.particion, juego, codigo, cancel_event)
+    with _device_lock(game.device, cancel_event=cancel_event):
+        with _session() as session:
+            juego = _require_game(session, game)
+            existente = session.query(Juego).filter(
+                Juego.idParticion == juego.idParticion,
+                Juego.idgame == codigo).first()
+            if existente is not None:
+                raise RepositoryError(
+                    'Game %s already exists in %s' % (codigo, game.device))
+            dispositivo = juego.particion.device
+            viejo = juego.idgame
+            fat32 = _is_fat32_partition(juego.particion)
+
+        if fat32:
+            _fat32_rename_idgame(dispositivo, viejo, codigo, cancel_event)
         else:
             herramientas = _toolchain()
             _require_tool('wwt', herramientas)
             _run_checked(
-                herramientas.rename_id_command(juego.particion.device,
-                                               juego.idgame, codigo),
+                herramientas.rename_id_command(dispositivo, viejo, codigo),
                 timeout=300, cancel=cancel_event)
-        juego.idgame = codigo
-        session.flush()
-        return _game_info(juego)
+
+        with _write_lock, _session() as session:
+            juego = _require_game(session, game)
+            juego.idgame = codigo
+            session.flush()
+            return _game_info(juego)
 
 
 def delete_game(game, cancel_event=None):
@@ -1691,24 +1764,34 @@ def delete_game(game, cancel_event=None):
     database is rolled back, but the partition may keep a partial change, so
     the caller must refresh the library.
     '''
-    with _write_lock, _session() as session:
-        juego = _require_game(session, game)
-        particion = juego.particion
-        if _is_fat32_partition(particion):
-            _fat32_delete_game(particion, juego.idgame, cancel_event)
+    with _device_lock(game.device, cancel_event=cancel_event):
+        with _session() as session:
+            juego = _require_game(session, game)
+            dispositivo = juego.particion.device
+            idgame = juego.idgame
+            fat32 = _is_fat32_partition(juego.particion)
+
+        if fat32:
+            _fat32_delete_game(dispositivo, idgame, cancel_event)
+            uso = None
+        else:
+            herramientas = _toolchain()
+            _require_tool('wwt', herramientas)
+            _run_checked(
+                herramientas.remove_command(dispositivo, idgame),
+                timeout=300, cancel=cancel_event)
+            uso = _partition_usage(dispositivo)
+
+        with _write_lock, _session() as session:
+            juego = _require_game(session, game)
+            particion = juego.particion
             session.delete(juego)
             session.flush()
-            montaje, _root = _fat32_library_root(particion.device)
-            _fat32_refresh_usage(session, particion, montaje)
-            return
-        herramientas = _toolchain()
-        _require_tool('wwt', herramientas)
-        _run_checked(
-            herramientas.remove_command(particion.device, juego.idgame),
-            timeout=300, cancel=cancel_event)
-        session.delete(juego)
-        session.flush()
-        _refresh_partition_usage(session, particion)
+            if fat32:
+                montaje, _root = _fat32_library_root(dispositivo)
+                _fat32_refresh_usage(session, particion, montaje)
+            else:
+                _apply_partition_usage(particion, uso)
 
 
 def add_game(device, image_path, cancel_event=None, on_progress=None):
@@ -1732,39 +1815,47 @@ def add_game(device, image_path, cancel_event=None, on_progress=None):
     idgame = comprobacion.idgame or None
 
     if stored_partition_kind(device) == 'fat32':
-        return _fat32_add_game(device, comprobacion, cancel_event=cancel_event,
+        return _fat32_add_game(device, comprobacion,
+                               cancel_event=cancel_event,
                                on_progress=on_progress)
 
-    with _write_lock, _session() as session:
-        particion = _require_partition(session, device)
-        if idgame is not None:
-            existente = session.query(Juego).filter(
-                Juego.idParticion == particion.idParticion,
-                Juego.idgame == idgame).first()
-            if existente is not None:
-                raise RepositoryError(
-                    'Game %s is already in %s' % (idgame, device))
+    with _device_lock(device, cancel_event=cancel_event):
+        with _session() as session:
+            particion = _require_partition(session, device)
+            if idgame is not None:
+                existente = session.query(Juego).filter(
+                    Juego.idParticion == particion.idParticion,
+                    Juego.idgame == idgame).first()
+                if existente is not None:
+                    raise RepositoryError(
+                        'Game %s is already in %s' % (idgame, device))
 
         herramientas = _toolchain()
         _require_tool('wwt', herramientas)
         _run_checked(herramientas.add_command(device, ruta), timeout=3600,
                      cancel=cancel_event, on_progress=on_progress)
 
-        if not _reload_partition_games(session, particion):
+        juegos = _list_partition_games(device)
+        if juegos is None:
             raise RepositoryError(
                 'Could not list the games of %s after adding' % device)
-        _refresh_partition_usage(session, particion)
+        uso = _partition_usage(device)
 
-        if idgame is None:
-            return None
-        juego = session.query(Juego).filter(
-            Juego.idParticion == particion.idParticion,
-            Juego.idgame == idgame).first()
-        if juego is None:
-            raise RepositoryError(
-                '%s was added to %s but could not be found afterwards'
-                % (idgame, device))
-        return _game_info(juego)
+        with _write_lock, _session() as session:
+            particion = _require_partition(session, device)
+            _store_partition_games(session, particion, juegos)
+            _apply_partition_usage(particion, uso)
+
+            if idgame is None:
+                return None
+            juego = session.query(Juego).filter(
+                Juego.idParticion == particion.idParticion,
+                Juego.idgame == idgame).first()
+            if juego is None:
+                raise RepositoryError(
+                    '%s was added to %s but could not be found afterwards'
+                    % (idgame, device))
+            return _game_info(juego)
 
 
 # -------------------------------------------------------- FAT32 wbfs/ library
@@ -1774,7 +1865,7 @@ def add_game(device, image_path, cancel_event=None, on_progress=None):
 # wbfs_file's `-l d2` layout, and it is the only layout these write helpers
 # create.  A drive has no WBFS header to update, so every write touches the
 # filesystem and then refreshes the database rows by rescanning the folder
-# (`_reload_partition_games`), which is also what `sync_library()` reads.
+# (`_list_partition_games`), which is also what `sync_library()` reads.
 #
 # Limits that are reported instead of silently worked around:
 #
@@ -1802,11 +1893,16 @@ def _is_fat32_partition(particion):
     return (particion.tipo or '').lower() == 'fat32'
 
 
-def _fat32_check_cancel(cancel_event):
+def _check_cancel(cancel_event, message='The operation was cancelled'):
+    '''Raise `RepositoryCancelled` when *cancel_event* is set.'''
     if cancel_event is not None and cancel_event.is_set():
-        raise RepositoryCancelled(
-            'The FAT32 library write was cancelled; the database was not '
-            'changed')
+        raise RepositoryCancelled(message)
+
+
+def _fat32_check_cancel(cancel_event):
+    _check_cancel(
+        cancel_event,
+        'The FAT32 library write was cancelled; the database was not changed')
 
 
 def _fat32_safe_title(title):
@@ -2183,10 +2279,11 @@ def _fat32_add_game(device, comprobacion, cancel_event=None,
         raise RepositoryError(objetivo.message)
     idgame = objetivo.idgame
 
-    with _write_lock, _session() as session:
-        particion = _require_partition(session, device)
-        if not _is_fat32_partition(particion):
-            raise RepositoryError('%s is not a FAT32 partition' % device)
+    with _device_lock(device, cancel_event=cancel_event):
+        with _session() as session:
+            particion = _require_partition(session, device)
+            if not _is_fat32_partition(particion):
+                raise RepositoryError('%s is not a FAT32 partition' % device)
         montaje, root = _fat32_library_root(device, create=True)
 
         if _fat32_find_game(root, idgame, required=False) is not None:
@@ -2231,19 +2328,24 @@ def _fat32_add_game(device, comprobacion, cancel_event=None,
         else:
             _fat32_discard(staging)
 
-        if not _reload_partition_games(session, particion, library_path=root):
+        juegos = _list_partition_games(device, library_path=root)
+        if juegos is None:
             raise RepositoryError(
                 'Could not list the games of %s after adding' % device)
-        _fat32_refresh_usage(session, particion, montaje)
 
-        juego = session.query(Juego).filter(
-            Juego.idParticion == particion.idParticion,
-            Juego.idgame == idgame).first()
-        if juego is None:
-            raise RepositoryError(
-                '%s was added to %s but could not be found afterwards'
-                % (idgame, device))
-        return _game_info(juego)
+        with _write_lock, _session() as session:
+            particion = _require_partition(session, device)
+            _store_partition_games(session, particion, juegos)
+            _fat32_refresh_usage(session, particion, montaje)
+
+            juego = session.query(Juego).filter(
+                Juego.idParticion == particion.idParticion,
+                Juego.idgame == idgame).first()
+            if juego is None:
+                raise RepositoryError(
+                    '%s was added to %s but could not be found afterwards'
+                    % (idgame, device))
+            return _game_info(juego)
 
 
 def _fat32_discard(staging, created_dir=''):
@@ -2256,6 +2358,79 @@ def _fat32_discard(staging, created_dir=''):
             os.rmdir(created_dir)
     except OSError:
         pass
+
+
+def _copy_file(origen, destino, cancel_event=None, on_progress=None,
+               progress_base=0, progress_total=None):
+    '''Copy one file in chunks, polling *cancel_event* and reporting bytes.
+
+    ``shutil.copyfile`` hands a multi-GB copy to the kernel and cannot be
+    stopped, so the FAT32 helpers use this loop instead: each chunk polls the
+    cancel event, ``os.copy_file_range`` keeps the kernel-side copy when the
+    filesystem supports it (plain read/write otherwise), and a cancelled copy
+    removes the partial destination.  Progress is reported as a percentage of
+    *progress_total* (defaults to the size of *origen*) plus *progress_base*
+    bytes already copied before this file, so a multi-volume extraction still
+    spans 0..100 %.
+    '''
+    try:
+        tamano = os.path.getsize(origen)
+    except OSError as error:
+        raise RepositoryError(
+            'Could not read %s: %s' % (origen, error)) from error
+    total = progress_total if progress_total else tamano
+    origen_fd = destino_fd = None
+    copiado = 0
+    try:
+        origen_fd = os.open(origen, os.O_RDONLY)
+        destino_fd = os.open(destino,
+                             os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o666)
+        usar_rango = hasattr(os, 'copy_file_range')
+        while True:
+            _fat32_check_cancel(cancel_event)
+            if usar_rango:
+                try:
+                    trozo = os.copy_file_range(
+                        origen_fd, destino_fd, _COPY_CHUNK)
+                except OSError as error:
+                    if error.errno not in _COPY_RANGE_FALLBACK:
+                        raise
+                    usar_rango = False
+                    continue
+            else:
+                datos = os.read(origen_fd, _COPY_CHUNK)
+                trozo = len(datos)
+                escrito = 0
+                while escrito < trozo:
+                    escrito += os.write(destino_fd, datos[escrito:])
+            if not trozo:
+                break
+            copiado += trozo
+            if on_progress is not None and total > 0:
+                porcentaje = 100.0 * min(
+                    1.0, (progress_base + copiado) / float(total))
+                on_progress(Progress(porcentaje, origen))
+    except RepositoryCancelled:
+        try:
+            os.remove(destino)
+        except OSError:
+            pass
+        raise
+    finally:
+        _close_quietly(origen_fd, destino_fd)
+    if on_progress is not None and total <= 0:
+        on_progress(Progress(100.0, origen))
+    return copiado
+
+
+def _close_quietly(*descriptores):
+    for descriptor in descriptores:
+        if descriptor is None:
+            continue
+        try:
+            os.close(descriptor)
+        except OSError:
+            pass
 
 
 def _fat32_convert(comprobacion, salida, cancel_event=None,
@@ -2277,7 +2452,7 @@ def _fat32_convert(comprobacion, salida, cancel_event=None,
                 '%s is a split WBFS volume (.wbf1); split volumes are not '
                 'supported on a FAT32 library' % origen)
         try:
-            shutil.copyfile(origen, salida)
+            _copy_file(origen, salida, cancel_event, on_progress)
         except OSError as error:
             raise RepositoryError(
                 'Could not copy %s: %s' % (origen, error)) from error
@@ -2323,9 +2498,9 @@ def _fat32_refresh_usage(session, particion, mount_point):
     particion.total = _round_gb(uso.total)
 
 
-def _fat32_delete_game(particion, idgame, cancel_event=None):
+def _fat32_delete_game(device, idgame, cancel_event=None):
     '''Remove a game file (and its empty folder) from the FAT32 library.'''
-    root, ruta = _fat32_game_file(particion.device, idgame)
+    root, ruta = _fat32_game_file(device, idgame)
     _fat32_check_cancel(cancel_event)
 
     for fichero in [ruta] + _fat32_companions(ruta):
@@ -2356,23 +2531,22 @@ def _fat32_replace_id(nombre, viejo, nuevo):
     return nombre
 
 
-def _fat32_rename_title(particion, juego, titulo, cancel_event=None):
+def _fat32_rename_title(device, idgame, titulo, cancel_event=None):
     '''Rename the game folder (or flat file) and return the stored title.'''
-    root, ruta = _fat32_game_file(particion.device, juego.idgame)
+    root, ruta = _fat32_game_file(device, idgame)
     _fat32_check_cancel(cancel_event)
     if _fat32_companions(ruta):
         raise RepositoryError(
             '%s is a split WBFS volume (.wbf1); renaming split volumes is not '
             'supported' % ruta)
 
-    titulo_seguro = _fat32_safe_title(titulo) or juego.idgame
-    nombre = _fat32_game_name(titulo_seguro, juego.idgame)[0]
+    titulo_seguro = _fat32_safe_title(titulo) or idgame
+    nombre = _fat32_game_name(titulo_seguro, idgame)[0]
     directorio = os.path.dirname(ruta)
     plano = os.path.realpath(directorio) == os.path.realpath(root)
 
     if plano:
-        nuevo = os.path.join(root, '%s [%s].wbfs' % (titulo_seguro,
-                                                     juego.idgame))
+        nuevo = os.path.join(root, '%s [%s].wbfs' % (titulo_seguro, idgame))
         if os.path.abspath(nuevo) == os.path.abspath(ruta):
             return titulo_seguro
         if os.path.exists(nuevo):
@@ -2404,9 +2578,9 @@ def _fat32_rename_title(particion, juego, titulo, cancel_event=None):
     return titulo_seguro
 
 
-def _fat32_rename_idgame(particion, juego, codigo, cancel_event=None):
+def _fat32_rename_idgame(device, idgame, codigo, cancel_event=None):
     '''Rename the file/folder of one game to the new IDGAME.'''
-    root, ruta = _fat32_game_file(particion.device, juego.idgame)
+    root, ruta = _fat32_game_file(device, idgame)
     _fat32_check_cancel(cancel_event)
     if _fat32_companions(ruta):
         raise RepositoryError(
@@ -2414,14 +2588,12 @@ def _fat32_rename_idgame(particion, juego, codigo, cancel_event=None):
             'supported' % ruta)
     if _fat32_find_game(root, codigo, required=False) is not None:
         raise RepositoryError(
-            'Game %s is already in the FAT32 library of %s'
-            % (codigo, particion.device))
+            'Game %s is already in the FAT32 library of %s' % (codigo, device))
 
     directorio = os.path.dirname(ruta)
     if os.path.realpath(directorio) == os.path.realpath(root):
         nuevo = os.path.join(
-            root, _fat32_replace_id(os.path.basename(ruta),
-                                    juego.idgame, codigo))
+            root, _fat32_replace_id(os.path.basename(ruta), idgame, codigo))
         if os.path.exists(nuevo):
             raise RepositoryError('%s already exists' % nuevo)
         try:
@@ -2433,8 +2605,7 @@ def _fat32_rename_idgame(particion, juego, codigo, cancel_event=None):
 
     nuevo_fichero = os.path.join(directorio, '%s.wbfs' % codigo)
     nuevo_directorio = os.path.join(
-        root, _fat32_replace_id(os.path.basename(directorio),
-                                juego.idgame, codigo))
+        root, _fat32_replace_id(os.path.basename(directorio), idgame, codigo))
     if os.path.exists(nuevo_fichero):
         raise RepositoryError('%s already exists' % nuevo_fichero)
     if os.path.abspath(nuevo_directorio) != os.path.abspath(directorio) \
@@ -2458,7 +2629,8 @@ def _fat32_rename_idgame(particion, juego, codigo, cancel_event=None):
             'Could not rename %s: %s' % (directorio, error)) from error
 
 
-def _fat32_extract_game(game, objetivo, formato, cancel_event=None):
+def _fat32_extract_game(game, objetivo, formato, cancel_event=None,
+                        on_progress=None):
     '''Extract one FAT32 library game as ISO (converted) or WBFS (copied).'''
     _root, ruta = _fat32_game_file(game.device, game.idgame)
     _fat32_check_cancel(cancel_event)
@@ -2473,14 +2645,38 @@ def _fat32_extract_game(game, objetivo, formato, cancel_event=None):
                 raise RepositoryError(
                     'Could not create %s: %s' % (padre, error)) from error
         origenes = [ruta] + _fat32_companions(ruta)
-        for indice, origen in enumerate(origenes):
-            destino = salida if indice == 0 else \
-                os.path.splitext(salida)[0] + os.path.splitext(origen)[1]
+        destinos = [
+            salida if indice == 0
+            else os.path.splitext(salida)[0] + os.path.splitext(origen)[1]
+            for indice, origen in enumerate(origenes)
+        ]
+        total = 0
+        for origen in origenes:
             try:
-                shutil.copyfile(origen, destino)
-            except OSError as error:
-                raise RepositoryError(
-                    'Could not copy %s: %s' % (origen, error)) from error
+                total += os.path.getsize(origen)
+            except OSError:
+                pass
+        creados = []
+        base = 0
+        try:
+            for origen, destino in zip(origenes, destinos):
+                _copy_file(origen, destino, cancel_event, on_progress,
+                           progress_base=base, progress_total=total)
+                creados.append(destino)
+                try:
+                    base += os.path.getsize(origen)
+                except OSError:
+                    pass
+        except RepositoryCancelled:
+            for destino in creados:
+                try:
+                    os.remove(destino)
+                except OSError:
+                    pass
+            raise
+        except OSError as error:
+            raise RepositoryError(
+                'Could not copy %s: %s' % (origen, error)) from error
         return salida
 
     if formato != 'iso':
@@ -2498,7 +2694,7 @@ def _fat32_extract_game(game, objetivo, formato, cancel_event=None):
             raise RepositoryError(
                 'Could not create %s: %s' % (padre, error)) from error
     _run_checked(herramientas.wit_copy_command(ruta, salida), timeout=3600,
-                 cancel=cancel_event)
+                 cancel=cancel_event, on_progress=on_progress)
     if not os.path.exists(salida):
         raise RepositoryError(
             'Extraction finished but %s was not created' % salida)
@@ -2539,13 +2735,19 @@ def archive_images(archive_path, tool=None, cancel_event=None):
         if os.path.splitext(nombre)[1].lower() in archive.IMAGE_EXTENSIONS)
 
 
-def scan_add_directory(directory):
+def scan_add_directory(directory, cancel_event=None, on_progress=None):
     '''Recursively list the addable images and RAR/7z archives of *directory*.
 
     Hidden folders and ``__MACOSX`` are skipped, like the archive unpacker, so
     a folder copied from another OS does not queue resource-fork junk.  The
     result is sorted to keep a batch deterministic; unreadable subfolders are
     reported in `errors` instead of aborting the scan.
+
+    The walk uses `os.scandir`/`DirEntry` (no second ``stat`` and no
+    symlinked-directory descent) and checks *cancel_event* once per folder, so
+    it can run in a background worker and be stopped.  *on_progress* receives
+    a `Progress` with the scanned file/folder counts after every folder; the
+    percentage stays at 0 because the total is unknown while walking.
     '''
     raiz = os.path.abspath(directory or '')
     if not raiz or not os.path.isdir(raiz):
@@ -2554,25 +2756,57 @@ def scan_add_directory(directory):
     imagenes = []
     archivos = []
     errores = []
+    contadores = {'files': 0, 'folders': 0}
 
     def _on_error(error):
         errores.append('Could not read %s: %s'
                        % (getattr(error, 'filename', '') or raiz, error))
 
-    for carpeta, subcarpetas, ficheros in os.walk(raiz, onerror=_on_error):
-        subcarpetas[:] = sorted(
-            nombre for nombre in subcarpetas
-            if nombre not in archive.SKIP_DIRS and not nombre.startswith('.'))
-        for nombre in sorted(ficheros):
-            if nombre.startswith('.'):
+    def _walk(carpeta):
+        _check_cancel(cancel_event, 'The folder scan was cancelled')
+        try:
+            with os.scandir(carpeta) as entradas:
+                nombres = sorted(entradas, key=lambda entrada: entrada.name)
+        except OSError as error:
+            _on_error(error)
+            return
+        subcarpetas = []
+        ficheros = []
+        for entrada in nombres:
+            if entrada.name.startswith('.'):
                 continue
+            try:
+                if entrada.is_symlink():
+                    # Mirrors os.walk(followlinks=False): a linked directory is
+                    # not descended into, a linked file is listed.
+                    if entrada.is_dir(follow_symlinks=True):
+                        continue
+                    ficheros.append(entrada.name)
+                elif entrada.is_dir(follow_symlinks=False):
+                    if entrada.name in archive.SKIP_DIRS:
+                        continue
+                    subcarpetas.append(entrada.path)
+                else:
+                    ficheros.append(entrada.name)
+            except OSError as error:
+                _on_error(error)
+        for nombre in sorted(ficheros):
             extension = os.path.splitext(nombre)[1].lower()
             ruta = os.path.join(carpeta, nombre)
             if extension in archive.IMAGE_EXTENSIONS:
                 imagenes.append(ruta)
             elif extension in archive.ARCHIVE_EXTENSIONS:
                 archivos.append(ruta)
+        contadores['files'] += len(ficheros)
+        contadores['folders'] += 1
+        if on_progress is not None:
+            on_progress(Progress(
+                0.0, 'Scanned %d files in %d folders'
+                % (contadores['files'], contadores['folders'])))
+        for subcarpeta in subcarpetas:
+            _walk(subcarpeta)
 
+    _walk(raiz)
     return DirectoryScan(raiz, tuple(imagenes), tuple(archivos),
                          tuple(errores))
 
@@ -2776,7 +3010,7 @@ def _adopt_created_output(salida, destination, extension, before, action):
 
 def extract_game(game, destination, formato='iso',
                  wbfs_format=DEFAULT_WBFS_OUTPUT, overwrite=False,
-                 cancel_event=None):
+                 cancel_event=None, on_progress=None):
     '''Extract a game as ISO/WBFS/WDF; returns the created file path.
 
     The destination is validated with `extract_target()` first.  A FAT32
@@ -2786,7 +3020,8 @@ def extract_game(game, destination, formato='iso',
     title, which may differ from the stored one; when the predicted path is
     missing and exactly one new file with the right extension appeared, that
     file is returned instead.  No new file (or several candidates) is reported
-    as a `RepositoryError`.
+    as a `RepositoryError`.  *on_progress* receives `Progress` values; a WBFS
+    copy reports bytes copied and is removed when *cancel_event* is set.
     '''
     destino = os.path.abspath(destination or '.')
     objetivo = extract_target(game, destino, formato, wbfs_format,
@@ -2802,9 +3037,10 @@ def extract_game(game, destination, formato='iso',
             raise RepositoryError('Could not remove %s: %s' % (salida, error))
 
     if stored_partition_kind(game.device) == 'fat32':
-        with _write_lock:
+        with _device_lock(game.device, cancel_event=cancel_event):
             return _fat32_extract_game(game, objetivo, formato,
-                                       cancel_event=cancel_event)
+                                       cancel_event=cancel_event,
+                                       on_progress=on_progress)
 
     padre = os.path.dirname(salida)
     extension = os.path.splitext(salida)[1].lower()
@@ -2819,7 +3055,7 @@ def extract_game(game, destination, formato='iso',
     comando = herramientas.extract_command(game.device, game.idgame, relativa,
                                            formato, destino)
 
-    with _write_lock:
+    with _device_lock(game.device, cancel_event=cancel_event):
         _run_checked(comando, timeout=3600, cancel=cancel_event)
         if not os.path.exists(salida):
             salida = _adopt_created_output(salida, destino, extension, antes,
@@ -2837,22 +3073,27 @@ def format_partition(partition, cancel_event=None):
     '''
     if partition.kind != 'fat32':
         raise RepositoryError('Only FAT32 partitions can be formatted as WBFS')
-    with _write_lock, _session() as session:
-        particion = _require_partition(session, partition.device)
+    with _device_lock(partition.device, cancel_event=cancel_event):
+        with _session() as session:
+            _require_partition(session, partition.device)
         herramientas = _toolchain()
         _require_tool('wwt', herramientas)
         # ``force=True`` is the explicit confirmation: the UI asks before this
         # function runs, and `format_command` refuses to build the command
         # without it (it also protects /dev entries and relative paths).
         _run_checked(
-            herramientas.format_command(particion.device, force=True),
+            herramientas.format_command(partition.device, force=True),
             timeout=1800, cancel=cancel_event)
-        session.query(Juego).filter(
-            Juego.idParticion == particion.idParticion).delete()
-        particion.tipo = 'wbfs'
-        _refresh_partition_usage(session, particion)
-        session.flush()
-        return _partition_info(session, particion)
+        uso = _partition_usage(partition.device)
+
+        with _write_lock, _session() as session:
+            particion = _require_partition(session, partition.device)
+            session.query(Juego).filter(
+                Juego.idParticion == particion.idParticion).delete()
+            particion.tipo = 'wbfs'
+            _apply_partition_usage(particion, uso)
+            session.flush()
+            return _partition_info(session, particion)
 
 
 # --------------------------------------------------------------------- cloning
@@ -3096,10 +3337,15 @@ def clone_game(game, target, cancel_event=None, on_progress=None):
     if not objetivo.ok:
         raise RepositoryError(objetivo.message)
 
-    with _write_lock, _session() as session:
-        origen = _require_partition(session, objetivo.source)
-        destino = _require_partition(session, objetivo.target)
-        juego = _require_game(session, game)
+    with _device_lock(objetivo.source, objetivo.target,
+                      cancel_event=cancel_event):
+        with _session() as session:
+            origen = _require_partition(session, objetivo.source)
+            destino = _require_partition(session, objetivo.target)
+            juego = _require_game(session, game)
+            origen_device = origen.device
+            destino_device = destino.device
+            idgame = juego.idgame
         herramientas = _toolchain()
         _require_tool('wwt', herramientas)
 
@@ -3109,7 +3355,7 @@ def clone_game(game, target, cancel_event=None, on_progress=None):
         temporal = tempfile.mkdtemp(prefix='wiithon-ng-clone-')
         try:
             extraer, anadir = herramientas.clone_commands(
-                origen.device, juego.idgame, destino.device, temporal)
+                origen_device, idgame, destino_device, temporal)
             _run_checked(extraer, timeout=7200, cancel=cancel_event,
                          on_progress=on_progress)
             _run_checked(anadir, timeout=7200, cancel=cancel_event,
@@ -3117,26 +3363,32 @@ def clone_game(game, target, cancel_event=None, on_progress=None):
         finally:
             shutil.rmtree(temporal, ignore_errors=True)
 
-        if not _reload_partition_games(session, destino):
+        juegos = _list_partition_games(destino_device)
+        if juegos is None:
             raise RepositoryError(
                 '%s was cloned to %s but the target library could not be '
-                'listed; refresh it' % (juego.idgame, destino.device))
-        _refresh_partition_usage(session, destino)
+                'listed; refresh it' % (idgame, destino_device))
+        uso = _partition_usage(destino_device)
 
-        clonado = session.query(Juego).filter(
-            Juego.idParticion == destino.idParticion,
-            Juego.idgame == juego.idgame).first()
-        if clonado is None:
-            raise RepositoryError(
-                '%s was cloned to %s but could not be found afterwards'
-                % (juego.idgame, destino.device))
-        return CloneResult(
-            game=_game_info(clonado),
-            source_device=origen.device,
-            target_device=destino.device,
-            refresh_device=destino.device,
-            warnings=objetivo.warnings,
-        )
+        with _write_lock, _session() as session:
+            destino = _require_partition(session, destino_device)
+            _store_partition_games(session, destino, juegos)
+            _apply_partition_usage(destino, uso)
+
+            clonado = session.query(Juego).filter(
+                Juego.idParticion == destino.idParticion,
+                Juego.idgame == idgame).first()
+            if clonado is None:
+                raise RepositoryError(
+                    '%s was cloned to %s but could not be found afterwards'
+                    % (idgame, destino_device))
+            return CloneResult(
+                game=_game_info(clonado),
+                source_device=origen_device,
+                target_device=destino_device,
+                refresh_device=destino_device,
+                warnings=objetivo.warnings,
+            )
 
 
 def clone_all_target(source, target):
@@ -3621,24 +3873,23 @@ def convert_image(origin, target_format, output_dir, overwrite=False,
     comando = _convert_command(objetivo.origin, target_format, destino, salida,
                                overwrite=overwrite)
 
-    with _write_lock:
-        if padre_nuevo:
-            try:
-                os.makedirs(padre)
-            except OSError as error:
-                raise RepositoryError(
-                    'Could not create %s: %s' % (padre, error)) from error
+    if padre_nuevo:
         try:
-            _run_checked(comando, timeout=7200, cancel=cancel_event,
-                         on_progress=on_progress)
-        except RepositoryError:
-            _discard_partial_output(salida, antes,
-                                    created_dir=padre if padre_nuevo else None)
-            raise
+            os.makedirs(padre)
+        except OSError as error:
+            raise RepositoryError(
+                'Could not create %s: %s' % (padre, error)) from error
+    try:
+        _run_checked(comando, timeout=7200, cancel=cancel_event,
+                     on_progress=on_progress)
+    except RepositoryError:
+        _discard_partial_output(salida, antes,
+                                created_dir=padre if padre_nuevo else None)
+        raise
 
-        if not os.path.exists(salida):
-            salida = _adopt_created_output(salida, destino, extension, antes,
-                                           'Conversion')
+    if not os.path.exists(salida):
+        salida = _adopt_created_output(salida, destino, extension, antes,
+                                       'Conversion')
 
     try:
         tamano = os.path.getsize(salida)

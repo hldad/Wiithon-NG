@@ -182,6 +182,94 @@ class WriteWorker(QObject):
         self.finished.emit(result)
 
 
+def _precheck_add_images(device, files, rejected=None, cancel_event=None,
+                         on_progress=None):
+    '''Validate picked images and skip the rejected ones.
+
+    `repository.check_add_image()` reports missing files, unsupported or
+    non-Wii images and games/files already present, so callers group those
+    reasons and queue only the accepted paths instead of relying on the
+    external helper to fail later.  ``seen`` makes repeated picks (same path or
+    inode) fail as duplicates inside one batch.  *rejected* receives
+    ``(name, reason, duplicate)`` tuples for folder summaries.  *cancel_event*
+    stops a long pre-check and *on_progress* receives a status string.
+    '''
+    fat32 = repository.stored_partition_kind(device) == 'fat32'
+    valid = []
+    problems = []
+    seen = []
+    total = len(files)
+    for index, path in enumerate(files, 1):
+        if cancel_event is not None and cancel_event.is_set():
+            raise repository.RepositoryCancelled(
+                'The add pre-check was cancelled')
+        if fat32:
+            check = repository.fat32_add_target(
+                device, path, seen_paths=seen)
+        else:
+            check = repository.check_add_image(
+                device, path, seen_paths=seen)
+        if check.ok:
+            valid.append(check.image_path)
+            seen.append(check.image_path)
+        else:
+            reason = check.message.replace('\n', ' ')
+            name = os.path.basename(path)
+            problems.append('%s: %s' % (name, reason))
+            if rejected is not None:
+                rejected.append((name, reason, bool(check.duplicate)))
+        if on_progress is not None and (index % 25 == 0 or index == total):
+            on_progress('Validated %d of %d images' % (index, total))
+    return valid, problems
+
+
+class ScanWorker(QObject):
+    '''Scan an add folder and run the per-image pre-check off the GUI thread.
+
+    `repository.scan_add_directory()` and the pre-check read the filesystem and
+    may walk a deep tree, so they run here instead of in the slot.  The worker
+    owns its cancel event; `cancel()` only sets it and the scan stops at the
+    next folder.
+    '''
+
+    finished = Signal(object)
+    failed = Signal(str)
+    cancelled = Signal()
+    progressed = Signal(str)
+
+    def __init__(self, directory, device):
+        super().__init__()
+        self._directory = directory
+        self._device = device
+        self.cancel_event = threading.Event()
+
+    def cancel(self):
+        '''Ask the scan to stop at its next folder.'''
+        self.cancel_event.set()
+
+    def _progress(self, progress):
+        text = getattr(progress, 'message', None) or str(progress)
+        if text:
+            self.progressed.emit(text)
+
+    def run(self):
+        try:
+            scan = repository.scan_add_directory(
+                self._directory, cancel_event=self.cancel_event,
+                on_progress=self._progress)
+            rejected = []
+            valid, problems = _precheck_add_images(
+                self._device, scan.images, rejected=rejected,
+                cancel_event=self.cancel_event, on_progress=self._progress)
+        except repository.RepositoryCancelled:
+            self.cancelled.emit()
+            return
+        except Exception as error:  # noqa: BLE001 - report every failure to the UI
+            self.failed.emit(str(error) or error.__class__.__name__)
+            return
+        self.finished.emit((scan, valid, problems, rejected))
+
+
 def _apply_rename(game, title, new_idgame, cancel_event=None):
     '''Rename the title and/or the IDGAME, in that order.'''
     result = game
@@ -246,6 +334,17 @@ class MainWindow(QMainWindow):
         self._batch = None
         self._progress = None
         self._tasks_shutdown = False
+
+        # Folder scan + add pre-check run in a worker while the window stays
+        # responsive; the outcome is applied once the thread has finished.
+        self._scan_thread = None
+        self._scan_worker = None
+        self._scan_progress = None
+        self._scan_cancel_button = None
+        self._scan_partition = None
+        self._scan_folder = ''
+        self._scan_outcome = None
+        self._scan_label = ''
 
         self._wiitdb_thread = None
         self._wiitdb_worker = None
@@ -1007,6 +1106,7 @@ class MainWindow(QMainWindow):
     def _write_busy(self):
         return (self._thread is not None or self._write_thread is not None
                 or self._batch is not None
+                or self._scan_thread is not None
                 or self._wiitdb_thread is not None)
 
     def _selected_rows(self):
@@ -1892,7 +1992,8 @@ class MainWindow(QMainWindow):
             try:
                 repository.extract_game(
                     game, destination, format, wbfs_format=output_format,
-                    overwrite=True, cancel_event=cancel_event)
+                    overwrite=True, cancel_event=cancel_event,
+                    on_progress=on_progress)
             except repository.RepositoryCancelled:
                 if not cancel_event.is_set():
                     raise
@@ -1904,28 +2005,10 @@ class MainWindow(QMainWindow):
     def _precheck_add_images(self, device, files, rejected=None):
         '''Validate picked images and skip the rejected ones.
 
-        `repository.check_add_image()` reports missing files, unsupported or
-        non-Wii images and games/files already present, so the window groups
-        those reasons and queues only the accepted paths instead of relying on
-        the external helper to fail later.  `seen_paths` makes repeated picks
-        (same path or inode) fail as duplicates inside one batch.  *rejected*
-        receives ``(name, reason, duplicate)`` tuples for folder summaries.
+        Thin wrapper over the module-level pre-check so the synchronous pick
+        paths and the background folder scan share one rule set.
         '''
-        valid = []
-        problems = []
-        seen = []
-        for path in files:
-            check = self._check_add_image(device, path, seen=seen)
-            if check.ok:
-                valid.append(check.image_path)
-                seen.append(check.image_path)
-                continue
-            reason = check.message.replace('\n', ' ')
-            name = os.path.basename(path)
-            problems.append('%s: %s' % (name, reason))
-            if rejected is not None:
-                rejected.append((name, reason, bool(check.duplicate)))
-        return valid, problems
+        return _precheck_add_images(device, files, rejected=rejected)
 
     # ------------------------------------------------------------ drag & drop
 
@@ -2207,10 +2290,10 @@ class MainWindow(QMainWindow):
     def add_folder(self):
         '''Scan a folder recursively and queue its images and archives.
 
-        The scan is the data-layer `repository.scan_add_directory()`, images
-        go through the usual `check_add_image()` pre-check and archives become
-        `rar_add_task()` jobs.  The batch shows current/total progress, can be
-        cancelled and ends with duplicate/bad-image/failure counts.
+        The scan and the per-image pre-check run in `ScanWorker`, so a deep or
+        slow tree never blocks the window; the batch itself starts from the
+        worker's result.  The dialog can be cancelled while scanning, and the
+        batch can still be cancelled afterwards.
         '''
         partition = self._require_add_target(self.tr('Add folder'))
         if partition is None:
@@ -2226,8 +2309,101 @@ class MainWindow(QMainWindow):
         if not folder:
             return
         repository.set_preference(ADD_DIR_PREF, folder, 'string')
+        self._start_folder_scan(partition, folder)
 
-        scan = repository.scan_add_directory(folder)
+    def _start_folder_scan(self, partition, folder):
+        '''Run the scan + pre-check in a worker thread.'''
+        self._scan_partition = partition
+        self._scan_folder = folder
+        self._scan_outcome = None
+        self._scan_label = self.tr('Scanning %s…') % folder
+        (self._scan_progress,
+         self._scan_cancel_button) = self._new_progress_dialog(
+            self._scan_label, self._cancel_scan, True)
+        worker = ScanWorker(folder, partition.device)
+        thread = QThread(self)
+        worker.moveToThread(thread)
+        thread.started.connect(worker.run)
+        worker.progressed.connect(self._on_scan_progress)
+        worker.finished.connect(self._on_scan_finished)
+        worker.failed.connect(self._on_scan_failed)
+        worker.cancelled.connect(self._on_scan_cancelled)
+        worker.finished.connect(thread.quit)
+        worker.failed.connect(thread.quit)
+        worker.cancelled.connect(thread.quit)
+        thread.finished.connect(self._on_scan_thread_finished)
+        self._scan_worker = worker
+        self._scan_thread = thread
+        self._update_actions()
+        thread.start()
+
+    def _cancel_scan(self):
+        '''Ask the background scan to stop at its next folder.'''
+        worker = self._scan_worker
+        if worker is not None:
+            worker.cancel()
+        if self._scan_progress is not None:
+            self._scan_progress.setLabelText(self.tr('Cancelling…'))
+        if self._scan_cancel_button is not None:
+            self._scan_cancel_button.setEnabled(False)
+
+    def _on_scan_progress(self, message):
+        dialog = self._scan_progress
+        if dialog is not None and message:
+            dialog.setLabelText('%s\n%s' % (self._scan_label, message))
+
+    def _on_scan_finished(self, result):
+        self._scan_outcome = ('finished', result)
+
+    def _on_scan_failed(self, message):
+        self._scan_outcome = ('failed', message)
+
+    def _on_scan_cancelled(self):
+        self._scan_outcome = ('cancelled', None)
+
+    def _on_scan_thread_finished(self):
+        thread = self._scan_thread
+        worker = self._scan_worker
+        self._scan_thread = None
+        self._scan_worker = None
+        self._scan_cancel_button = None
+        self._scan_label = ''
+        dialog = self._scan_progress
+        self._scan_progress = None
+        if dialog is not None:
+            dialog.close()
+            dialog.deleteLater()
+        if thread is not None:
+            thread.deleteLater()
+        # The worker has no parent: dropping the last Python reference after
+        # its thread stopped frees it; `deleteLater` would target a stopped
+        # event loop.
+        worker = None
+        partition = self._scan_partition
+        folder = self._scan_folder
+        self._scan_partition = None
+        self._scan_folder = ''
+        outcome, payload = self._scan_outcome or ('cancelled', None)
+        self._scan_outcome = None
+        self._update_actions()
+        if self._close_pending:
+            self._close_pending = False
+            QTimer.singleShot(0, self.close)
+            return
+        if outcome == 'failed':
+            QMessageBox.critical(
+                self, self.tr('Add folder'),
+                self.tr('The folder could not be scanned:\n%s') % payload)
+            return
+        if outcome == 'cancelled':
+            self.statusBar().showMessage(
+                self.tr('Operation cancelled'), 5000)
+            return
+        self._queue_folder_batch(partition, folder, *payload)
+
+    def _queue_folder_batch(self, partition, folder, scan, valid, problems,
+                            rejected):
+        '''Show the scan warnings and queue the accepted images/archives.'''
         if scan.errors:
             QMessageBox.warning(
                 self, self.tr('Add folder'),
@@ -2239,10 +2415,6 @@ class MainWindow(QMainWindow):
                 self.tr('No ISO/WBFS/WDF image or RAR/7z archive was found '
                         'in %s.') % folder)
             return
-
-        rejected = []
-        valid, problems = self._precheck_add_images(
-            partition.device, scan.images, rejected=rejected)
         if not valid and not scan.archives:
             QMessageBox.warning(
                 self, self.tr('Add folder'),
@@ -2268,6 +2440,9 @@ class MainWindow(QMainWindow):
             'failures': ['%s: %s' % (name, reason)
                          for name, reason, copia in rejected if not copia],
         }
+        self.statusBar().showMessage(
+            self.tr('Scanned %d image(s) and %d archive(s)')
+            % (len(scan.images), len(scan.archives)), 5000)
         self._start_batch(
             'add_folder', tasks, self.tr('Adding folder…'),
             collect=self._collect_directory_task, preset=preset)
@@ -3653,6 +3828,14 @@ class MainWindow(QMainWindow):
         if self._thread is not None and self._thread.isRunning():
             # Never destroy a running QThread: hide the window and close again
             # once the worker reports back.
+            self._close_pending = True
+            self.hide()
+            event.ignore()
+            return
+        if self._scan_thread is not None:
+            # The scan only reads the filesystem, but its QThread must not be
+            # destroyed while running: cancel it and close once it reports.
+            self._cancel_scan()
             self._close_pending = True
             self.hide()
             event.ignore()

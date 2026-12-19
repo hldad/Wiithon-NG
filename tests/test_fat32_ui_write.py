@@ -279,9 +279,11 @@ def test_extract_on_fat32_library_uses_repository_extract_game(
 
     def _extract(game, destination, formato='iso',
                  wbfs_format=repository.DEFAULT_WBFS_OUTPUT, overwrite=False,
-                 cancel_event=None):
+                 cancel_event=None, on_progress=None):
         llamadas.append((game, destination, formato, wbfs_format, overwrite,
                          cancel_event))
+        if on_progress is not None:
+            on_progress(repository.Progress(100.0, 'copied'))
         open(salida, 'w').close()
         return salida
 
@@ -475,6 +477,7 @@ def test_add_folder_on_fat32_library_routes_images_through_repository(
             mock.patch.object(QMessageBox, 'warning') as aviso2, \
             mock.patch.object(QMessageBox, 'critical') as error:
         window.add_folder_action.trigger()
+        assert wait_until(qapp, lambda: window._batch is not None)
         lote = window._batch
         assert lote is not None and lote['kind'] == 'add_folder'
         tarea = next(iter(lote['tasks'].values()))[0]

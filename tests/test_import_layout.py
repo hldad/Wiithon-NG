@@ -17,6 +17,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 from pathlib import Path
 from unittest import mock
 
@@ -300,7 +301,14 @@ def test_partition_locks_are_exclusive_and_independent_per_device():
 
     assert locks.try_acquire('/dev/sdb1') is True
     assert locks.is_busy('/dev/sdb1') is True
-    assert locks.try_acquire('/dev/sdb1') is False
+    # The owner may re-enter (a queued job calling a repository helper), but
+    # another thread must not get the same device.
+    resultado = []
+    hilo = threading.Thread(
+        target=lambda: resultado.append(locks.try_acquire('/dev/sdb1')))
+    hilo.start()
+    hilo.join(5)
+    assert resultado == [False]
     assert locks.try_acquire('/dev/sdc1') is True
     locks.release('/dev/sdb1')
     assert locks.is_busy('/dev/sdb1') is False
