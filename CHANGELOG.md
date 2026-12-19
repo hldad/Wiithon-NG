@@ -1,3 +1,94 @@
+## [0.12.1] - 2026-12-19
+
+### English
+
+#### Removed
+
+- **Public-repository cleanup (A/B groups).** Local maintainer notes are no
+  longer tracked: `NOTES.md`, `AGENTS.md`, `TODO-pyside6.md` and
+  `REFACTOR-PLAN.md` stay on the maintainer's disk but are anchored in
+  `.gitignore` and removed from the repository.
+- `resources/nautilus-wiithon-ng-extension/` (GNOME Files extension). The
+  whole-tree GTK scan in `tests/test_no_gtk_in_qt.py` now covers every tree with
+  no `resources/` exception.
+- `docs/history/`: the ten historical Spanish documents were deleted. The
+  translator credit `TRANSLATORS` is preserved as `docs/TRANSLATORS`, and the
+  `Makefile`, `PKGBUILD` and `build-deb.sh` install that path.
+- `doc/LICENCIA` (duplicate of the original project's Spanish licence file).
+  The GPLv3 text `LICENSE` remains the single licence source: the `Makefile`
+  and the Arch/deb packages install `LICENSE`, and the Debian `copyright` file
+  is now a copy of it.
+- Unused bundled graphics: `resources/donate.html`, `resources/imagenes/`
+  `busy-icon0..14.png`, `idle-icon.png`, `loading.gif`, `ranking/pegi.gif` and
+  `disco.png`. The 15 accessory images under `resources/imagenes/accesorio/`
+  and the `caratula.png` placeholder are still installed.
+- `scripts/benchmark.py`, `scripts/wiithon_debug.sh` and
+  `scripts/wiithon_autodetectar_lector.sh`, plus the unused
+  `config.DETECTOR_WBFS_LECTOR` constant that pointed at the last one. The
+  remaining detectors are `DETECTOR_WBFS` and `DETECTOR_WBFS_FAT32`.
+- `resources/icons/wiithon-ng.xpm`; the desktop entry already uses the SVG and
+  both the PNG and SVG icons are still installed.
+
+#### Changed
+
+- Documentation and packaging references updated for the deletions above:
+  `README.md`, `README_CN.md`, `docs/TESTING.md`, `docs/LIBRARY.md`, the
+  `Makefile`, `packaging/arch/PKGBUILD`/`.SRCINFO`, `packaging/debian/build-deb.sh`
+  and the packaging/resource tests. `.gitignore` gained only the four local-doc
+  entries; the stale C-group entries were left for the next batch.
+- Version `0.12.1` (revision `18`); `pyproject.toml`, `PKGBUILD` and
+  `.SRCINFO` are aligned.
+
+#### Verification and known limitations
+
+- Full offscreen suite, `compileall`, the headless smoke test,
+  `make-srcinfo.py --check`, maintained-script `bash -n`, `git diff --check`
+  and a local `.deb` staging build were run; the exact results are recorded in
+  `docs/TESTING.md`. Automated tests still fake the detectors/tools and do not
+  replace the real-device checklist in `docs/ACCEPTANCE-hardware.md`, and no
+  real Arch/deb installation was performed in this environment.
+
+### 中文
+
+#### 删除
+
+- **公开仓库 A/B 清理。**维护者本地文档不再跟踪：`NOTES.md`、`AGENTS.md`、
+  `TODO-pyside6.md`、`REFACTOR-PLAN.md` 保留在本地磁盘，写入 `.gitignore`
+  锚定并从仓库移除。
+- `resources/nautilus-wiithon-ng-extension/`（GNOME Files 扩展）整目录删除；
+  `tests/test_no_gtk_in_qt.py` 的全树 GTK 扫描不再为 `resources/` 开例外。
+- `docs/history/`：10 个历史西语文档删除；译者 credit `TRANSLATORS` 保留为
+  `docs/TRANSLATORS`，`Makefile`、`PKGBUILD`、`build-deb.sh` 改为安装该路径。
+- `doc/LICENCIA`（原项目西语许可副本）删除。GPLv3 正文 `LICENSE` 成为唯一许可
+  来源：`Makefile` 与 Arch/deb 包安装 `LICENSE`，Debian 的 `copyright` 改为其
+  副本。
+- 未使用的随包图形：`resources/donate.html`、`resources/imagenes/` 下的
+  `busy-icon0..14.png`、`idle-icon.png`、`loading.gif`、`ranking/pegi.gif`、
+  `disco.png`。`resources/imagenes/accesorio/` 的 15 张配件图与 `caratula.png`
+  占位图仍会安装。
+- `scripts/benchmark.py`、`scripts/wiithon_debug.sh`、
+  `scripts/wiithon_autodetectar_lector.sh`，以及指向后者的无调用者常量
+  `config.DETECTOR_WBFS_LECTOR`。保留的检测器为 `DETECTOR_WBFS` 与
+  `DETECTOR_WBFS_FAT32`。
+- `resources/icons/wiithon-ng.xpm`；desktop 入口早已使用 SVG，PNG 与 SVG 图标
+  仍在安装。
+
+#### 变更
+
+- 同步上述删除涉及的文档与打包引用：`README.md`、`README_CN.md`、
+  `docs/TESTING.md`、`docs/LIBRARY.md`、`Makefile`、
+  `packaging/arch/PKGBUILD`/`.SRCINFO`、`packaging/debian/build-deb.sh` 及
+  打包/资源测试。`.gitignore` 只新增四条本地文档条目，C 类陈旧条目留到下一批。
+- 版本 `0.12.1`（revision `18`）；`pyproject.toml`、`PKGBUILD`、`.SRCINFO`
+  已对齐。
+
+#### 验证与已知限制
+
+- 已运行全量无头 pytest、`compileall`、无头冒烟、`make-srcinfo.py --check`、
+  脚本 `bash -n`、`git diff --check` 与本地 `.deb` 暂存构建，实际结果记录在
+  `docs/TESTING.md`。自动化测试仍使用假检测器/工具，不能替代
+  `docs/ACCEPTANCE-hardware.md` 的真机清单；本环境未做 Arch/deb 实体安装。
+
 ## [0.12.0] - 2026-12-19
 
 ### English

@@ -1,6 +1,6 @@
 # Maintainer: Wiithon-NG packaging
 pkgname=wiithon-ng
-pkgver=0.12.0
+pkgver=0.12.1
 pkgrel=1
 pkgdesc="Gestor de particiones WBFS y copias de seguridad de Wii (Wiithon-NG, PySide6)"
 arch=('x86_64')
