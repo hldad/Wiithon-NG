@@ -22,8 +22,9 @@ help:
 	@echo ==================================================================
 
 # --- PySide6 front-end ------------------------------------------------------
-# Wiithon-NG ships a single front-end: the Qt shell in wiithon_ng/ plus the
-# shared, GTK-free modules in wiithon_ng/core/.
+# Wiithon-NG ships a single front-end: the Qt shell in wiithon_ng/ui/, the
+# service modules at the wiithon_ng/ root and the shared, GTK-free modules in
+# wiithon_ng/core/.
 
 run-qt:
 	$(PYTHON) wiithon_ng.py

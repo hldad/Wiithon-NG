@@ -81,7 +81,7 @@ def test_the_scan_reaches_the_whole_tree():
     assert {
         'wiithon_ng.py', 'wiithon_ng/core/config.py',
         'wiithon_ng/core/util.py', 'wiithon_ng/core/xdg_paths.py',
-        'wiithon_ng/core/wiitdb_schema.py', 'wiithon_ng/main_window.py',
+        'wiithon_ng/core/wiitdb_schema.py', 'wiithon_ng/ui/main_window.py',
         'packaging/arch/make-srcinfo.py', 'tests/test_no_gtk_in_qt.py',
     } <= names
 

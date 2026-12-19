@@ -6,7 +6,7 @@
 
 import sys
 
-from wiithon_ng.app import main
+from wiithon_ng.ui.app import main
 
 if __name__ == '__main__':
     sys.exit(main())

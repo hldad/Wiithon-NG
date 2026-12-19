@@ -25,10 +25,10 @@ from PySide6.QtWidgets import (  # noqa: E402
 )
 
 from wiithon_ng import repository  # noqa: E402
-from wiithon_ng.main_window import MainWindow  # noqa: E402
+from wiithon_ng.ui.main_window import MainWindow  # noqa: E402
 from wiithon_ng.progress import Progress  # noqa: E402
 from wiithon_ng.tasks import JobKind  # noqa: E402
-from wiithon_ng.theme import apply_theme  # noqa: E402
+from wiithon_ng.ui.theme import apply_theme  # noqa: E402
 from wiithon_ng.core.wiitdb_schema import Juego, Particion  # noqa: E402
 
 pytestmark = pytest.mark.smoke
@@ -391,7 +391,7 @@ def test_rename_on_fat32_library_uses_repository_helpers(
         def values(self):
             return 'Zelda Renamed', 'ZEL001'
 
-    with mock.patch('wiithon_ng.main_window.RenameDialog', FakeDialog), \
+    with mock.patch('wiithon_ng.ui.main_window.RenameDialog', FakeDialog), \
             mock.patch.object(
                 repository, 'rename_title',
                 return_value=repository.GameInfo(

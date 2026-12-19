@@ -1,3 +1,79 @@
+## [0.9.3] - 2026-12-19
+
+### English
+
+#### Changed
+
+- The Qt shell moved from the `wiithon_ng/` package root into `wiithon_ng/ui/`
+  with `git mv`: `app.py`, `main_window.py`, `models.py`,
+  `settings_dialog.py`, `theme.py`, `i18n.py`, `cover_ui.py`, `wiitdb_ui.py`
+  and `task_qt.py`, plus `wiithon_ng/ui/__init__.py`. `wiithon_ng.py` now
+  imports `wiithon_ng.ui.app.main`; no compatibility shims were added.
+- The service modules (`repository.py`, `tasks.py`, `toolchain.py`,
+  `archive.py`, `covers.py`, `device.py`, `progress.py`, `wiitdb_import.py`)
+  and `wiithon_ng/core/` stay at their existing locations for the next batch.
+  `wiithon_ng/translations/` stays at the package root and
+  `wiithon_ng/ui/i18n.py` resolves it from the parent package, so the
+  installed catalogue path is unchanged.
+- `packaging/arch/PKGBUILD` installs `wiithon_ng/ui/*.py`,
+  `pyproject.toml` lists `wiithon_ng.ui`, and imports in tests plus the
+  commands/snippets in the docs use the new paths. No business logic or UI
+  behaviour changed.
+
+#### Tests and documentation
+
+- Added `tests/test_import_layout.py` as the regression safety net: it imports
+  the entry point and every UI module, checks key behaviour of each, asserts
+  that the UI modules live under `wiithon_ng/ui/` without root shims and that
+  service modules stay at the package root and never import the UI package,
+  and verifies that a staged install still resolves
+  `wiithon_ng/translations/*.qm` and `resources/`.
+- `tests/test_packaging_layout.py` pins the `wiithon_ng/ui/` install rule and
+  the `wiithon_ng.ui` package entry; `README.md`, `README_CN.md`, `AGENTS.md`,
+  `docs/TODO-pyside6.md`, `docs/TESTING.md`, `docs/REFACTOR-PLAN.md` and
+  `docs/ACCEPTANCE-hardware.md` are aligned with the split.
+- Versions follow Semantic Versioning (`X.Y.Z`); this patch release is `0.9.3`
+  (revision `12`).
+
+#### Fixed
+
+- A missing `wiithon_ng/ui/` install rule would silently hide the UI in
+  packaged builds; `PKGBUILD` now ships the directory and a staging test covers
+  the installed layout.
+
+### 中文
+
+#### 变更
+
+- Qt 外壳用 `git mv` 从 `wiithon_ng/` 包根移入 `wiithon_ng/ui/`：
+  `app.py`、`main_window.py`、`models.py`、`settings_dialog.py`、`theme.py`、
+  `i18n.py`、`cover_ui.py`、`wiitdb_ui.py` 与 `task_qt.py`，并新增
+  `wiithon_ng/ui/__init__.py`。`wiithon_ng.py` 改为导入
+  `wiithon_ng.ui.app.main`；没有创建兼容 shim。
+- 服务模块（`repository.py`、`tasks.py`、`toolchain.py`、`archive.py`、
+  `covers.py`、`device.py`、`progress.py`、`wiitdb_import.py`）与
+  `wiithon_ng/core/` 保持原位，留给下一批。`wiithon_ng/translations/` 仍在包根，
+  `wiithon_ng/ui/i18n.py` 从父包解析，安装后的翻译目录路径不变。
+- `packaging/arch/PKGBUILD` 安装 `wiithon_ng/ui/*.py`，`pyproject.toml` 列出
+  `wiithon_ng.ui`，测试导入与文档中的命令/片段改用新路径；未改业务逻辑或 UI 行为。
+
+#### 测试与文档
+
+- 新增 `tests/test_import_layout.py` 作为回归安全网：覆盖入口与全部 UI 模块的导入
+  及关键行为，断言 UI 模块位于 `wiithon_ng/ui/` 且无根目录 shim、服务模块留在包根
+  且不反向导入 UI，并验证模拟安装后仍能解析 `wiithon_ng/translations/*.qm` 与
+  `resources/`。
+- `tests/test_packaging_layout.py` 固定 `wiithon_ng/ui/` 安装规则与
+  `wiithon_ng.ui` 包列表；`README.md`、`README_CN.md`、`AGENTS.md`、
+  `docs/TODO-pyside6.md`、`docs/TESTING.md`、`docs/REFACTOR-PLAN.md` 与
+  `docs/ACCEPTANCE-hardware.md` 同步更新。
+- 版本号遵循语义化版本（`X.Y.Z`），本次为补丁版本 `0.9.3`（revision `12`）。
+
+#### 修复
+
+- 缺少 `wiithon_ng/ui/` 安装规则会让打包版本静默丢失界面；`PKGBUILD` 现已安装该
+  目录，并由模拟安装测试固定。
+
 ## [0.9.2] - 2026-12-19
 
 ### English

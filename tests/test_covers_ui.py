@@ -21,15 +21,16 @@ from PySide6.QtCore import QBuffer, QIODevice, Qt  # noqa: E402
 from PySide6.QtGui import QAction, QColor, QImage  # noqa: E402
 from PySide6.QtWidgets import QMessageBox  # noqa: E402
 
-from wiithon_ng import cover_ui, covers, repository  # noqa: E402
-from wiithon_ng.cover_ui import CoverService, CoverSettings  # noqa: E402
+from wiithon_ng import covers, repository  # noqa: E402
+from wiithon_ng.ui import cover_ui  # noqa: E402
+from wiithon_ng.ui.cover_ui import CoverService, CoverSettings  # noqa: E402
 from wiithon_ng.covers import (  # noqa: E402
     CoverCache, CoverRequest, FetchError, HttpResponse,
 )
-from wiithon_ng.main_window import MainWindow  # noqa: E402
-from wiithon_ng.models import GameTableModel  # noqa: E402
-from wiithon_ng.settings_dialog import SettingsDialog  # noqa: E402
-from wiithon_ng.theme import apply_theme  # noqa: E402
+from wiithon_ng.ui.main_window import MainWindow  # noqa: E402
+from wiithon_ng.ui.models import GameTableModel  # noqa: E402
+from wiithon_ng.ui.settings_dialog import SettingsDialog  # noqa: E402
+from wiithon_ng.ui.theme import apply_theme  # noqa: E402
 
 pytestmark = pytest.mark.smoke
 
@@ -294,7 +295,7 @@ def test_replace_copies_a_local_image(make_window, tmp_path):
 
     origen = tmp_path / 'local.png'
     origen.write_bytes(PNG_REPLACED)
-    with mock.patch('wiithon_ng.main_window.QFileDialog.getOpenFileName',
+    with mock.patch('wiithon_ng.ui.main_window.QFileDialog.getOpenFileName',
                     return_value=(str(origen), '')):
         assert window.replace_current_art() is True
 

@@ -8,7 +8,7 @@ import unittest
 import qt_support as support
 
 from wiithon_ng import repository
-from wiithon_ng.settings_dialog import SettingsDialog
+from wiithon_ng.ui.settings_dialog import SettingsDialog
 
 
 class SettingsDialogTest(unittest.TestCase):

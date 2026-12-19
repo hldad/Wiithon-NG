@@ -29,6 +29,12 @@ def _catalogues():
     return sorted(TRANSLATIONS.glob('*.qm'))
 
 
+def test_pyproject_packages_include_the_ui_package():
+    source = (ROOT / 'pyproject.toml').read_text(encoding='utf-8')
+    assert 'packages = ["wiithon_ng", "wiithon_ng.ui", "wiithon_ng.core"]' in source
+    assert 'wiithon_ng = ["translations/*.qm"]' in source
+
+
 def test_pkgbuild_installs_the_compiled_qt_catalogues():
     source = PKGBUILD.read_text(encoding='utf-8')
     assert ('install -dm755 '
@@ -70,6 +76,8 @@ def test_pkgbuild_ships_the_qt_entry_point_and_the_scripts():
     assert 'exec python3 /usr/share/wiithon-ng/wiithon_ng.py' in source
     assert ('install -m755 wiithon_ng.py '
             '"${pkgdir}/usr/share/${pkgname}/"') in source
+    assert 'install -m644 wiithon_ng/ui/*.py' in source
+    assert 'install -dm755 "${pkgdir}/usr/share/${pkgname}/wiithon_ng/ui"' in source
     assert 'install -m644 wiithon_ng/core/*.py' in source
     assert 'install -dm755 "${pkgdir}/usr/share/${pkgname}/wiithon_ng/core"' in source
     assert 'install -dm755 "${pkgdir}/usr/share/${pkgname}/scripts"' in source

@@ -703,3 +703,55 @@
   USB/WBFS/FAT32 写操作仍待按 `docs/ACCEPTANCE-hardware.md` 验收；本环境没有
   `wwt`/`wit`/`wdf`/`bsdtar`。`make`、`libegl1`/`libgl1` 不在镜像内，验证时用
   解包的临时二进制/库（`LD_LIBRARY_PATH`）完成，未安装到系统。
+
+### `chore(release): bump version to 0.9.3` 审查
+
+- **Scope:** 第三批模块拆分第一小批并发布 0.9.3（revision `12`）。先新增
+  `tests/test_import_layout.py`（移动前 20 passed）覆盖入口与
+  `app`/`main_window`/`models`/`settings_dialog`/`theme`/`i18n`/`cover_ui`/
+  `wiitdb_ui`/`task_qt` 的导入和关键行为；随后用 `git mv` 将 `app.py` 与上述
+  UI 模块移入 `wiithon_ng/ui/`（新增 `wiithon_ng/ui/__init__.py`），
+  `wiithon_ng.py` 改为调用 `wiithon_ng.ui.app.main()`。
+  `repository`/`tasks`/`toolchain`/`archive`/`covers`/`device`/`progress`/
+  `wiitdb_import` 暂留包根（下一批服务组），`core/` 未动；未创建兼容 shim，
+  未改业务逻辑或 UI 行为。同步更新测试导入与 mock 路径、`PKGBUILD`
+  （安装 `wiithon_ng/ui/*.py`）、`pyproject.toml`（`wiithon_ng.ui` 包）、
+  Makefile/build-deb 注释与 README/AGENTS/TODO/TESTING/REFACTOR-PLAN/
+  ACCEPTANCE-hardware，`doc/VERSION`/`REVISION`、`pyproject.toml`、`PKGBUILD`/
+  `.SRCINFO` 与 CHANGELOG 升到 `0.9.3`。
+- **发现：**
+  - 导入方向检查未发现服务层反向依赖 UI（`repository`/`tasks`/`toolchain`/
+    `archive`/`covers`/`device`/`progress`/`wiitdb_import` 只导入 `core`、
+    彼此或标准库），因此可以安全移动 UI 组；`tests/test_import_layout.py`
+    新增 AST 检查固定该单向边界。
+  - `wiithon_ng/ui/i18n.py` 原先把 `TRANSLATIONS_DIR` 解析为模块同级的
+    `translations/`；移动后改为解析父包 `wiithon_ng/translations/`，保持安装后
+    `/usr/share/wiithon-ng/wiithon_ng/translations/*.qm` 不变，避免打包布局漂移。
+  - `PKGBUILD` 只显式安装 `wiithon_ng/*.py`、`core/*.py` 与翻译，若不增加
+    `wiithon_ng/ui/*.py` 规则，安装包会缺少整个 UI；已补目录与文件安装规则，
+    并由 `tests/test_packaging_layout.py` 固定；Makefile/build-deb 复制整包不受影响。
+  - `pyproject.toml` 的 setuptools 包列表需加入 `wiithon_ng.ui`，否则源码安装
+    会漏掉 UI 包；`translations/*.qm` 的 package-data 仍以 `wiithon_ng` 为键，
+    路径未变。
+  - `app.py` 一并移入 `wiithon_ng/ui/`：它是 Qt 启动引导，测试/文档均改用
+    `wiithon_ng.ui.app`，`wiithon_ng.py` 入口保持不变。
+- **验证：**
+  - 移动前 `QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q
+    tests/test_import_layout.py` → 20 passed；移动后全量
+    `QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q` → **825 passed,
+    1 skipped**（跳过项为无 `makepkg` 的 `.SRCINFO` 检查）。
+  - `python3 -m compileall -q wiithon_ng wiithon_ng.py`、
+    `packaging/arch/make-srcinfo.py --check`、`bash -n scripts/*.sh
+    packaging/debian/build-deb.sh` 与 `git diff --check` 均通过；隔离无头冒烟
+    输出 `No WBFS partition found | 0 partitions · 0 games · DB v7` / `smoke ok`。
+  - 构建 `build-deb.sh --distro debian --suite trixie` 生成
+    `wiithon-ng_0.9.3+trixie_amd64.deb`，解包后在独立工作目录以
+    `PYTHONPATH=<pkgroot>` 导入 `wiithon_ng.ui.i18n` 与 `core`：
+    `WIITHON_FILES` 指向解包安装根 `<prefix>/share/wiithon-ng`、`catalogue` 位于
+    `wiithon_ng/translations/wiithon_ng_zh_CN.qm` 且 `QTranslator.load()` 成功、
+    `ICONO` 存在、`util.getVersionRevision()` → `('0.9.3', '')`。
+- **未解决/未验证：** Arch `makepkg` 实体构建/安装（本环境无 `makepkg`，
+  `tests/test_srcinfo.py` 按预期 skip）、deb 实体安装与真机 USB/WBFS/FAT32 写操作
+  仍待按 `docs/ACCEPTANCE-hardware.md` 验收；本环境没有 `wwt`/`wit`/`wdf`/`bsdtar`。
+  第二批服务组模块（`repository` 等）是否移入 `services/` 以及是否调整
+  `translations/` 位置留待后续批次决定。

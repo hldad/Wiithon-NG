@@ -29,8 +29,9 @@ there (rename, delete, extract, clone, covers, metadata).
 
 | Path | Purpose |
 | --- | --- |
-| `wiithon_ng.py` | PySide6 entry point; calls `wiithon_ng.app.main()`. |
-| `wiithon_ng/` | Qt shell: `app.py`, `main_window.py`, `models.py`, `repository.py`, `tasks.py`, `task_qt.py`, `toolchain.py`, `device.py`, `progress.py`, `covers.py`, `cover_ui.py`, `archive.py`, `wiitdb_import.py`, `wiitdb_ui.py`, `settings_dialog.py`, `theme.py`, `i18n.py`, `translations/`. |
+| `wiithon_ng.py` | PySide6 entry point; calls `wiithon_ng.ui.app.main()`. |
+| `wiithon_ng/ui/` | Qt shell: `app.py`, `main_window.py`, `models.py`, `settings_dialog.py`, `theme.py`, `i18n.py`, `cover_ui.py`, `wiitdb_ui.py`, `task_qt.py`. |
+| `wiithon_ng/` | Service modules (`repository.py`, `tasks.py`, `toolchain.py`, `device.py`, `progress.py`, `covers.py`, `archive.py`, `wiitdb_import.py`) plus `translations/` and `core/`. The service layer never imports `wiithon_ng.ui`; `core/` stays toolkit-free. |
 | `wiithon_ng/core/` | Shared, GTK-free business layer: `config.py`, `xdg_paths.py`, `util.py`, `wiitdb_schema.py`, plus `paths.py` for resource-root/version resolution. Import these as `wiithon_ng.core.*`; no root-level compatibility modules are provided. |
 | `scripts/` | Detection/debug shell scripts resolved by `config.SCRIPTS_DIR` (`DETECTOR_*`). |
 | `docs/` | Rewrite TODO (`TODO-pyside6.md`), test guide (`TESTING.md`), hardware acceptance checklist (`ACCEPTANCE-hardware.md`), directory refactor plan (`REFACTOR-PLAN.md`) and the historical Spanish documents in `history/`. |
@@ -108,7 +109,7 @@ for f in scripts/*.sh packaging/debian/build-deb.sh; do
 done
 ```
 
-- Expected result (0.9.2): `789 passed, 1 skipped` (the skip is the real
+- Expected result (0.9.3): `825 passed, 1 skipped` (the skip is the real
   `.SRCINFO` check when `makepkg` is unavailable).
 - Known flaky test: `tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   may fail under heavy load; rerun in isolation before investigating.
@@ -123,6 +124,11 @@ done
   layer, tests, build scripts) must never import `gi`, `gtk`, `gobject`, `pango`
   or `gi_compat`, and the retired `legacy` package must not come back. This is
   enforced by the whole-tree scan in `tests/test_no_gtk_in_qt.py`.
+- **One-way UI/service dependency.** The Qt modules live in `wiithon_ng/ui/`
+  and may import the service modules at the `wiithon_ng/` root and
+  `wiithon_ng.core.*`; service modules must never import `wiithon_ng.ui`.
+  `tests/test_import_layout.py` enforces the boundary and the public import
+  surface.
 - **GTK-free data layer.** `wiithon_ng/repository.py` may reuse
   `wiithon_ng.core.config`, `wiithon_ng.core.util`, and
   `wiithon_ng.core.wiitdb_schema`; keep the business layer free of UI toolkits and
@@ -169,7 +175,7 @@ done
 
 ## Version and release
 
-- Current version: `0.9.2` (`doc/VERSION` maps revision `11` to `0.9.2`; see
+- Current version: `0.9.3` (`doc/VERSION` maps revision `12` to `0.9.3`; see
   `doc/REVISION`). Versions use Semantic Versioning (`X.Y.Z`); a
   backward-compatible feature release raises the minor number.
 - `doc/VERSION` + `doc/REVISION` are the single source of truth for the version;
@@ -181,7 +187,7 @@ done
      keep `pyproject.toml` (and `packaging/arch/PKGBUILD`/`.SRCINFO`) aligned.
   3. Commit with `chore(release): bump version to X.Y.Z`.
   4. Create an annotated tag: `git tag -a vX.Y.Z -m "Wiithon-NG X.Y.Z"` (for
-     example `v0.9.2`). Push `main` first, then push the tag.
+     example `v0.9.3`). Push `main` first, then push the tag.
   5. Never move or reuse an existing tag.
 - The `build-packages.yml` workflow extracts the GitHub Release body from the
   matching `## [X.Y.Z]` section of `CHANGELOG.md`; update the changelog before

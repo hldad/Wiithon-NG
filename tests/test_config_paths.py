@@ -266,7 +266,7 @@ def test_cover_caches_use_xdg_cache_base():
     expected = os.path.join(config.CACHE_DIR, 'covers')
 
     assert covers.CoverCache(fetcher=lambda request: None).root == expected
-    from wiithon_ng import cover_ui
+    from wiithon_ng.ui import cover_ui
     assert cover_ui.DEFAULT_COVER_CACHE == expected
 
 

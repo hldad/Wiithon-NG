@@ -7,7 +7,7 @@ import unittest
 
 from PySide6.QtCore import Qt
 
-from wiithon_ng.models import GameTableModel
+from wiithon_ng.ui.models import GameTableModel
 from wiithon_ng.repository import GameInfo
 
 GAMES = (

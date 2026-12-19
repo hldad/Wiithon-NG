@@ -19,7 +19,7 @@ pytest.importorskip('PySide6', reason='PySide6 is not installed')
 from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtGui import QColor, QPalette  # noqa: E402
 
-from wiithon_ng import theme  # noqa: E402
+from wiithon_ng.ui import theme  # noqa: E402
 
 
 class FakeSignal:

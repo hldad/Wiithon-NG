@@ -7,9 +7,9 @@ import sys
 
 from PySide6.QtWidgets import QApplication
 
-from wiithon_ng import i18n
-from wiithon_ng.main_window import MainWindow
-from wiithon_ng.theme import apply_theme
+from wiithon_ng.ui import i18n
+from wiithon_ng.ui.main_window import MainWindow
+from wiithon_ng.ui.theme import apply_theme
 
 
 def main(argv=None):

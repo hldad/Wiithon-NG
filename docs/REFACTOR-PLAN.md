@@ -13,7 +13,8 @@
 > Phase 6 (incremental tidy-up) started in 0.9.1: items 1-2 (`doc/` vs
 > `docs/history/` split and `pyproject.toml`) are applied; item 3
 > (`recursos/` → `resources/`) is applied in 0.9.2; item 4 (the `ui/`/
-> `services/` split) is **not started** and keeps its risk notes.
+> `services/` split) started in 0.9.3 with the UI group in `wiithon_ng/ui/`
+> (services stay at the package root for the next batch, no shims).
 > Chinese translation follows the English part: see [§11](#11-中文版).
 
 **Part I — English**
@@ -77,14 +78,14 @@ verifiable only by importing them on a GTK host.
 
 | File | LOC | Responsibility | Referenced by | Shipped by | Still needed? |
 | --- | --- | --- | --- | --- | --- |
-| `wiithon_ng.py` | 12 | Qt entry, calls `wiithon_ng.app.main()` | `Makefile` (`run-qt`, `qt-compile`), PKGBUILD/deb launchers, `tests/test_no_gtk_in_qt.py`, README | M A D | Yes — primary entry |
+| `wiithon_ng.py` | 12 | Qt entry, calls `wiithon_ng.ui.app.main()` | `Makefile` (`run-qt`, `qt-compile`), PKGBUILD/deb launchers, `tests/test_no_gtk_in_qt.py`, README | M A D | Yes — primary entry |
 | `config.py` | 186 | XDG profile paths (config/data/cache/state/runtime; default DB under `~/.local/share/wiithon-ng`), DB URI, helper/script paths, import-time `AUTOINIT` side effects | `wiithon_ng/{__init__,models,main_window,repository,covers,cover_ui,tasks,archive}.py`, `util.py`, 16 test modules, 15 root modules | M A D | Yes — shared layer |
 | `util.py` | 833 | Lazy GTK proxy, SQLAlchemy sessions, HTTP/download helpers, wrapper glue, `getVersionRevision()` | `wiithon_ng/repository.py`, `config.py`, 13 root modules | M A D | Yes — shared layer |
 | `wiitdb_schema.py` | 454 | SQLAlchemy models (`Juego`, `Particion`, `Preferencia`, `JuegoWIITDB`, …) | `repository.py`, `wiitdb_import.py`, 20 test modules, 7 root modules | M A D | Yes — shared layer |
 | `core.py` | 482 | `WiithonCORE`: legacy business facade (unpack, sync, jobs) | `wiithon_ng_gtk.py` only | M A D | Legacy only; `from gi_compat import gtk` (l.12) is unused (ruff F401), so the module is behaviourally GTK-free |
 | `trabajo.py` | 718 | Threaded job pool + WIITDB jobs; imports `wiitdb_xml` | `gui.py`, `extraer.py` | M A D | Legacy only |
 | `gui.py` | 2,775 | GTK3 main window (`WiithonGUI`) | `wiithon_ng_gtk.py` | M A D | Legacy only |
-| `preferencias.py` | 491 | GTK settings dialog; reads/writes `Preferencia` rows | `core.py`, `wiithon_ng_gtk.py` | M A D | Legacy only (Qt uses `wiithon_ng/settings_dialog.py`, which does **not** import it) |
+| `preferencias.py` | 491 | GTK settings dialog; reads/writes `Preferencia` rows | `core.py`, `wiithon_ng_gtk.py` | M A D | Legacy only (Qt uses `wiithon_ng/ui/settings_dialog.py`, which does **not** import it) |
 | `wiitdb_xml.py` | 450 | WIITDB importer built on the `libxml2` binding | `trabajo.py` | M A D | Legacy only (Qt uses `wiithon_ng/wiitdb_import.py`) |
 | `cli.py` | 521 | `WiithonCLI` (list/add/extract/format/…) | `wiithon_ng_gtk.py` | M A D | Yes for now — the only CLI; retirable only after the Qt CLI (TODO §8 P2) |
 | `test.py` | 186 | Scratchpad: four `if False:` blocks plus string blobs | nothing | M A D (via `./*.py`) | **No** |
@@ -414,7 +415,8 @@ reopened and completed in 0.6 as recorded above.
 
 ### Phase 6 — incremental tidy-up (0.9.1 onwards)
 
-**Status: items 1-2 done in 0.9.1, item 3 done in 0.9.2; item 4 not started.**
+**Status: items 1-2 done in 0.9.1, item 3 done in 0.9.2; item 4 started in 0.9.3
+(UI group moved, service directory still pending).**
 The user asked for small batches: the first one explicitly skipped renaming
 `recursos/` and splitting `wiithon_ng/` into `ui/`/`services/`; the second one
 did the rename only, leaving the module split for a later batch.
@@ -459,13 +461,33 @@ did the rename only, leaving the module split for a later batch.
    - Risk (closed for this batch): an existing installed 0.9.1 tree still has
      `recursos/`; the resolver only accepts `resources/`, so upgrading requires
      reinstalling the package (or `make install`) rather than mixing trees.
-4. **Split `wiithon_ng/` into `ui/` and `services/` — not started.** The Qt
-   shell, repository, tasks and shared core are currently one package; moving
-   modules without import/behaviour coverage would silently break the
-   one-session-per-thread database rules and the task/UI signal bridge. The
-   prerequisite is a test batch that pins the public import surface
-   (`wiithon_ng.app`, `repository`, `tasks`, `core.*`) and the headless UI flow;
-   only then move files in small, reversible commits.
+4. **Split `wiithon_ng/` into `ui/` and `services/` — UI group moved in 0.9.3;
+   service directory pending.** The prerequisite safety net
+   (`tests/test_import_layout.py`) was added first: it imports the entry point
+   and every UI module, checks key behaviour of each and pins the one-way
+   dependency (`services` must not import UI). Then `app.py`,
+   `main_window.py`, `models.py`, `settings_dialog.py`, `theme.py`, `i18n.py`,
+   `cover_ui.py`, `wiitdb_ui.py` and `task_qt.py` moved with `git mv` into
+   `wiithon_ng/ui/` (with `wiithon_ng/ui/__init__.py`); `wiithon_ng.py` now
+   calls `wiithon_ng.ui.app.main()`. `repository.py`, `tasks.py`,
+   `toolchain.py`, `archive.py`, `covers.py`, `device.py`, `progress.py` and
+   `wiitdb_import.py` remain at the `wiithon_ng/` root for the next batch;
+   `core/` is untouched. `translations/` stays at `wiithon_ng/translations/`
+   and `ui/i18n.py` resolves it from the parent package, so the installed
+   catalogue layout is unchanged. No compatibility shims were created. The
+   import-direction check found no service module importing a UI module. The
+   packagers (`PKGBUILD` now installs `wiithon_ng/ui/*.py`; `Makefile` and
+   `build-deb.sh` copy the whole package) and `pyproject.toml`
+   (`packages = ["wiithon_ng", "wiithon_ng.ui", "wiithon_ng.core"]`) were
+   updated; tests and docs use the new paths. Business logic and UI behaviour
+   were not changed.
+
+Verification for the split batch (0.9.3): full offscreen pytest (825 passed,
+1 skipped), `compileall`, isolated headless smoke, `make-srcinfo.py --check`,
+`bash -n` and `git diff --check`; a staged install and a built `.deb` both
+resolved `wiithon_ng/ui/i18n.py` to `wiithon_ng/translations/*.qm` and
+`config.WIITHON_FILES` to `<prefix>/share/wiithon-ng` with `resources/`
+intact. A real `makepkg` install and the hardware checklist are still pending.
 
 Verification for this batch (0.9.1): full offscreen pytest (785 passed,
 1 skipped), `compileall`, isolated headless smoke, `make-srcinfo.py --check`,
@@ -696,7 +718,7 @@ REFACTOR-PLAN.md §6-§8。
 
 | 文件 | 行数 | 职责 | 被谁引用 | 打包 | 是否仍需要 |
 | --- | --- | --- | --- | --- | --- |
-| `wiithon_ng.py` | 12 | Qt 入口，调用 `wiithon_ng.app.main()` | `Makefile`（`run-qt`、`qt-compile`）、PKGBUILD/deb 启动器、`tests/test_no_gtk_in_qt.py`、README | M A D | 需要，主入口 |
+| `wiithon_ng.py` | 12 | Qt 入口，调用 `wiithon_ng.ui.app.main()` | `Makefile`（`run-qt`、`qt-compile`）、PKGBUILD/deb 启动器、`tests/test_no_gtk_in_qt.py`、README | M A D | 需要，主入口 |
 | `config.py` | 186 | XDG 用户目录（config/data/cache/state/runtime；数据库默认位于 `~/.local/share/wiithon-ng`）、数据库 URI、工具/脚本路径、导入期 `AUTOINIT` 副作用 | `wiithon_ng/{__init__,models,main_window,repository,covers,cover_ui,tasks,archive}.py`、`util.py`、16 个测试模块、15 个根模块 | M A D | 需要，共享层 |
 | `util.py` | 833 | GTK 懒加载代理、SQLAlchemy 会话、下载、wrapper 调用、`getVersionRevision()` | `wiithon_ng/repository.py`、`config.py`、13 个根模块 | M A D | 需要，共享层 |
 | `wiitdb_schema.py` | 454 | SQLAlchemy 模型（`Juego`、`Particion`、`Preferencia`、`JuegoWIITDB`…） | `repository.py`、`wiitdb_import.py`、20 个测试模块、7 个根模块 | M A D | 需要，共享层 |
@@ -997,9 +1019,10 @@ shim。新增 `core/paths.py`：优先 `WIITHON_NG_FILES`，其次包相邻的�
 
 **阶段 6 — 渐进整理（0.9.1 起）**
 
-**状态：第 1、2 项在 0.9.1 完成，第 3 项在 0.9.2 完成；第 4 项未开始。** 用户要求
+**状态：第 1、2 项在 0.9.1 完成，第 3 项在 0.9.2 完成；第 4 项在 0.9.3 开始，
+UI 组已迁入 `wiithon_ng/ui/`，服务模块暂留包根待下一批处理。** 用户要求
 分批小幅整理：第一批明确**不重命名 `recursos/`**、**不拆 `wiithon_ng/` 的
-`ui/`/`services/`**；第二批只做重命名，模块拆分留到后续批次。
+`ui/`/`services/`**；第二批只做重命名，第三批先补安全网测试再移动 UI 组。
 
 1. **`doc/` 与 `docs/` 分离——0.9.1 完成。** `doc/` 现在只保留发布元数据：
    `VERSION`、`REVISION`、`LICENCIA`。11 个历史西语文档（`CARACTERISTICAS`、
@@ -1035,11 +1058,28 @@ shim。新增 `core/paths.py`：优先 `WIITHON_NG_FILES`，其次包相邻的�
    `/usr/share/wiithon-ng` 前缀候选检查与打包布局断言，“只改了一半”的树现在会失败。
    - 风险（本批已关闭）：已安装的 0.9.1 目录里仍是 `recursos/`，解析器只接受
      `resources/`，因此升级需要重新安装包（或 `make install`），不能混用两棵树。
-4. **`wiithon_ng/` 拆 `ui/`/`services/`——未开始。** 目前 Qt 外壳、repository、
-   task 与共享 core 同在一个包；没有导入/行为测试就移动模块，会静默破坏
-   一线程一数据库会话约定与 task/UI 信号桥。前置条件是先补一批测试固定公开
-   导入面（`wiithon_ng.app`、`repository`、`tasks`、`core.*`）与无头 UI 主流程，
-   之后再用小块可回滚提交移动文件。
+4. **`wiithon_ng/` 拆 `ui/`/`services/`——0.9.3 移动 UI 组，服务目录待下一批。**
+   先用 `tests/test_import_layout.py` 补齐安全网：覆盖入口与全部 UI 模块的导入及
+   关键行为，并固定单向依赖（服务模块不得导入 UI）。随后用 `git mv` 将 `app.py`、
+   `main_window.py`、`models.py`、`settings_dialog.py`、`theme.py`、`i18n.py`、
+   `cover_ui.py`、`wiitdb_ui.py`、`task_qt.py` 移入 `wiithon_ng/ui/`（新增
+   `wiithon_ng/ui/__init__.py`）；`wiithon_ng.py` 改为调用
+   `wiithon_ng.ui.app.main()`。`repository.py`、`tasks.py`、`toolchain.py`、
+   `archive.py`、`covers.py`、`device.py`、`progress.py`、`wiitdb_import.py`
+   暂留 `wiithon_ng/` 根目录，留给下一批服务组；`core/` 不动。
+   `translations/` 仍位于 `wiithon_ng/translations/`，`ui/i18n.py` 从父包解析，
+   安装后的翻译目录布局不变；没有创建兼容 shim。导入方向检查未发现任何服务模块
+   反向依赖 UI。打包入口（`PKGBUILD` 新增安装 `wiithon_ng/ui/*.py`，
+   `Makefile`/`build-deb.sh` 复制整包）与 `pyproject.toml`
+   （`packages = ["wiithon_ng", "wiithon_ng.ui", "wiithon_ng.core"]`）同步更新，
+   测试与文档改用新路径；未改业务逻辑或 UI 行为。
+
+拆分批次验证（0.9.3）：全量 offscreen pytest（825 passed, 1 skipped）、
+`compileall`、隔离无头冒烟、`make-srcinfo.py --check`、`bash -n` 与
+`git diff --check`；模拟安装与构建的 `.deb` 都确认 `wiithon_ng/ui/i18n.py`
+仍解析到 `wiithon_ng/translations/*.qm`，`config.WIITHON_FILES` 指向
+`<prefix>/share/wiithon-ng` 且 `resources/` 完整。`makepkg` 实体安装与真机验收
+仍待执行。
 
 本批验证（0.9.1）：全量 offscreen pytest（785 passed, 1 skipped）、
 `compileall`、隔离无头冒烟、`make-srcinfo.py --check`、`bash -n` 与

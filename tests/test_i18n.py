@@ -18,9 +18,10 @@ import qt_support as support
 from PySide6.QtCore import QCoreApplication, QTranslator, Qt
 from PySide6.QtWidgets import QDialogButtonBox
 
-from wiithon_ng import i18n, repository
-from wiithon_ng.main_window import MainWindow
-from wiithon_ng.settings_dialog import SettingsDialog
+from wiithon_ng import repository
+from wiithon_ng.ui import i18n
+from wiithon_ng.ui.main_window import MainWindow
+from wiithon_ng.ui.settings_dialog import SettingsDialog
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TS_PATH = os.path.join(ROOT, 'wiithon_ng', 'translations', 'wiithon_ng_zh_CN.ts')
@@ -160,7 +161,7 @@ class TranslatorInstallTest(unittest.TestCase):
             QCoreApplication.translate('MainWindow', 'All games'), 'All games')
 
     def test_startup_installs_the_saved_translators(self):
-        from wiithon_ng import app as app_module
+        from wiithon_ng.ui import app as app_module
 
         with mock.patch.object(app_module, 'QApplication') as aplicacion, \
                 mock.patch.object(app_module, 'MainWindow'), \
@@ -177,7 +178,7 @@ class TranslatedUiTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        from wiithon_ng.theme import apply_theme
+        from wiithon_ng.ui.theme import apply_theme
         cls.app = support.ensure_app()
         apply_theme(cls.app)
 
@@ -243,8 +244,8 @@ class TranslatedUiTest(unittest.TestCase):
                 return 1
 
         ventana = self.make_window()
-        with mock.patch('wiithon_ng.main_window.SettingsDialog', DialogoFalso), \
-                mock.patch('wiithon_ng.main_window.QMessageBox.information') \
+        with mock.patch('wiithon_ng.ui.main_window.SettingsDialog', DialogoFalso), \
+                mock.patch('wiithon_ng.ui.main_window.QMessageBox.information') \
                 as aviso:
             ventana._show_settings()
 
@@ -262,8 +263,8 @@ class TranslatedUiTest(unittest.TestCase):
                 return 1
 
         ventana = self.make_window()
-        with mock.patch('wiithon_ng.main_window.SettingsDialog', DialogoFalso), \
-                mock.patch('wiithon_ng.main_window.QMessageBox.information') \
+        with mock.patch('wiithon_ng.ui.main_window.SettingsDialog', DialogoFalso), \
+                mock.patch('wiithon_ng.ui.main_window.QMessageBox.information') \
                 as aviso:
             ventana._show_settings()
 

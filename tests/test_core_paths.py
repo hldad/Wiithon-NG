@@ -110,7 +110,7 @@ RESOURCE_ENTRIES = (
 def test_resource_tree_lives_under_resources():
     '''The bundle was renamed ``recursos/`` -> ``resources/`` in 0.9.2.'''
     from wiithon_ng.core import config
-    from wiithon_ng.models import PLACEHOLDER_IMAGE
+    from wiithon_ng.ui.models import PLACEHOLDER_IMAGE
 
     resources = ROOT / 'resources'
     assert Path(config.WIITHON_FILES_RESOURCES) == resources

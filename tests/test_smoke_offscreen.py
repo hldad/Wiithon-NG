@@ -17,8 +17,8 @@ pytest.importorskip('PySide6', reason='PySide6 is not installed')
 
 from wiithon_ng.core import config  # noqa: E402
 from wiithon_ng import repository  # noqa: E402
-from wiithon_ng.main_window import MainWindow  # noqa: E402
-from wiithon_ng.theme import apply_theme  # noqa: E402
+from wiithon_ng.ui.main_window import MainWindow  # noqa: E402
+from wiithon_ng.ui.theme import apply_theme  # noqa: E402
 
 pytestmark = pytest.mark.smoke
 

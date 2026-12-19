@@ -100,7 +100,8 @@ install -d "$ROOT/DEBIAN" \
 	"$ROOT/usr/share/doc/wiithon-ng"
 
 # Python application: the Qt entry point and the wiithon_ng package, including
-# the shared business modules in wiithon_ng/core/.
+# the Qt shell in wiithon_ng/ui/, the service modules and the shared business
+# modules in wiithon_ng/core/.
 install -m755 "$REPO_ROOT/wiithon_ng.py" "$ROOT/usr/share/wiithon-ng/"
 cp -a "$REPO_ROOT/wiithon_ng" "$ROOT/usr/share/wiithon-ng/"
 find "$ROOT/usr/share/wiithon-ng" -name '__pycache__' -type d -prune -exec rm -rf {} +
@@ -142,8 +143,9 @@ exec python3 /usr/share/wiithon-ng/wiithon_ng.py "$@"
 EOF
 chmod 755 "$ROOT/usr/bin/wiithon-ng"
 
-# Translations: the Qt catalogues ship inside wiithon_ng/translations above; the
-# retired gettext catalogues of the GTK interface are no longer installed.
+# Translations: the Qt catalogues ship inside wiithon_ng/translations above
+# (resolved from wiithon_ng/ui/i18n.py); the retired gettext catalogues of the
+# GTK interface are no longer installed.
 
 # Distribution-tagged changelog: makes the target visible with
 # "apt changelog wiithon-ng" and in the package metadata.

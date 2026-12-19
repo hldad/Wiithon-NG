@@ -23,9 +23,9 @@ from PySide6.QtWidgets import (  # noqa: E402
 )
 
 from wiithon_ng import repository  # noqa: E402
-from wiithon_ng.main_window import MainWindow  # noqa: E402
+from wiithon_ng.ui.main_window import MainWindow  # noqa: E402
 from wiithon_ng.progress import Progress  # noqa: E402
-from wiithon_ng.theme import apply_theme  # noqa: E402
+from wiithon_ng.ui.theme import apply_theme  # noqa: E402
 from wiithon_ng.core.wiitdb_schema import Juego, Particion  # noqa: E402
 
 pytestmark = pytest.mark.smoke

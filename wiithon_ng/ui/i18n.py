@@ -18,7 +18,7 @@ import os
 from PySide6.QtCore import QLibraryInfo, QLocale, QTranslator
 
 TRANSLATIONS_DIR = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), 'translations')
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'translations')
 
 LANGUAGE_PREF = 'APPLICATION_LANGUAGE'
 SYSTEM_LANGUAGE = 'system'

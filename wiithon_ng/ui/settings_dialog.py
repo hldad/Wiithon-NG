@@ -18,8 +18,8 @@ from PySide6.QtWidgets import (
 )
 
 from wiithon_ng import repository
-from wiithon_ng.cover_ui import DEFAULT_COVER_CACHE
-from wiithon_ng.i18n import SYSTEM_LANGUAGE
+from wiithon_ng.ui.cover_ui import DEFAULT_COVER_CACHE
+from wiithon_ng.ui.i18n import SYSTEM_LANGUAGE
 
 # "Follow the desktop locale" plus every language code the legacy front-end
 # already stores.  Only English and Simplified Chinese ship a Qt catalogue;

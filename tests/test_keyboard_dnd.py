@@ -25,8 +25,8 @@ from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QFileDialog, QMessageBox  # noqa: E402
 
 from wiithon_ng import repository  # noqa: E402
-from wiithon_ng.main_window import MainWindow  # noqa: E402
-from wiithon_ng.theme import apply_theme  # noqa: E402
+from wiithon_ng.ui.main_window import MainWindow  # noqa: E402
+from wiithon_ng.ui.theme import apply_theme  # noqa: E402
 from wiithon_ng.core.wiitdb_schema import Juego, Particion  # noqa: E402
 
 pytestmark = pytest.mark.smoke
@@ -231,7 +231,7 @@ def test_f2_shortcut_opens_rename(make_window, qapp):
     window.table.setFocus()
     qapp.processEvents()
 
-    with mock.patch('wiithon_ng.main_window.RenameDialog') as dialogo:
+    with mock.patch('wiithon_ng.ui.main_window.RenameDialog') as dialogo:
         dialogo.return_value.exec.return_value = 0
         QTest.keyClick(window.windowHandle(), Qt.Key.Key_F2)
         qapp.processEvents()

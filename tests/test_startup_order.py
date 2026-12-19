@@ -18,7 +18,7 @@ pytest.importorskip('PySide6', reason='PySide6 is not installed')
 from PySide6.QtCore import Qt  # noqa: E402
 
 from wiithon_ng import repository  # noqa: E402
-from wiithon_ng.main_window import IDGAME_PREF, MainWindow  # noqa: E402
+from wiithon_ng.ui.main_window import IDGAME_PREF, MainWindow  # noqa: E402
 from wiithon_ng.core.wiitdb_schema import (  # noqa: E402
     Juego, JuegoWIITDB, Particion,
 )

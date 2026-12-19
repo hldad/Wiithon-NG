@@ -8,7 +8,7 @@ name = "wiithon-ng"
 # only feeds standard Python tooling (packaging metadata, editors, test
 # discovery).  tests/test_release_metadata.py fails when the two disagree, so
 # bump them together as described in AGENTS.md ("Version and release").
-version = "0.9.2"
+version = "0.9.3"
 description = "WBFS partition and Wii backup manager with a PySide6 interface"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -38,7 +38,7 @@ Homepage = "https://github.com/hldad/Wiithon-NG"
 Repository = "https://github.com/hldad/Wiithon-NG"
 
 [tool.setuptools]
-packages = ["wiithon_ng", "wiithon_ng.core"]
+packages = ["wiithon_ng", "wiithon_ng.ui", "wiithon_ng.core"]
 
 [tool.setuptools.package-data]
 wiithon_ng = ["translations/*.qm"]

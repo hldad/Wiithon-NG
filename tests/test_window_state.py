@@ -12,7 +12,7 @@ import qt_support as support
 from PySide6.QtCore import Qt
 
 from wiithon_ng import repository
-from wiithon_ng.main_window import MainWindow
+from wiithon_ng.ui.main_window import MainWindow
 
 PARTITIONS = (
     repository.PartitionInfo('/dev/sdb1', 'wbfs', 12.0, 40.0, 52.0, 'USB'),
@@ -33,7 +33,7 @@ class WindowStateTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        from wiithon_ng.theme import apply_theme
+        from wiithon_ng.ui.theme import apply_theme
         cls.app = support.ensure_app()
         apply_theme(cls.app)
 

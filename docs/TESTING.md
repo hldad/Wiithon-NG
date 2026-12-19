@@ -57,10 +57,10 @@ make test        # full suite
 make qt-check    # compileall + headless smoke test
 ```
 
-Expected result for 0.9.2:
+Expected result for 0.9.3:
 
 ```text
-789 passed, 1 skipped
+825 passed, 1 skipped
 ```
 
 - `tests/conftest.py` redirects `HOME`, `WIITHON_NG_HOME` and all XDG variables
@@ -83,9 +83,18 @@ Expected result for 0.9.2:
   six entries, a staged `<prefix>/share/wiithon-ng` install resolves icon,
   default cover, `scripts/` and version data, and `_prefix_candidates` keeps
   the `/usr/share/wiithon-ng` fallback for a custom prefix.
+- `tests/test_import_layout.py` is the import/behaviour safety net for the Qt
+  shell: it imports `wiithon_ng.py` and every module in `wiithon_ng/ui/`
+  (`app`, `main_window`, `models`, `settings_dialog`, `theme`, `i18n`,
+  `cover_ui`, `wiitdb_ui`, `task_qt`), exercises key behaviour of each, asserts
+  the UI modules live under `wiithon_ng/ui/` without root shims, that service
+  modules stay at the package root and never import UI modules, and that a
+  staged install still resolves `wiithon_ng/translations/*.qm` and
+  `resources/`.
 - `tests/test_packaging_layout.py` also asserts that the `Makefile`, `PKGBUILD`
   and `build-deb.sh` install `resources/` (icons included) and never mention
-  the old `recursos/` name.
+  the old `recursos/` name, that `PKGBUILD` ships `wiithon_ng/ui/*.py` and
+  that `pyproject.toml` lists `wiithon_ng.ui`.
 - `tests/test_no_gtk_in_qt.py` scans every Python source of the repository (Qt
   shell, shared layer, tests and build scripts) for `gi`/`gtk`/`gobject`/`pango`/
   `gi_compat` imports, asserts that the retired `legacy/`, `wiithon_ng_gtk.py`,
@@ -198,8 +207,8 @@ Minimal verification without pytest (equivalent to the snippet in TODO §6):
 QT_QPA_PLATFORM=offscreen python3 - <<'PY'
 import time
 from PySide6.QtWidgets import QApplication
-from wiithon_ng.main_window import MainWindow
-from wiithon_ng.theme import apply_theme
+from wiithon_ng.ui.main_window import MainWindow
+from wiithon_ng.ui.theme import apply_theme
 app = QApplication([])
 apply_theme(app)
 w = MainWindow(); w.show()
@@ -232,8 +241,9 @@ make qt-compile  # python3 -m compileall -q wiithon_ng wiithon_ng.py
 ```
 
 - Arch: `packaging/arch/PKGBUILD` depends on `pyside6`, `wit` and `libarchive`
-  and installs `wiithon_ng/` (including the complete `wiithon_ng/core/` package),
-  `wiithon_ng.py`, `wiithon_ng/translations/*.qm`, `scripts/`
+  and installs `wiithon_ng/` (including `wiithon_ng/ui/`, the service modules
+  and the complete `wiithon_ng/core/` package), `wiithon_ng.py`,
+  `wiithon_ng/translations/*.qm`, `scripts/`
   (`/usr/share/wiithon-ng/scripts/`) and a `/usr/bin/wiithon-ng` launcher; there
   is no GTK launcher, gettext catalogue or man page any more, and no native
   helper is compiled or installed. `tests/test_packaging_layout.py` parses the
@@ -307,10 +317,10 @@ make test        # 全量
 make qt-check    # compileall + 无头冒烟
 ```
 
-当前 0.9.2 的预期结果：
+当前 0.9.3 的预期结果：
 
 ```text
-789 passed, 1 skipped
+825 passed, 1 skipped
 ```
 
 - `tests/conftest.py` 会把 `HOME` 与 `WIITHON_NG_HOME` 重定向到独立临时目录，
@@ -329,8 +339,16 @@ make qt-check    # compileall + 无头冒烟
   `resources/`：`config.ICONO`/`PLACEHOLDER_IMAGE` 落在该目录内、六个条目齐全、
   模拟 `<prefix>/share/wiithon-ng` 安装根能解析图标/默认封面/`scripts/`/版本数据、
   `_prefix_candidates` 保留自定义前缀对 `/usr/share/wiithon-ng` 的回退。
+- `tests/test_import_layout.py` 是 Qt 外壳的导入/行为安全网：覆盖
+  `wiithon_ng.py` 入口与 `wiithon_ng/ui/` 下全部模块（`app`、`main_window`、
+  `models`、`settings_dialog`、`theme`、`i18n`、`cover_ui`、`wiitdb_ui`、
+  `task_qt`）的导入及关键行为，断言 UI 模块位于 `wiithon_ng/ui/` 且无根目录
+  shim、服务模块留在包根且不反向导入 UI，并验证模拟安装后仍能解析
+  `wiithon_ng/translations/*.qm` 与 `resources/`。
 - `tests/test_packaging_layout.py` 另断言 `Makefile`、`PKGBUILD` 与
-  `build-deb.sh` 安装 `resources/`（含图标）且不再出现旧的 `recursos/`。
+  `build-deb.sh` 安装 `resources/`（含图标）且不再出现旧的 `recursos/`，
+  `PKGBUILD` 安装 `wiithon_ng/ui/*.py`，且 `pyproject.toml` 包含
+  `wiithon_ng.ui`。
 - `tests/test_no_gtk_in_qt.py` 扫描全仓 Python 源码（Qt 外壳、共享层、测试与构建
   脚本）禁止 `gi`/`gtk`/`gobject`/`pango`/`gi_compat` 导入，断言
   `legacy/`、`wiithon_ng_gtk.py`、`resources/glade/`、`po/`、`debian/`、
@@ -419,8 +437,8 @@ workflow `build-packages.yml` 保持独立，不在 CI 中构建包。
 QT_QPA_PLATFORM=offscreen python3 - <<'PY'
 import time
 from PySide6.QtWidgets import QApplication
-from wiithon_ng.main_window import MainWindow
-from wiithon_ng.theme import apply_theme
+from wiithon_ng.ui.main_window import MainWindow
+from wiithon_ng.ui.theme import apply_theme
 app = QApplication([])
 apply_theme(app)
 w = MainWindow(); w.show()
@@ -453,8 +471,8 @@ make qt-compile  # python3 -m compileall -q wiithon_ng wiithon_ng.py
 ```
 
 - Arch：`packaging/arch/PKGBUILD` 依赖 `pyside6`、`wit` 与 `libarchive`，会安装
-  `wiithon_ng/`（含完整的 `wiithon_ng/core/` 包）、`wiithon_ng.py`、
-  `wiithon_ng/translations/*.qm`、`scripts/`（位于
+  `wiithon_ng/`（含 `wiithon_ng/ui/`、服务模块与完整的 `wiithon_ng/core/` 包）、
+  `wiithon_ng.py`、`wiithon_ng/translations/*.qm`、`scripts/`（位于
   `/usr/share/wiithon-ng/scripts/`）与 `/usr/bin/wiithon-ng` 启动器；
   不再有 GTK 启动器、gettext 翻译、man 手册，也不再编译或安装任何原生辅助工具。
   `tests/test_packaging_layout.py`

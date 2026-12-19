@@ -7,15 +7,15 @@
 > The GTK3 interface was retired in 0.5: `wiithon_ng.py` is the only entry point
 > and the project no longer ships or imports GTK.
 
-## 0. Current status (0.9.2)
+## 0. Current status (0.9.3)
 
-- Version `0.9.2` (`doc/REVISION` 11), Semantic Versioning `X.Y.Z`; public
+- Version `0.9.3` (`doc/REVISION` 12), Semantic Versioning `X.Y.Z`; public
   documentation is bilingual with English first: `README.md` (English) and
   `README_CN.md` (Chinese), `CHANGELOG.md` with `### English` / `### 中文`
   subsections per version, and complete English versions ahead of the Chinese
   text in the `docs/` files.
 - Tests: `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` →
-  **789 passed, 1 skipped** (the skip is `makepkg` being unavailable).
+  **825 passed, 1 skipped** (the skip is `makepkg` being unavailable).
 - The GTK/CLI front-end, the gettext catalogues and the Python 2 packaging are
   gone (`docs/REFACTOR-PLAN.md` phases 1-5). All P0, P1 and P2 items are
   complete: FAT32 `wbfs/` library write wiring, light/dark theme adaptation,
@@ -33,6 +33,16 @@
   packagers and the tests were updated together. Installed copies now live in
   `/usr/share/wiithon-ng/resources/`; XDG user data was not touched and nothing
   is copied into the source tree.
+- 0.9.3 starts the `wiithon_ng/` split: after adding the import/behaviour
+  safety net (`tests/test_import_layout.py`), the Qt shell (`app`,
+  `main_window`, `models`, `settings_dialog`, `theme`, `i18n`, `cover_ui`,
+  `wiitdb_ui`, `task_qt`) moved with `git mv` into `wiithon_ng/ui/`;
+  `wiithon_ng.py` calls `wiithon_ng.ui.app.main()`. The service modules
+  (`repository`, `tasks`, `toolchain`, `archive`, `covers`, `device`,
+  `progress`, `wiitdb_import`) stay at the package root for the next batch and
+  `core/` is unchanged. No compatibility shims were created, `translations/`
+  stays at `wiithon_ng/translations/`, and services never import the UI
+  package.
 - Hardware acceptance and a real PKGBUILD install check are still required
   before a release; see §8 and §9.
 
@@ -66,23 +76,23 @@
 
 | File | Responsibility |
 | --- | --- |
-| `wiithon_ng.py` | Entry point, calls `wiithon_ng.app.main()` |
-| `wiithon_ng/app.py` | `QApplication` startup, theme, main window |
-| `wiithon_ng/main_window.py` | Main window: toolbar/menu, partition pane, list, details, status bar, refresh thread, write-operation wiring |
-| `wiithon_ng/models.py` | `GameTableModel`: in-memory filtering (partition + search), cover icon cache |
+| `wiithon_ng.py` | Entry point, calls `wiithon_ng.ui.app.main()` |
+| `wiithon_ng/ui/app.py` | `QApplication` startup, theme, main window |
+| `wiithon_ng/ui/main_window.py` | Main window: toolbar/menu, partition pane, list, details, status bar, refresh thread, write-operation wiring |
+| `wiithon_ng/ui/models.py` | `GameTableModel`: in-memory filtering (partition + search), cover icon cache |
 | `wiithon_ng/covers.py` | Cover/disc-image cache: URL building, PNG/JPEG validation, atomic writes, expiry and batch download |
-| `wiithon_ng/cover_ui.py` | Cover settings mapping (provider/language/size/type/cache dir) and background loading service |
+| `wiithon_ng/ui/cover_ui.py` | Cover settings mapping (provider/language/size/type/cache dir) and background loading service |
 | `wiithon_ng/repository.py` | Data access: partitions/games/WIITDB metadata, detection and sync, transactional write operations (including FAT32 `wbfs/`), clone/convert/archive tasks, returns dataclasses |
 | `wiithon_ng/tasks.py` | Background task queue: command building, priorities, partition locks, progress parsing and cancellation, result retention |
-| `wiithon_ng/task_qt.py` | Task queue → Qt signal bridge (`TaskBridge`) |
+| `wiithon_ng/ui/task_qt.py` | Task queue → Qt signal bridge (`TaskBridge`) |
 | `wiithon_ng/progress.py` | Tool output parsing (`ls`/`df`/percentages) |
 | `wiithon_ng/device.py` | Per-partition write lock `PartitionLocks` |
 | `wiithon_ng/archive.py` | RAR/7z extraction (tool discovery, temp-dir cleanup, recursive image collection) |
 | `wiithon_ng/wiitdb_import.py` | GTK-free WIITDB download, validation and import (writes `wiitdb_schema`) |
-| `wiithon_ng/wiitdb_ui.py` | Qt bridge for WIITDB download/import: background worker, phase progress, language/region filters |
-| `wiithon_ng/settings_dialog.py` | Settings dialog, reads and writes the shared `preferencias` table |
-| `wiithon_ng/theme.py` | Built-in light/dark QSS themes, `colorScheme()`/palette detection, `colorSchemeChanged` listener, KDE/GNOME desktop theme hints and fonts |
-| `wiithon_ng/i18n.py` | Language preference resolution and `QTranslator` loading (follow system / English / Simplified Chinese) |
+| `wiithon_ng/ui/wiitdb_ui.py` | Qt bridge for WIITDB download/import: background worker, phase progress, language/region filters |
+| `wiithon_ng/ui/settings_dialog.py` | Settings dialog, reads and writes the shared `preferencias` table |
+| `wiithon_ng/ui/theme.py` | Built-in light/dark QSS themes, `colorScheme()`/palette detection, `colorSchemeChanged` listener, KDE/GNOME desktop theme hints and fonts |
+| `wiithon_ng/ui/i18n.py` | Language preference resolution and `QTranslator` loading (follow system / English / Simplified Chinese) |
 | `wiithon_ng/core/` | Shared GTK-free `config`, `util`, `wiitdb_schema`, `xdg_paths` and `paths` (resource-root/version resolution); import as `wiithon_ng.core.*`, with no root-level shims |
 | `wiithon_ng/translations/` | Qt translation source `wiithon_ng_zh_CN.ts` and runtime `wiithon_ng_zh_CN.qm` |
 | `tests/` | Single pytest suite: data layer, task layer, models, settings and headless UI |
@@ -174,7 +184,7 @@ operations must be transaction-wrapped inside `repository`.
 ### P2 — Enhancements (can be deferred)
 
 - [x] Batch cover/disc-image download and custom cover management
-- [x] WIITDB XML import UI with progress (`wiithon_ng/wiitdb_ui.py`)
+- [x] WIITDB XML import UI with progress (`wiithon_ng/ui/wiitdb_ui.py`)
 - [x] Simplified Chinese Qt translations (`.ts`/`.qm`, follow system / English
       / Simplified Chinese)
 - [x] Retire the GTK interface and its gettext catalogues: `legacy/`,
@@ -185,7 +195,7 @@ operations must be transaction-wrapped inside `repository`.
 - [x] **Application style / dark mode adaptation**: always follow the system
       colour scheme and switch between built-in light/dark stylesheets; do not
       gate custom styling on whether a Qt desktop theme is detected — done in
-      0.8 (`wiithon_ng/theme.py`, `tests/test_theme.py`).
+      0.8 (`wiithon_ng/ui/theme.py`, `tests/test_theme.py`).
   - Detect dark mode primarily with Qt 6.5+
     `QGuiApplication.styleHints().colorScheme()` (`Qt.ColorScheme.Dark` means
     dark) and listen to `colorSchemeChanged` to react automatically when the
@@ -229,8 +239,8 @@ warnings after threads finish; `compileall` and the smoke script pass.
 python3 -m compileall -q wiithon_ng wiithon_ng.py
 
 # Regenerate and compile the Qt translations (tools bundled with PySide6)
-pyside6-lupdate wiithon_ng/main_window.py wiithon_ng/settings_dialog.py \
-    wiithon_ng/models.py wiithon_ng/wiitdb_ui.py -ts wiithon_ng/translations/wiithon_ng_zh_CN.ts
+pyside6-lupdate wiithon_ng/ui/main_window.py wiithon_ng/ui/settings_dialog.py \
+    wiithon_ng/ui/models.py wiithon_ng/ui/wiitdb_ui.py -ts wiithon_ng/translations/wiithon_ng_zh_CN.ts
 pyside6-lrelease wiithon_ng/translations/wiithon_ng_zh_CN.ts \
     -qm wiithon_ng/translations/wiithon_ng_zh_CN.qm
 
@@ -238,8 +248,8 @@ pyside6-lrelease wiithon_ng/translations/wiithon_ng_zh_CN.ts \
 QT_QPA_PLATFORM=offscreen python3 - <<'PY'
 import time
 from PySide6.QtWidgets import QApplication
-from wiithon_ng.main_window import MainWindow
-from wiithon_ng.theme import apply_theme
+from wiithon_ng.ui.main_window import MainWindow
+from wiithon_ng.ui.theme import apply_theme
 app = QApplication([])
 apply_theme(app)
 w = MainWindow(); w.show()
@@ -300,7 +310,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   shell, shared layer, tests, build scripts) and asserts that the retired
   `legacy/`, `wiithon_ng_gtk.py`, `resources/glade/`, `po/`, `debian/`,
   `python2_pkgs/` and `wiithon_extract.sh` are gone and unreferenced.
-- Current expectation: **789 passed, 1 skipped** (no `makepkg`). The skip in
+- Current expectation: **825 passed, 1 skipped** (no `makepkg`). The skip in
   `tests/test_srcinfo.py` really runs on an Arch host with `makepkg`.
 - `tests/test_core_paths.py` pins the `resources/` rename: the source tree is
   the resource root, `config.ICONO`/`PLACEHOLDER_IMAGE` resolve inside
@@ -477,14 +487,14 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
 > 旧 GTK3 界面已在 0.5 退役：`wiithon_ng.py` 是唯一入口，项目不再随包发布或导入
 > GTK。
 
-## 0. 当前状态（0.9.2）
+## 0. 当前状态（0.9.3）
 
-- 版本 `0.9.2`（`doc/REVISION` 11），采用语义化版本 `X.Y.Z`；对外文档双语、
+- 版本 `0.9.3`（`doc/REVISION` 12），采用语义化版本 `X.Y.Z`；对外文档双语、
   英语为主：`README.md`（英文）与
   `README_CN.md`（中文），`CHANGELOG.md` 每个版本分 `### English` / `### 中文`，
   `docs/` 下文档在中文正文前提供英文摘要。
 - 测试：`QT_QPA_PLATFORM=offscreen python3 -m pytest -q`
-  → **789 passed, 1 skipped**（跳过项为环境无 `makepkg`）。
+  → **825 passed, 1 skipped**（跳过项为环境无 `makepkg`）。
 - GTK/CLI 前端、gettext 目录与 Python 2 打包已移除
   （`docs/REFACTOR-PLAN.md` 阶段 1-5）。P0、P1、P2 已全部完成：FAT32 `wbfs/`
   库写操作接线、浅/深色主题适配、键盘导航/快捷键与拖放导入均已在 0.8 落地。
@@ -499,6 +509,14 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
   `config.WIITHON_FILES_RESOURCES*`）、三个打包入口与测试一起更新。安装后位于
   `/usr/share/wiithon-ng/resources/`；XDG 用户数据未动，也没有任何用户数据被复制
   进源码树。
+- 0.9.3 开始拆分 `wiithon_ng/`：先补导入/行为安全网
+  （`tests/test_import_layout.py`），再用 `git mv` 将 Qt 外壳（`app`、
+  `main_window`、`models`、`settings_dialog`、`theme`、`i18n`、`cover_ui`、
+  `wiitdb_ui`、`task_qt`）移入 `wiithon_ng/ui/`；`wiithon_ng.py` 改为调用
+  `wiithon_ng.ui.app.main()`。服务模块（`repository`、`tasks`、`toolchain`、
+  `archive`、`covers`、`device`、`progress`、`wiitdb_import`）暂留包根，留给
+  下一批；`core/` 不动。没有兼容 shim，`translations/` 仍在
+  `wiithon_ng/translations/`，服务层不导入 UI 包。
 - 发布前仍需真机验收与 PKGBUILD 实体安装验证，见 §8、§9。
 
 ## 1. 目标
@@ -522,23 +540,23 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
 
 | 文件 | 职责 |
 | --- | --- |
-| `wiithon_ng.py` | 入口，调用 `wiithon_ng.app.main()` |
-| `wiithon_ng/app.py` | `QApplication` 启动、主题、主窗口 |
-| `wiithon_ng/main_window.py` | 主窗口：工具栏/菜单、分区栏、列表、详情、状态栏、刷新线程、写操作接线 |
-| `wiithon_ng/models.py` | `GameTableModel`：内存过滤（分区 + 搜索）、封面图标缓存 |
+| `wiithon_ng.py` | 入口，调用 `wiithon_ng.ui.app.main()` |
+| `wiithon_ng/ui/app.py` | `QApplication` 启动、主题、主窗口 |
+| `wiithon_ng/ui/main_window.py` | 主窗口：工具栏/菜单、分区栏、列表、详情、状态栏、刷新线程、写操作接线 |
+| `wiithon_ng/ui/models.py` | `GameTableModel`：内存过滤（分区 + 搜索）、封面图标缓存 |
 | `wiithon_ng/covers.py` | 封面/光盘图缓存：URL 构建、PNG/JPEG 校验、原子写入、过期与批量下载 |
-| `wiithon_ng/cover_ui.py` | 封面设置映射（provider/语言/尺寸/类型/缓存目录）与后台加载服务 |
+| `wiithon_ng/ui/cover_ui.py` | 封面设置映射（provider/语言/尺寸/类型/缓存目录）与后台加载服务 |
 | `wiithon_ng/repository.py` | 数据访问：分区/游戏/WIITDB 元数据、检测与同步、事务化写操作（含 FAT32 `wbfs/`）、克隆/转换/压缩包任务，返回 dataclass |
 | `wiithon_ng/tasks.py` | 后台任务队列：命令构建、优先级、分区锁、进度解析与取消、结果保留 |
-| `wiithon_ng/task_qt.py` | 任务队列 → Qt 信号桥（`TaskBridge`） |
+| `wiithon_ng/ui/task_qt.py` | 任务队列 → Qt 信号桥（`TaskBridge`） |
 | `wiithon_ng/progress.py` | 工具输出解析（`ls`/`df`/百分比） |
 | `wiithon_ng/device.py` | 每分区写锁 `PartitionLocks` |
 | `wiithon_ng/archive.py` | RAR/7z 解包（工具发现、临时目录清理、递归收集镜像） |
 | `wiithon_ng/wiitdb_import.py` | GTK-free 的 WIITDB 下载、校验与导入（写 `wiitdb_schema`） |
-| `wiithon_ng/wiitdb_ui.py` | WIITDB 下载/导入的 Qt 桥：后台 worker、阶段进度、语言/区域筛选 |
-| `wiithon_ng/settings_dialog.py` | 设置对话框，读写共享 `preferencias` 表 |
-| `wiithon_ng/theme.py` | 内置浅/深色 QSS 主题、`colorScheme()`/调色板检测、`colorSchemeChanged` 监听、KDE/GNOME 桌面主题提示与字体 |
-| `wiithon_ng/i18n.py` | 语言偏好解析与 `QTranslator` 装载（跟随系统 / English / 简体中文） |
+| `wiithon_ng/ui/wiitdb_ui.py` | WIITDB 下载/导入的 Qt 桥：后台 worker、阶段进度、语言/区域筛选 |
+| `wiithon_ng/ui/settings_dialog.py` | 设置对话框，读写共享 `preferencias` 表 |
+| `wiithon_ng/ui/theme.py` | 内置浅/深色 QSS 主题、`colorScheme()`/调色板检测、`colorSchemeChanged` 监听、KDE/GNOME 桌面主题提示与字体 |
+| `wiithon_ng/ui/i18n.py` | 语言偏好解析与 `QTranslator` 装载（跟随系统 / English / 简体中文） |
 | `wiithon_ng/core/` | 共享的无 GTK `config`、`util`、`wiitdb_schema`、`xdg_paths` 与 `paths`（资源根/版本解析）；统一使用 `wiithon_ng.core.*`，不保留根目录转发模块 |
 | `wiithon_ng/translations/` | Qt 翻译源 `wiithon_ng_zh_CN.ts` 与运行时 `wiithon_ng_zh_CN.qm` |
 | `tests/` | 统一 pytest 套件：数据层、任务层、模型、设置与无头 UI |
@@ -617,7 +635,7 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
 ### P2 — 增强（可延后）
 
 - [x] 批量封面/磁盘图下载与自定义封面管理
-- [x] WIITDB XML 导入界面与进度（`wiithon_ng/wiitdb_ui.py`）
+- [x] WIITDB XML 导入界面与进度（`wiithon_ng/ui/wiitdb_ui.py`）
 - [x] Qt 界面简体中文翻译（`.ts`/`.qm`，跟随系统 / English / 简体中文）
 - [x] 退役 GTK 界面及其 gettext 目录：`legacy/`、`wiithon_ng_gtk.py`、
       `recursos/glade/`、`po/` 与旧 `debian/` 树均已删除
@@ -625,7 +643,7 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
 - [x] 命令行随 GTK 前端一起退役（不再计划 CLI，所有操作都在 Qt 窗口内完成）
 - [x] **应用样式/深色模式适配**：始终跟随系统深浅色，在内置的浅色/深色两套
       样式表之间切换；不要把“是否检测到 Qt 桌面主题”作为启用自定义样式的前提——
-      已在 0.8 完成（`wiithon_ng/theme.py`、`tests/test_theme.py`）。
+      已在 0.8 完成（`wiithon_ng/ui/theme.py`、`tests/test_theme.py`）。
   - 深色检测优先使用 Qt 6.5+ 的
     `QGuiApplication.styleHints().colorScheme()`（`Qt.ColorScheme.Dark` 即深色），
     并监听 `colorSchemeChanged` 信号，在系统切换深浅色时自动响应。注意部分 Linux
@@ -659,8 +677,8 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
 python3 -m compileall -q wiithon_ng wiithon_ng.py
 
 # 重新生成并编译 Qt 翻译（PySide6 自带工具，无需额外依赖）
-pyside6-lupdate wiithon_ng/main_window.py wiithon_ng/settings_dialog.py \
-    wiithon_ng/models.py wiithon_ng/wiitdb_ui.py -ts wiithon_ng/translations/wiithon_ng_zh_CN.ts
+pyside6-lupdate wiithon_ng/ui/main_window.py wiithon_ng/ui/settings_dialog.py \
+    wiithon_ng/ui/models.py wiithon_ng/ui/wiitdb_ui.py -ts wiithon_ng/translations/wiithon_ng_zh_CN.ts
 pyside6-lrelease wiithon_ng/translations/wiithon_ng_zh_CN.ts \
     -qm wiithon_ng/translations/wiithon_ng_zh_CN.qm
 
@@ -668,8 +686,8 @@ pyside6-lrelease wiithon_ng/translations/wiithon_ng_zh_CN.ts \
 QT_QPA_PLATFORM=offscreen python3 - <<'PY'
 import time
 from PySide6.QtWidgets import QApplication
-from wiithon_ng.main_window import MainWindow
-from wiithon_ng.theme import apply_theme
+from wiithon_ng.ui.main_window import MainWindow
+from wiithon_ng.ui.theme import apply_theme
 app = QApplication([])
 apply_theme(app)
 w = MainWindow(); w.show()
@@ -722,7 +740,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
 - `tests/test_no_gtk_in_qt.py` 扫描全仓 Python 源码（Qt 外壳、共享层、测试与构建
   脚本），并断言 `legacy/`、`wiithon_ng_gtk.py`、`resources/glade/`、`po/`、
   `debian/`、`python2_pkgs/`、`wiithon_extract.sh` 已删除且无人引用。
-- 当前预期：**789 passed, 1 skipped**（无 `makepkg`）。`tests/test_srcinfo.py`
+- 当前预期：**825 passed, 1 skipped**（无 `makepkg`）。`tests/test_srcinfo.py`
   的跳过项在有 `makepkg` 的 Arch 环境会真正执行。
 - `tests/test_core_paths.py` 固定 `resources/` 改名：源码树即资源根，
   `config.ICONO`/`PLACEHOLDER_IMAGE` 落在 `resources/` 内；模拟

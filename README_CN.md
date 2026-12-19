@@ -6,11 +6,13 @@ Wiithon-NG 是 GNU/Linux 上的 Wii 备份管理工具：把 ISO/WBFS/WDF 镜像
 FAT32 分区的 `wbfs/` 目录，并管理其中的游戏（重命名、删除、提取、克隆、封面与
 元数据）。
 
-当前版本 **0.9.2**。项目已是单一的 **PySide6** 桌面程序：`wiithon_ng.py` 是唯一
+当前版本 **0.9.3**。项目已是单一的 **PySide6** 桌面程序：`wiithon_ng.py` 是唯一
 入口，整个项目不再依赖 GTK。旧 GTK3 界面与命令行在 0.5 中退役；共享业务层在
 0.6 迁入 `wiithon_ng/core/`。自 0.9.0 起 Wii 工具链不再随源码附带：
 `wiithon_ng/toolchain.py` 统一驱动发行版包 `wit`（`wwt`/`wit`/`wdf`）与
-`libarchive`（`bsdtar`）。0.9.2 把随包的只读资源目录从 `recursos/` 重命名为
+`libarchive`（`bsdtar`）。0.9.3 把 Qt 外壳（`app`、主窗口、模型、设置对话框、
+主题、i18n、封面/WIITDB 桥与 `task_qt`）迁入 `wiithon_ng/ui/`，服务模块留在
+`wiithon_ng/` 根目录，不建兼容 shim 也不改变行为。0.9.2 把随包的只读资源目录从 `recursos/` 重命名为
 `resources/`（安装后位于 `/usr/share/wiithon-ng/resources/`）；0.9.1 让 `doc/`
 只保留发布元数据，把历史西语文档移到 `docs/history/`，并新增供 Python 工具使用的
 `pyproject.toml`（pytest 配置与项目元数据；Arch/Debian 打包方式不变）。版本号遵循
@@ -37,7 +39,8 @@ FAT32 分区的 `wbfs/` 目录，并管理其中的游戏（重命名、删除�
 | 路径 | 说明 |
 | --- | --- |
 | `wiithon_ng.py` | PySide6 入口（开发期直接运行） |
-| `wiithon_ng/` | Qt 外壳：主窗口、模型、数据访问、任务队列、封面、WIITDB、设置、主题、翻译、`toolchain.py` |
+| `wiithon_ng/ui/` | Qt 外壳：`app.py`、主窗口、模型、设置对话框、主题、i18n、封面/WIITDB 桥与 `task_qt.py` |
+| `wiithon_ng/` | 服务模块（数据访问、任务队列、toolchain、封面、WIITDB 导入器）与 `translations/` |
 | `wiithon_ng/core/` | 共享的无 GTK `config`、`util`、`wiitdb_schema`、XDG 与资源路径模块 |
 | `scripts/` | 由 `config.DETECTOR_*` 解析的检测/调试脚本 |
 | `tests/` | pytest 套件（数据层、任务层、无头 UI） |
@@ -96,7 +99,8 @@ makepkg -si
 ```
 
 包会安装 `/usr/bin/wiithon-ng`，以及 `/usr/share/wiithon-ng/` 下的 Qt 入口、
-`wiithon_ng/core/` 与 `wiithon_ng/` 其余模块（含 `.qm` 翻译）、`scripts/`（检测/调试脚本，位于
+`wiithon_ng/ui/`、`wiithon_ng/core/` 与 `wiithon_ng/` 根部的服务模块（含
+`.qm` 翻译）、`scripts/`（检测/调试脚本，位于
 `/usr/share/wiithon-ng/scripts/`）与 `resources/`。包依赖 `wit` 与 `libarchive`
 提供 Wii 工具链，不再编译或安装任何原生辅助程序。PKGBUILD 里的
 `pkgver` 是静态占位值，CI 会按 tag 覆盖；本地打包需要时先手动改
@@ -115,7 +119,7 @@ python3 packaging/arch/make-srcinfo.py --write   # 无 makepkg 时
 
 ```bash
 bash packaging/debian/build-deb.sh \
-  --distro debian --suite trixie --version 0.9.2 --output dist
+  --distro debian --suite trixie --version 0.9.3 --output dist
 ```
 
 ## 只读资源路径
@@ -164,7 +168,7 @@ make qt-check
 ```
 
 预期结果见 [docs/TESTING.md](docs/TESTING.md)（当前
-`QT_QPA_PLATFORM=offscreen python3 -m pytest -q` 为 `736 passed, 1 skipped`）。
+`QT_QPA_PLATFORM=offscreen python3 -m pytest -q` 为 `825 passed, 1 skipped`）。
 测试会隔离 `HOME` 与 XDG 目录（config/data/cache/state/runtime），不读写真实
 用户目录或旧 `~/.wiithon-ng`，也不依赖 GTK/PyGObject。真实 USB/WBFS/FAT32
 介质上的写操作、取消与失败恢复按
@@ -182,7 +186,7 @@ make qt-check
 ## 版本与发布
 
 - 版本号由 `doc/VERSION`（按 `doc/REVISION` 的修订号映射到版本）与
-  `doc/REVISION` 共同决定，当前为 `0.9.2`（revision `11`）。这两个文件是唯一
+  `doc/REVISION` 共同决定，当前为 `0.9.3`（revision `12`）。这两个文件是唯一
   事实来源；`pyproject.toml` 的 `version` 只供 Python 工具使用，在同一次发布
   提交中同步（两者不一致时测试会失败）。版本号遵循语义化版本（`X.Y.Z`）：
   向后兼容的新功能提升次版本号。
@@ -197,7 +201,7 @@ make qt-check
      `git tag -a vX.Y.Z -m "Wiithon-NG X.Y.Z"`，先推 `main` 再推 tag；
   5. tag 触发 `build-packages.yml` 构建并发布，Release 正文自动取
      `CHANGELOG.md` 的 `## [X.Y.Z]` 段落。
-- tag 命名统一为 `vX.Y.Z`（如 `v0.8`、`v0.9.2`）。已有 tag 不要复用或移动。
+- tag 命名统一为 `vX.Y.Z`（如 `v0.8`、`v0.9.3`）。已有 tag 不要复用或移动。
 - 仓库 Actions 需要 Read and write 权限，`release` job 依赖
   `permissions: contents: write`。
 

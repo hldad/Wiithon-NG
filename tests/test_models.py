@@ -9,7 +9,7 @@ import pytest
 
 pytest.importorskip('PySide6', reason='PySide6 is not installed')
 
-from wiithon_ng.models import GameTableModel  # noqa: E402
+from wiithon_ng.ui.models import GameTableModel  # noqa: E402
 
 
 @dataclass(frozen=True)
