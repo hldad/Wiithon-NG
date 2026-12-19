@@ -523,14 +523,18 @@ images, `donate.html`, the bundled covers) plus the untouched XDG user-data
 locations. A real `makepkg` install and the hardware checklist are still
 pending.
 
-### Phase 7 — performance and observability (planned for 0.9.5+)
+### Phase 7 — performance and observability (T0-T5 shipped in 0.10.0)
 
-**Status: planned only; no code changed in 0.9.5.** The items come from the
-audit in [`TODO-pyside6.md`](TODO-pyside6.md) §5A (IDs T0-T7). The order is
-dependency-driven: measure first, then fix the correctness-critical concurrency
-gap, then the cancellation/progress gaps, then logging, and only then consider
-parallelism or GUI-model changes. Every step must keep the full offscreen suite,
-`compileall`, `make-srcinfo.py --check` and the headless smoke green.
+**Status (0.10.0):** 7.0 (T0), 7.1 (T1), 7.2 (T2 + T3), 7.3 (T4) and T5 of
+7.4 are implemented. T7 (duration/throughput metrics) and 7.5/7.6 (T6, GUI
+model changes) are still pending; the plan below is kept as the reference and
+each completed item names its tests. 0.9.5 added the plan only. The items come
+from the audit in [`TODO-pyside6.md`](TODO-pyside6.md) §5A (IDs T0-T7). The
+order is dependency-driven: measure first, then fix the correctness-critical
+concurrency gap, then the cancellation/progress gaps, then logging, and only
+then consider parallelism or GUI-model changes. Every step must keep the full
+offscreen suite, `compileall`, `make-srcinfo.py --check` and the headless smoke
+green.
 
 1. **7.0 — Measurement before behaviour (T0, P0).** Add the opt-in benchmark
    harness described in §5A T0 (library scan, add-folder scan, model
@@ -1193,9 +1197,11 @@ UI 组，并在 0.9.4 将服务组迁入 `wiithon_ng/services/`，两批均无�
 `/usr/share/wiithon-ng/resources/`（图标、图片、`donate.html`、随包封面）以及
 XDG 用户数据位置未被改动。`makepkg` 实体安装与真机验收仍待执行。
 
-**阶段 7 —— 性能与可观测性（0.9.5 起规划）**
+**阶段 7 —— 性能与可观测性（T0-T5 已在 0.10.0 交付）**
 
-**状态：仅规划，0.9.5 未改任何代码。** 条目来自
+**状态（0.10.0）：** 7.0（T0）、7.1（T1）、7.2（T2 + T3）、7.3（T4）与 7.4 中的
+T5 已实施；T7（耗时/吞吐埋点）与 7.5/7.6（T6、GUI 模型改动）仍待完成。下面的
+计划保留作为参照，已完成项注明对应测试。0.9.5 仅加入规划。条目来自
 [`TODO-pyside6.md`](TODO-pyside6.md) §5A 的审计（编号 T0-T7）。顺序按依赖排列：
 先测量，再修与正确性直接相关的并发锁缺口，然后补取消/进度，再做日志，最后才考虑
 并行度或 GUI 模型改动。每一步都必须保持全量 offscreen 用例、`compileall`、

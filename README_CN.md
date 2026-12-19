@@ -6,15 +6,18 @@ Wiithon-NG 是 GNU/Linux 上的 Wii 备份管理工具：把 ISO/WBFS/WDF 镜像
 FAT32 分区的 `wbfs/` 目录，并管理其中的游戏（重命名、删除、提取、克隆、封面与
 元数据）。
 
-当前版本 **0.9.5**。项目已是单一的 **PySide6** 桌面程序：`wiithon_ng.py` 是唯一
+当前版本 **0.10.0**。项目已是单一的 **PySide6** 桌面程序：`wiithon_ng.py` 是唯一
 入口，整个项目不再依赖 GTK。旧 GTK3 界面与命令行在 0.5 中退役；共享业务层在
 0.6 迁入 `wiithon_ng/core/`。自 0.9.0 起 Wii 工具链不再随源码附带：
 `wiithon_ng/services/toolchain.py` 统一驱动发行版包 `wit`（`wwt`/`wit`/`wdf`）与
 `libarchive`（`bsdtar`）。0.9.3 把 Qt 外壳迁入 `wiithon_ng/ui/`；0.9.4 把服务组
 （`repository`、`tasks`、`toolchain`、`archive`、`covers`、`device`、`progress`、
 `wiitdb_import`）迁入 `wiithon_ng/services/`，不建兼容 shim 也不改变行为。
-0.9.5 是文档与规划补丁：对照通用优化清单完成审计，把真实缺口（T0-T7）与
-性能/可观测性阶段写入
+0.10.0 落地阶段 7 的 T0-T5：可选基准脚本（`scripts/benchmark.py`）、任务队列与
+repository 共用的分区锁注册表、按字节上报进度且可取消的 FAT32 分块复制、移入可
+取消 worker 的目录扫描与添加预检、10 Hz 进度合并并保证最终 100%，以及写入 XDG
+state 目录的轮转 `proceso.log`。0.9.5 是文档与规划补丁：对照通用优化清单完成
+审计，把真实缺口（T0-T7）与性能/可观测性阶段写入
 [docs/TODO-pyside6.md](docs/TODO-pyside6.md) 与
 [docs/REFACTOR-PLAN.md](docs/REFACTOR-PLAN.md)，不改业务代码。
 0.9.2 把随包的只读资源目录从 `recursos/` 重命名为
@@ -125,7 +128,7 @@ python3 packaging/arch/make-srcinfo.py --write   # 无 makepkg 时
 
 ```bash
 bash packaging/debian/build-deb.sh \
-  --distro debian --suite trixie --version 0.9.5 --output dist
+  --distro debian --suite trixie --version 0.10.0 --output dist
 ```
 
 ## 只读资源路径
@@ -192,7 +195,7 @@ make qt-check
 ## 版本与发布
 
 - 版本号由 `doc/VERSION`（按 `doc/REVISION` 的修订号映射到版本）与
-  `doc/REVISION` 共同决定，当前为 `0.9.5`（revision `14`）。这两个文件是唯一
+  `doc/REVISION` 共同决定，当前为 `0.10.0`（revision `15`）。这两个文件是唯一
   事实来源；`pyproject.toml` 的 `version` 只供 Python 工具使用，在同一次发布
   提交中同步（两者不一致时测试会失败）。版本号遵循语义化版本（`X.Y.Z`）：
   向后兼容的新功能提升次版本号。

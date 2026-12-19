@@ -57,10 +57,10 @@ make test        # full suite
 make qt-check    # compileall + headless smoke test
 ```
 
-Expected result for 0.9.5:
+Expected result for 0.10.0:
 
 ```text
-844 passed, 1 skipped
+876 passed, 1 skipped
 ```
 
 - `tests/conftest.py` redirects `HOME`, `WIITHON_NG_HOME` and all XDG variables
@@ -265,6 +265,63 @@ media, partition formats or failure recovery. Before a release, follow
 rename, extract and format on WBFS and FAT32 media, plus the cancellation,
 failure and out-of-space scenarios, and keep the record as the release basis.
 
+## 7. Performance benchmark (opt-in)
+
+`scripts/benchmark.py` prints the timings that the phase 7 items (T0-T7 in
+[`TODO-pyside6.md`](TODO-pyside6.md) §5A) must justify their changes with. It is
+**informational only**: pytest does not collect it, it is not part of the
+default test run and it is never a CI gate, because timing assertions are flaky
+on shared runners.
+
+```bash
+python3 scripts/benchmark.py                  # 3 repetitions per measurement
+python3 scripts/benchmark.py --repeat 5       # more repetitions
+python3 scripts/benchmark.py --size-mib 512   # larger copy file
+python3 scripts/benchmark.py --json           # machine-readable output too
+```
+
+The script creates its synthetic data in a throw-away folder (100-game FAT32
+`wbfs/` library, 1 000 images in 100 folders, 500/2 000 model rows and a
+256 MiB copy) and redirects `HOME`/XDG to a temporary profile, so it never
+touches the real library. Every run prints the machine, the Python version,
+the working folder and its filesystem; quote those with the numbers so two
+runs can be compared honestly.
+
+Baseline recorded on 2026-12-19, before the T1-T5 behaviour changes, on
+`Linux-6.18.5-x86_64-with-glibc2.41` / CPython 3.13.5, working folder on
+`virtiofs`, `--repeat 3`:
+
+| Benchmark | Median | Min | Max | Detail |
+| --- | --- | --- | --- | --- |
+| library-scan | 0.0125 s | 0.0123 s | 0.0279 s | 100 games |
+| add-folder-scan | 0.0169 s | 0.0161 s | 0.0171 s | 1 000 images / 100 dirs |
+| model-500 | 0.0004 s | 0.0004 s | 0.0005 s | 500 rows |
+| model-2000 | 0.0015 s | 0.0015 s | 0.0016 s | 2 000 rows |
+| copy-256MiB | 1.0636 s | 0.3839 s | 1.5207 s | 240.7 MiB/s |
+
+These values are informational and depend on the machine, the filesystem and
+the page cache; a later run is only comparable on the same host. The scan and
+model numbers are dominated by Python bookkeeping, not by device I/O; the copy
+number is the one that T2 replaces with a chunked, cancellable loop.
+
+After T0-T5, on the same host and filesystem with `--repeat 3`:
+
+| Benchmark | Median | Min | Max | Detail |
+| --- | --- | --- | --- | --- |
+| library-scan | 0.0127 s | 0.0126 s | 0.0280 s | 100 games |
+| add-folder-scan | 0.0167 s | 0.0166 s | 0.0174 s | 1 000 images / 100 dirs |
+| model-500 | 0.0004 s | 0.0004 s | 0.0005 s | 500 rows |
+| model-2000 | 0.0015 s | 0.0015 s | 0.0016 s | 2 000 rows |
+| copy-256MiB | 1.0785 s | 0.4046 s | 1.7331 s | 237.4 MiB/s (CPython fast path) |
+| chunked-copy-256MiB | 0.2065 s | 0.1741 s | 1.4920 s | 1 239.7 MiB/s (`repository._copy_file`) |
+
+The scan and model rows are within run-to-run noise (the first `os.walk` pass
+became a `scandir` walk without changing cost at this tree size). The
+`chunked-copy-256MiB` row exercises the new cancellable loop used by the FAT32
+add/extract paths; it is the row to compare after future copy changes. The copy
+rows are page-cache sensitive (both min and max vary by several times), so
+compare medians on the same host only, never as a CI threshold.
+
 ---
 
 # 测试与冒烟运行说明
@@ -319,10 +376,10 @@ make test        # 全量
 make qt-check    # compileall + 无头冒烟
 ```
 
-当前 0.9.5 的预期结果：
+当前 0.10.0 的预期结果：
 
 ```text
-844 passed, 1 skipped
+876 passed, 1 skipped
 ```
 
 - `tests/conftest.py` 会把 `HOME` 与 `WIITHON_NG_HOME` 重定向到独立临时目录，
@@ -489,3 +546,52 @@ make qt-compile  # python3 -m compileall -q wiithon_ng wiithon_ng.py
 发布前按 [ACCEPTANCE-hardware.md](ACCEPTANCE-hardware.md) 在 WBFS 与 FAT32
 介质上人工执行添加、删除、重命名、提取、格式化，以及取消、失败、空间不足
 场景，并保留记录作为发布依据。
+
+## 7. 性能基准（可选）
+
+`scripts/benchmark.py` 输出阶段 7（[`TODO-pyside6.md`](TODO-pyside6.md) §5A
+的 T0-T7）每项改动都必须引用的耗时数据。它**仅供参考**：pytest 不会收集它，
+它不进入默认测试、也不作为 CI 门禁，因为共享 runner 上的时间断言并不稳定。
+
+```bash
+python3 scripts/benchmark.py                  # 每项测 3 次
+python3 scripts/benchmark.py --repeat 5       # 增加重复次数
+python3 scripts/benchmark.py --size-mib 512   # 更大的复制文件
+python3 scripts/benchmark.py --json           # 额外输出 JSON
+```
+
+脚本在临时目录生成合成数据（100 个游戏的 FAT32 `wbfs/` 库、100 个目录共
+1 000 张镜像、500/2 000 行模型数据、256 MiB 复制），并把 `HOME`/XDG 指向临时
+配置，因此不会触碰真实游戏库。每次运行都会打印机器、Python 版本、工作目录及
+其文件系统；对比两次结果时必须一并引用这些信息。
+
+2026-12-19 在 T1-T5 行为改动之前记录的基线：`Linux-6.18.5-x86_64-with-glibc2.41`
+/ CPython 3.13.5，工作目录位于 `virtiofs`，`--repeat 3`：
+
+| 基准 | 中位数 | 最小 | 最大 | 说明 |
+| --- | --- | --- | --- | --- |
+| library-scan | 0.0125 s | 0.0123 s | 0.0279 s | 100 个游戏 |
+| add-folder-scan | 0.0169 s | 0.0161 s | 0.0171 s | 1 000 镜像 / 100 目录 |
+| model-500 | 0.0004 s | 0.0004 s | 0.0005 s | 500 行 |
+| model-2000 | 0.0015 s | 0.0015 s | 0.0016 s | 2 000 行 |
+| copy-256MiB | 1.0636 s | 0.3839 s | 1.5207 s | 240.7 MiB/s |
+
+这些数值仅供参考，受机器、文件系统与页缓存影响；只有同一台主机上的结果才可
+比较。扫描与模型数据主要耗时在 Python 簿记而非设备 I/O；复制一项由 T2 改为
+可分块、可取消的循环。
+
+T0-T5 完成后，在同一主机与文件系统上 `--repeat 3` 的结果：
+
+| 基准 | 中位数 | 最小 | 最大 | 说明 |
+| --- | --- | --- | --- | --- |
+| library-scan | 0.0127 s | 0.0126 s | 0.0280 s | 100 个游戏 |
+| add-folder-scan | 0.0167 s | 0.0166 s | 0.0174 s | 1 000 镜像 / 100 目录 |
+| model-500 | 0.0004 s | 0.0004 s | 0.0005 s | 500 行 |
+| model-2000 | 0.0015 s | 0.0015 s | 0.0016 s | 2 000 行 |
+| copy-256MiB | 1.0785 s | 0.4046 s | 1.7331 s | 237.4 MiB/s（CPython 快路径） |
+| chunked-copy-256MiB | 0.2065 s | 0.1741 s | 1.4920 s | 1 239.7 MiB/s（`repository._copy_file`） |
+
+扫描与模型行处于运行间噪声范围内（首个 `os.walk` 改为 `scandir` 后在此树规模下
+成本不变）。`chunked-copy-256MiB` 行测试 FAT32 添加/提取使用的新分块取消循环，
+后续复制改动应与该行对比。复制行对页缓存敏感（最小/最大相差数倍），只能在同主机
+比较中位数，不能作为 CI 阈值。

@@ -7,7 +7,7 @@ to a WBFS partition or to the `wbfs/` directory of a FAT32 partition, and
 manages the games stored there (rename, delete, extract, clone, covers and
 metadata).
 
-Current version **0.9.5**. The application is a single **PySide6** desktop
+Current version **0.10.0**. The application is a single **PySide6** desktop
 program: `wiithon_ng.py` is the only entry point and nothing in the project
 depends on GTK. The GTK3 interface and the old command line were retired in
 0.5; the shared business layer moved to `wiithon_ng/core/` in 0.6. Since 0.9.0
@@ -17,9 +17,14 @@ the Wii tooling is no longer vendored:
 `wiithon_ng/ui/`; 0.9.4 moved the service group (`repository`, `tasks`,
 `toolchain`, `archive`, `covers`, `device`, `progress`, `wiitdb_import`) into
 `wiithon_ng/services/`, with no compatibility shims or behaviour changes.
-0.9.5 is a documentation and planning patch: it audits the project against a
-generic optimisation checklist and records the real gaps (T0-T7) plus the
-performance/observability phase in
+0.10.0 implements the phase 7 work items T0-T5: an opt-in benchmark
+(`scripts/benchmark.py`), one partition-lock registry shared by the task queue
+and the repository, chunked cancellable FAT32 copies with byte progress, the
+folder scan and add pre-check moved to a cancellable worker, progress
+coalescing at 10 Hz with a guaranteed final 100 %, and a rotating `proceso.log`
+under the XDG state directory. 0.9.5 was the documentation and planning patch
+that audited the project against a generic optimisation checklist and recorded
+the real gaps (T0-T7) plus the performance/observability phase in
 [docs/TODO-pyside6.md](docs/TODO-pyside6.md) and
 [docs/REFACTOR-PLAN.md](docs/REFACTOR-PLAN.md) without touching business code.
 0.9.2 renames the bundled read-only assets from `recursos/` to `resources/`
@@ -141,7 +146,7 @@ Python 2, no vendored helpers); the generated package depends on `wit` and
 
 ```bash
 bash packaging/debian/build-deb.sh \
-  --distro debian --suite trixie --version 0.9.5 --output dist
+  --distro debian --suite trixie --version 0.10.0 --output dist
 ```
 
 ## Read-only resource paths
@@ -219,7 +224,7 @@ are verified manually according to
 
 - The version is derived from `doc/VERSION` (which maps the revision number in
   `doc/REVISION` to a version) together with `doc/REVISION`; the current one is
-  `0.9.5` (revision `14`). These two files are the single source of truth; the
+  `0.10.0` (revision `15`). These two files are the single source of truth; the
   `version` field in `pyproject.toml` only feeds Python tooling and is kept in
   sync in the same release commit (a test fails when they differ). Versions
   follow Semantic Versioning (`X.Y.Z`): backward-compatible features raise the

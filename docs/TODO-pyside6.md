@@ -7,15 +7,15 @@
 > The GTK3 interface was retired in 0.5: `wiithon_ng.py` is the only entry point
 > and the project no longer ships or imports GTK.
 
-## 0. Current status (0.9.5)
+## 0. Current status (0.10.0)
 
-- Version `0.9.5` (`doc/REVISION` 14), Semantic Versioning `X.Y.Z`; public
+- Version `0.10.0` (`doc/REVISION` 15), Semantic Versioning `X.Y.Z`; public
   documentation is bilingual with English first: `README.md` (English) and
   `README_CN.md` (Chinese), `CHANGELOG.md` with `### English` / `### 中文`
   subsections per version, and complete English versions ahead of the Chinese
   text in the `docs/` files.
 - Tests: `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` →
-  **844 passed, 1 skipped** (the skip is `makepkg` being unavailable).
+  **876 passed, 1 skipped** (the skip is `makepkg` being unavailable).
 - The GTK/CLI front-end, the gettext catalogues and the Python 2 packaging are
   gone (`docs/REFACTOR-PLAN.md` phases 1-5). All P0, P1 and P2 items are
   complete: FAT32 `wbfs/` library write wiring, light/dark theme adaptation,
@@ -48,6 +48,14 @@
   depending on services or UI. Imports, mock targets, packaging and docs use
   the new paths; `core/`, `ui/`, `translations/` and the entry point stayed
   put, with no shims, API changes or business-logic changes.
+- 0.10.0 implements phase 7 T0-T5: the opt-in `scripts/benchmark.py`
+  baseline, one shared `PartitionLocks` registry for the queue and the
+  repository (with the transaction lock scoped to the database), chunked
+  cancellable FAT32 `.wbfs` copies with byte progress, the add-folder scan and
+  pre-check moved to a cancellable worker, 10 Hz progress coalescing with a
+  guaranteed final 100 %, and a rotating `proceso.log` in the XDG state root
+  that records task lifecycle. T6 (window parallelism) and T7 (duration and
+  throughput metrics) remain pending.
 - 0.9.5 is a documentation and planning patch: §5A audits the project against a
   generic optimisation checklist and lists the real gaps (T0-T7), and
   `docs/REFACTOR-PLAN.md` gains phase 7 (performance and observability). No
@@ -267,7 +275,7 @@ are deliberately not repeated as TODO entries.
 All items below are standard-library only. No new runtime or test dependency is
 introduced; if an implementation seems to need one, stop and re-evaluate.
 
-- **T0 (P0) — Baseline harness before any behaviour change.**
+- [x] **T0 (P0) — Baseline harness before any behaviour change.**
   There is no repeatable performance measurement today, so no optimisation can
   be justified or refuted. Add an opt-in benchmark (env/pytest marker gated, not
   part of the default suite and never a CI gate) covering: the WBFS/FAT32
@@ -281,7 +289,7 @@ introduced; if an implementation seems to need one, stop and re-evaluate.
   *Depends on:* nothing. Every later item must quote a T0 number to justify
   itself.
 
-- **T1 (P1) — One partition-lock registry for queue and repository.**
+- [x] **T1 (P1) — One partition-lock registry for queue and repository.**
   `TaskManager` locks per device (`tasks.py:929-948`) while every repository
   write takes the global `_write_lock` (`repository.py:48`), so the two paths do
   not know about each other: a queued `wwt` job and a direct FAT32 write can
@@ -296,7 +304,7 @@ introduced; if an implementation seems to need one, stop and re-evaluate.
   green. *Depends on:* T0; coordinate the repository side with the data-layer
   owner.
 
-- **T2 (P1) — Cancel and progress for the Python-side large copies.**
+- [x] **T2 (P1) — Cancel and progress for the Python-side large copies.**
   `_fat32_convert()` copies a `.wbfs` with a single `shutil.copyfile`
   (`repository.py:2280`) and `_fat32_extract_game()` does the same for the game
   and its `.wbf1` companions (`repository.py:2480`), so a 4 GiB copy cannot be
@@ -309,7 +317,7 @@ introduced; if an implementation seems to need one, stop and re-evaluate.
   file and an event set mid-copy; a real 4 GiB USB copy stays in
   `docs/ACCEPTANCE-hardware.md`. *Depends on:* T0.
 
-- **T3 (P1) — Move the folder scan and add pre-check off the GUI thread.**
+- [x] **T3 (P1) — Move the folder scan and add pre-check off the GUI thread.**
   `add_folder()` calls `repository.scan_add_directory()` and
   `_precheck_add_images()` synchronously in a slot (`main_window.py:2230`,
   `:2244`, `:1904-1928`); the scan has no `cancel_event`
@@ -322,7 +330,7 @@ introduced; if an implementation seems to need one, stop and re-evaluate.
   duplicate/invalid summaries still pass (`tests/test_batch_actions.py`).
   *Depends on:* T0.
 
-- **T4 (P1) — Coalesce progress events.**
+- [x] **T4 (P1) — Coalesce progress events.**
   `TaskManager._execute()` parses every output line and emits one `PROGRESS`
   event per hit (`tasks.py:989-992`); each event crosses a queued Qt connection
   and calls `QProgressDialog.setValue()`, which pumps the event loop
@@ -334,7 +342,7 @@ introduced; if an implementation seems to need one, stop and re-evaluate.
   re-entrancy guards still pass, and no task finishes without a final progress
   update. *Depends on:* T0 (to show the current rate is actually a cost).
 
-- **T5 (P1) — Write the log to the XDG state directory with rotation.**
+- [x] **T5 (P1) — Write the log to the XDG state directory with rotation.**
   `config.HOME_WIITHON_LOGS_PROCESO` exists (`core/config.py:47-48`) and the
   documentation promises `proceso.log`, but nothing installs a handler, so
   `_LOG` calls in `tasks.py:43` and `repository.py:40` are dropped at default
@@ -622,14 +630,14 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
 > 旧 GTK3 界面已在 0.5 退役：`wiithon_ng.py` 是唯一入口，项目不再随包发布或导入
 > GTK。
 
-## 0. 当前状态（0.9.5）
+## 0. 当前状态（0.10.0）
 
-- 版本 `0.9.5`（`doc/REVISION` 14），采用语义化版本 `X.Y.Z`；对外文档双语、
+- 版本 `0.10.0`（`doc/REVISION` 15），采用语义化版本 `X.Y.Z`；对外文档双语、
   英语为主：`README.md`（英文）与
   `README_CN.md`（中文），`CHANGELOG.md` 每个版本分 `### English` / `### 中文`，
   `docs/` 下文档在中文正文前提供英文摘要。
 - 测试：`QT_QPA_PLATFORM=offscreen python3 -m pytest -q`
-  → **844 passed, 1 skipped**（跳过项为环境无 `makepkg`）。
+  → **876 passed, 1 skipped**（跳过项为环境无 `makepkg`）。
 - GTK/CLI 前端、gettext 目录与 Python 2 打包已移除
   （`docs/REFACTOR-PLAN.md` 阶段 1-5）。P0、P1、P2 已全部完成：FAT32 `wbfs/`
   库写操作接线、浅/深色主题适配、键盘导航/快捷键与拖放导入均已在 0.8 落地。
@@ -656,6 +664,11 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
   安全网，现同时禁止 `core` 反向依赖 services/UI。导入、mock 目标、打包与文档
   均改用新路径；`core/`、`ui/`、`translations/` 与入口位置不变，无 shim、
   接口变化或业务逻辑改动。
+- 0.10.0 落地阶段 7 的 T0-T5：可选的 `scripts/benchmark.py` 基线、队列与
+  repository 共用的 `PartitionLocks` 注册表（事务锁只覆盖数据库）、按字节上报进度
+  且可取消的 FAT32 `.wbfs` 分块复制、移入可取消 worker 的目录扫描与添加预检、
+  10 Hz 进度合并并保证最终 100%，以及写入 XDG state 根、记录任务生命周期的轮转
+  `proceso.log`。T6（窗口跨设备并行）与 T7（耗时/吞吐埋点）仍待实施。
 - 0.9.5 是文档与规划补丁：§5A 对照通用优化清单完成审计并列出真实缺口（T0-T7），
   `docs/REFACTOR-PLAN.md` 新增阶段 7（性能与可观测性）。未改业务代码、测试或依赖。
 - 发布前仍需真机验收与 PKGBUILD 实体安装验证，见 §8、§9。
@@ -835,7 +848,7 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
 以下各项只用标准库，不引入任何新的运行或测试依赖；若某个实现看起来需要新依赖，
 先停下重新评估。
 
-- **T0（P0）— 先建基线，再改行为。**
+- [x] **T0（P0）— 先建基线，再改行为。**
   目前没有任何可复现的性能测量，无法证明或否证优化收益。新增一个可选基准（用环境变量
   或 pytest marker 开关，不进入默认用例、不作为 CI 门禁），覆盖：WBFS/FAT32 库扫描、
   合成目录（如 100 个目录 1 000 个文件）的添加目录扫描、`GameTableModel.set_games`
@@ -845,7 +858,7 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
   `docs/TESTING.md` 说明如何运行且数值仅供参考。
   *依赖：* 无。后续每项都必须引用 T0 数值说明必要性。
 
-- **T1（P1）— 队列与 repository 共用一套分区锁。**
+- [x] **T1（P1）— 队列与 repository 共用一套分区锁。**
   `TaskManager` 按设备持锁（`tasks.py:929-948`），而 repository 的每次写都取全局
   `_write_lock`（`repository.py:48`），两条路径互不知情：排队的 `wwt` 作业与直接的
   FAT32 写可能同时指向同一设备而没有互斥，不同设备之间又被全局串行化。让 repository
@@ -855,7 +868,7 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
   `tests/test_tasks_runtime.py`，全量用例通过。
   *依赖：* T0；repository 侧需与数据层负责人对齐。
 
-- **T2（P1）— Python 侧大文件复制支持取消与进度。**
+- [x] **T2（P1）— Python 侧大文件复制支持取消与进度。**
   `_fat32_convert()` 用单次 `shutil.copyfile` 复制 `.wbfs`（`repository.py:2280`），
   `_fat32_extract_game()` 对游戏与其 `.wbf1` 同样处理（`repository.py:2480`），
   4 GiB 复制无法取消且对话框无反馈。保留内核快路径，但改为分块循环（或
@@ -866,7 +879,7 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
   测试；真实 4 GiB U 盘复制仍记录在 `docs/ACCEPTANCE-hardware.md`。
   *依赖：* T0。
 
-- **T3（P1）— 把目录扫描与添加预检移出 GUI 线程。**
+- [x] **T3（P1）— 把目录扫描与添加预检移出 GUI 线程。**
   `add_folder()` 在槽函数里同步调用 `repository.scan_add_directory()` 与
   `_precheck_add_images()`（`main_window.py:2230`、`:2244`、`:1904-1928`）；
   该扫描没有 `cancel_event`（`repository.py:2542-2577`），`archive.find_images()`
@@ -877,7 +890,7 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
   （`tests/test_batch_actions.py`）仍通过。
   *依赖：* T0。
 
-- **T4（P1）— 合并进度事件。**
+- [x] **T4（P1）— 合并进度事件。**
   `TaskManager._execute()` 对每一行输出解析并逐条发送 `PROGRESS`
   （`tasks.py:989-992`）；每个事件跨一次 queued Qt 连接并调用
   `QProgressDialog.setValue()`，而后者会驱动事件循环
@@ -887,7 +900,7 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
   用例仍通过；没有任务在缺少最终进度的情况下结束。
   *依赖：* T0（先证明当前速率确实构成开销）。
 
-- **T5（P1）— 日志写入 XDG state 目录并轮转。**
+- [x] **T5（P1）— 日志写入 XDG state 目录并轮转。**
   `config.HOME_WIITHON_LOGS_PROCESO` 已存在（`core/config.py:47-48`），文档也承诺
   `proceso.log`，但没有安装任何 handler，`tasks.py:43` 与 `repository.py:40` 的
   `_LOG` 调用在默认级别下被丢弃。启动时配置 `logging`：在该路径挂

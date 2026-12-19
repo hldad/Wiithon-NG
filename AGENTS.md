@@ -33,8 +33,8 @@ there (rename, delete, extract, clone, covers, metadata).
 | `wiithon_ng/ui/` | Qt shell: `app.py`, `main_window.py`, `models.py`, `settings_dialog.py`, `theme.py`, `i18n.py`, `cover_ui.py`, `wiitdb_ui.py`, `task_qt.py`. |
 | `wiithon_ng/services/` | GTK-free services: `repository.py`, `tasks.py`, `toolchain.py`, `device.py`, `progress.py`, `covers.py`, `archive.py`, `wiitdb_import.py`. They may import `core` and each other, never `ui`. |
 | `wiithon_ng/translations/` | Qt translation source and compiled catalogue; stays at the package root. |
-| `wiithon_ng/core/` | Shared, GTK-free business layer: `config.py`, `xdg_paths.py`, `util.py`, `wiitdb_schema.py`, plus `paths.py` for resource-root/version resolution. Import these as `wiithon_ng.core.*`; no root-level compatibility modules are provided. |
-| `scripts/` | Detection/debug shell scripts resolved by `config.SCRIPTS_DIR` (`DETECTOR_*`). |
+| `wiithon_ng/core/` | Shared, GTK-free business layer: `config.py`, `xdg_paths.py`, `util.py`, `wiitdb_schema.py`, `logging_setup.py`, plus `paths.py` for resource-root/version resolution. Import these as `wiithon_ng.core.*`; no root-level compatibility modules are provided. |
+| `scripts/` | Detection/debug shell scripts resolved by `config.SCRIPTS_DIR` (`DETECTOR_*`) and `benchmark.py`, the opt-in performance harness. |
 | `docs/` | Rewrite TODO (`TODO-pyside6.md`), test guide (`TESTING.md`), hardware acceptance checklist (`ACCEPTANCE-hardware.md`), directory refactor plan (`REFACTOR-PLAN.md`) and the historical Spanish documents in `history/`. |
 | `tests/` | Unified pytest suite: data layer, task queue, models, settings, headless UI. |
 | `packaging/` | `arch/PKGBUILD`, `.SRCINFO`, `make-srcinfo.py`; `debian/build-deb.sh`. |
@@ -111,7 +111,7 @@ for f in scripts/*.sh packaging/debian/build-deb.sh; do
 done
 ```
 
-- Expected result (0.9.5): `844 passed, 1 skipped` (the skip is the real
+- Expected result (0.10.0): `876 passed, 1 skipped` (the skip is the real
   `.SRCINFO` check when `makepkg` is unavailable).
 - Known flaky test: `tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   may fail under heavy load; rerun in isolation before investigating.
@@ -178,7 +178,7 @@ done
 
 ## Version and release
 
-- Current version: `0.9.5` (`doc/VERSION` maps revision `14` to `0.9.5`; see
+- Current version: `0.10.0` (`doc/VERSION` maps revision `15` to `0.10.0`; see
   `doc/REVISION`). Versions use Semantic Versioning (`X.Y.Z`); a
   backward-compatible feature release raises the minor number.
 - `doc/VERSION` + `doc/REVISION` are the single source of truth for the version;

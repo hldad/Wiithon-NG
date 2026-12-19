@@ -1,3 +1,137 @@
+## [0.10.0] - 2026-12-19
+
+### English
+
+#### Added
+
+- `scripts/benchmark.py`, an opt-in performance harness for the WBFS/FAT32
+  library scan, the add-folder scan (1 000 files in 100 folders), the
+  `GameTableModel` filter/sort for 500/2 000 games and a 256 MiB copy. It
+  redirects `HOME`/XDG to a throw-away profile, prints machine, filesystem and
+  timings, and never joins pytest or CI.
+- `wiithon_ng/core/logging_setup.py`: a rotating `proceso.log` under the XDG
+  state root (`config.HOME_WIITHON_LOGS_PROCESO`), 1 MiB per file with three
+  backups, a level override via `WIITHON_NG_LOG_LEVEL`, and one line per
+  queued/started/finished/cancelled task with kind, devices, status and exit
+  code (`configure_logging()` is called from `ui/app.py`).
+- `ScanWorker` + `_precheck_add_images()` (module level): the add-folder scan
+  and its per-image pre-check now run in a cancellable background thread with
+  a progress dialog, so the window stays responsive; scanned image/archive
+  counts are shown before the batch starts.
+- `tests/`: chunked-copy progress/cancel, folder-scan cancel, progress
+  coalescing, rotating-log and lock-boundary cases (`test_repository_locks.py`,
+  `test_folder_scan.py`, `test_logging.py`, plus extended device, task and
+  FAT32/archive UI tests).
+
+#### Changed
+
+- One partition-lock registry (`device.shared_locks()`) is now used by both
+  `TaskManager` and every repository write helper. Locks are per device,
+  reentrant for their owner, and handed from the scheduler to the worker
+  (`PartitionLocks.reown()`); `_write_lock` only covers the SQLite transaction,
+  so unrelated devices are no longer serialised by a global writer lock.
+  Repository write helpers now list/measure outside the transaction and open
+  it only to store rows; the public API is unchanged.
+- The two Python `.wbfs` copies (FAT32 add conversion and extraction with its
+  `.wbf1` companions) use a chunked `copy_file_range`/read-write loop that
+  polls the cancel event per MiB, reports bytes copied, and removes the partial
+  destination and staging folder on cancel.
+- `repository.scan_add_directory()` and `archive.find_images()` use
+  `os.scandir`/`DirEntry`, accept `cancel_event`/`on_progress`, and report
+  counted files/folders without materialising an `os.walk` snapshot.
+- Task progress is coalesced at the listener boundary to at most 10 Hz; a new
+  clone-all step, a percentage reset and the final 100 % are always delivered,
+  so a helper printing 1 000 lines cannot flood the GUI event loop.
+- The scheduler only dispatches a job when a worker slot is free. A pending job
+  no longer holds its partition lock while waiting for a busy worker, and a
+  later high-priority job can still jump ahead; cancelled pending jobs are
+  finalised deterministically before any worker touches them.
+- Version `0.10.0` (revision `15`); `pyproject.toml`, the Arch `PKGBUILD` and
+  `.SRCINFO` follow the same release commit.
+
+#### Tests and documentation
+
+- Verification: full offscreen pytest **876 passed, 1 skipped** (the skip is
+  the real `.SRCINFO` comparison when `makepkg` is unavailable), `compileall`,
+  `make-srcinfo.py --check`, `bash -n` on the maintained scripts, the isolated
+  headless entry smoke, `git diff --check` and a Markdown link check.
+- `docs/TODO-pyside6.md` §5A marks T0-T5 done and keeps T6/T7 pending;
+  `docs/REFACTOR-PLAN.md` phase 7 records the shipped 7.0-7.4 items;
+  `docs/TESTING.md` documents the benchmark command and the new expected
+  result; `docs/ACCEPTANCE-hardware.md` adds the 4 GiB copy/cancel, interrupted
+  `wwt`/`wit` write and two-device checks.
+
+#### Known limitations
+
+- T6 (raising the window's worker count) and T7 (duration/throughput metrics)
+  are not implemented in 0.10.0.
+- Real 4 GiB USB/FAT32 copies and their cancellation, two physical drives,
+  partial writes after killing a real `wwt`/`wit`, and an Arch `makepkg`/`dpkg`
+  installation were not executed in this environment; they remain in
+  `docs/ACCEPTANCE-hardware.md`.
+- Benchmark numbers are machine- and filesystem-dependent and informational
+  only.
+
+### 中文
+
+#### 新增
+
+- `scripts/benchmark.py`：可选性能基准，覆盖 WBFS/FAT32 库扫描、添加目录扫描
+  （100 个目录 1 000 个文件）、`GameTableModel` 对 500/2 000 条游戏的过滤/排序
+  以及 256 MiB 复制。它把 `HOME`/XDG 指向临时配置，输出机器、文件系统与耗时，
+  不进入 pytest 或 CI。
+- `wiithon_ng/core/logging_setup.py`：在 XDG state 根
+  （`config.HOME_WIITHON_LOGS_PROCESO`）写入轮转 `proceso.log`，单文件 1 MiB、
+  保留 3 个备份；级别可用 `WIITHON_NG_LOG_LEVEL` 覆盖；每个任务的
+  queued/started/finished/cancelled 各记录一行（kind、设备、状态、退出码）；
+  `ui/app.py` 启动时调用 `configure_logging()`。
+- `ScanWorker` 与模块级 `_precheck_add_images()`：添加目录扫描与逐镜像预检移入
+  可取消的后台线程并显示进度对话框，窗口保持响应；批次开始前显示扫描到的镜像/
+  压缩包数量。
+- `tests/`：新增分块复制进度/取消、目录扫描取消、进度合并、日志轮转与锁边界用例
+  （`test_repository_locks.py`、`test_folder_scan.py`、`test_logging.py`，并扩展
+  device、任务与 FAT32/压缩包 UI 用例）。
+
+#### 变更
+
+- `TaskManager` 与 repository 的写操作改用同一个分区锁注册表
+  （`device.shared_locks()`）。锁按设备划分、对持有线程可重入，并由调度线程移交
+  给 worker（`PartitionLocks.reown()`）；`_write_lock` 只覆盖 SQLite 事务，
+  不同设备不再被全局写锁串行化。repository 写操作把列举/测量移出事务，只在写库时
+  开启事务；公开接口不变。
+- 两处 Python `.wbfs` 复制（FAT32 添加转换与含 `.wbf1` 同伴的提取）改为分块
+  `copy_file_range`/读写循环，每 MiB 检查取消、上报已复制字节；取消时删除半成品
+  目标文件与 staging 目录。
+- `repository.scan_add_directory()` 与 `archive.find_images()` 改用
+  `os.scandir`/`DirEntry`，支持 `cancel_event`/`on_progress`，按目录上报扫描计数，
+  不再生成整份 `os.walk` 快照。
+- 任务进度在监听器边界合并到最多 10 Hz；克隆全部的新步骤、百分比回退与最终 100%
+  必定送达，因此工具输出 1 000 行也不会淹没 GUI 事件循环。
+- 调度器只在有空闲 worker 时才派发任务：等待 worker 的任务不再提前持有分区锁，
+  后提交的高优先级任务仍可插队；已取消的 pending 任务会在任何 worker 接触它之前
+  确定性地进入终态。
+- 版本 `0.10.0`（revision `15`）；`pyproject.toml`、Arch `PKGBUILD` 与
+  `.SRCINFO` 在同一发布提交中更新。
+
+#### 测试与文档
+
+- 验证：完整 offscreen pytest **876 passed, 1 skipped**（跳过项为环境无
+  `makepkg` 的 `.SRCINFO` 对比）、`compileall`、`make-srcinfo.py --check`、
+  维护脚本的 `bash -n`、隔离 HOME/XDG 的无头入口冒烟、`git diff --check` 与
+  Markdown 链接检查。
+- `docs/TODO-pyside6.md` §5A 勾选 T0-T5，T6/T7 仍待办；`docs/REFACTOR-PLAN.md`
+  阶段 7 记录已交付的 7.0-7.4；`docs/TESTING.md` 记录基准命令与新预期结果；
+  `docs/ACCEPTANCE-hardware.md` 新增 4 GiB 复制/取消、中断 `wwt`/`wit` 写入与
+  双盘检查项。
+
+#### 已知限制
+
+- T6（提高窗口 worker 数）与 T7（耗时/吞吐埋点）未在 0.10.0 实施。
+- 真实 4 GiB U 盘/FAT32 复制及其取消、两块实体盘、结束真实 `wwt`/`wit` 后的部分
+  写入，以及 Arch `makepkg`/`dpkg` 实体安装均未在本环境执行，仍保留在
+  `docs/ACCEPTANCE-hardware.md`。
+- 基准数值依赖机器与文件系统，仅供参考。
+
 ## [0.9.5] - 2026-12-19
 
 ### English
