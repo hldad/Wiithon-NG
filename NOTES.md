@@ -432,3 +432,25 @@
 - **验证：** 详见本次发布验证记录（全量 `pytest -q`、`compileall`、
   `make-srcinfo.py --check`、无头冒烟）。
 - **未解决：** 无。
+
+### `fix(repository): skip unreadable mounts when detecting wbfs folders` 审查
+
+- **范围：** `wiithon_ng/repository.py` 的 `detect_wbfs_folders()` /
+  `detect_fat32_partitions()` 与新增 `_readable_mount()`；
+  `tests/test_detect_paths.py` 的不可读挂载点回归测试。
+- **发现：** 0.7 的严格扫描回归：检测阶段对每个候选挂载点直接调用
+  `_wbfs_folder(punto, strict=True)`。GitHub runner 把 ESP 挂在 `/boot/efi`
+  （0700，仅 root 可读），`/boot/efi/wbfs` 探测抛 `PermissionError`，被
+  `_raise_wbfs_scan_error()` 转成 `RepositoryError`，整个分区列表丢失，
+  导致 0.7 的 CI `pytest (offscreen)` 6 个用例失败。
+- **修复：** 读取前先做权限检查（`os.access(punto, R_OK | X_OK)`）：不可读的
+  挂载点跳过并写 `INFO` 日志（`Skipping unreadable mount point <path>`），
+  其余磁盘继续参与检测；可读挂载点上的真实读取错误仍按原严格语义抛
+  `RepositoryError` 并回滚事务。其他位置的 `_is_system_mount()` 用法未改动。
+- **验证：** 新增测试在去掉修复后精确复现 CI 报错（`RepositoryError: ... wbfs:
+  [Errno 13] Permission denied`），修复后全部通过；全量
+  `QT_QPA_PLATFORM=offscreen pytest -q` 为 **688 passed, 1 skipped**，
+  `compileall`、`make-srcinfo.py --check`、`bash -n`、`git diff --check`
+  与无头冒烟通过。
+- **未解决/未验证：** 挂载点权限由目录模式模拟，未在真实 0700 ESP 上执行；
+  真机 WBFS/FAT32 验收仍待按 `docs/ACCEPTANCE-hardware.md` 完成。

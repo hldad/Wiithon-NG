@@ -14,6 +14,7 @@ cannot run the wrapper reports the partition with its space fields empty and
 the partition must still be listed instead of being dropped.
 '''
 
+import logging
 import os
 
 import pytest
@@ -112,6 +113,46 @@ def test_mount_without_wbfs_games_is_ignored(tmp_path):
     assert repository.detect_wbfs_folders([(DEVICE, '/', 'ext4')]) == []
     assert repository.detect_wbfs_folders(
         [('tmpfs', str(punto), 'tmpfs')]) == []
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason='root ignores directory modes')
+def test_unreadable_mounts_are_skipped_but_readable_errors_still_abort(
+        tmp_path, caplog):
+    '''An unreadable mount is skipped; a readable mount keeps strict semantics.
+
+    GitHub runners mount the EFI system partition at ``/boot/efi`` with mode
+    0700, so the strict ``<mount>/wbfs`` probe raised ``PermissionError`` and
+    detection aborted (0.7 CI failure).  That drive is not probeable for this
+    user, so it is skipped and logged while the real library is still found.
+    A read error below a readable mount still aborts the scan.
+    '''
+    efi = tmp_path / 'media' / 'EFI'
+    (efi / 'wbfs').mkdir(parents=True)
+    efi.chmod(0o000)
+    usb = tmp_path / 'media' / 'USB'
+    _juego_en_wbfs(usb / 'wbfs', 'Wii Sports', 'RSPP01')
+    caplog.set_level(logging.INFO)
+
+    try:
+        detectadas = repository.detect_wbfs_folders([
+            (DEVICE, str(efi), 'vfat'),
+            ('/dev/sdc1', str(usb), 'vfat'),
+        ])
+    finally:
+        efi.chmod(0o700)
+
+    assert [p.device for p in detectadas] == ['/dev/sdc1']
+    assert detectadas[0].has_wbfs_library is True
+    assert 'Skipping unreadable mount point %s' % efi in caplog.text
+
+    (usb / 'wbfs').chmod(0o000)
+    try:
+        with pytest.raises(repository.RepositoryError) as error:
+            repository.detect_wbfs_folders([('/dev/sdc1', str(usb), 'vfat')])
+    finally:
+        (usb / 'wbfs').chmod(0o700)
+
+    assert '[Errno 13]' in str(error.value)
 
 
 def test_mount_table_decodes_escaped_paths(tmp_path):

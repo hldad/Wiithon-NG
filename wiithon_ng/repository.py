@@ -10,6 +10,7 @@ returns plain dataclasses, keeping ORM objects out of the Qt layer.
 '''
 
 import errno
+import logging
 import os
 import re
 import shlex
@@ -32,6 +33,8 @@ from wiithon_ng.tasks import (
 from wiithon_ng.core.wiitdb_schema import (
     Juego, JuegoDescripcion, JuegoWIITDB, Particion, Preferencia,
 )
+
+_LOG = logging.getLogger(__name__)
 
 _engine = util.getBDD()
 _Session = sessionmaker(bind=_engine, expire_on_commit=False)
@@ -1108,6 +1111,19 @@ def _walk_wbfs_dirs(carpeta, on_error):
         on_error(error)
 
 
+def _readable_mount(mount_point):
+    '''True when this user may list *mount_point*.
+
+    Detection must not fail because a FAT mount is readable by root only: the
+    EFI system partition is mounted 0700 on most distributions, so every
+    `<efi>/wbfs` probe raised `PermissionError` and the whole partition list
+    was lost.  Such a mount cannot hold a library for this user, so it is
+    skipped and logged.  Read errors on a readable mount still abort the scan,
+    see `_wbfs_folder`.
+    '''
+    return os.access(mount_point, os.R_OK | os.X_OK)
+
+
 def _wbfs_folder(mount_point, strict=False):
     '''Return `<mount>/wbfs` when it holds at least one `.wbfs` file.
 
@@ -1231,6 +1247,9 @@ def detect_wbfs_folders(mounts=None):
         if not device.startswith('/dev/') or punto == '/':
             continue
         if sistema not in _WBFS_DIR_FILESYSTEMS and not punto.startswith(_MEDIA_ROOTS):
+            continue
+        if not _readable_mount(punto):
+            _LOG.info('Skipping unreadable mount point %s', punto)
             continue
         carpeta = _wbfs_folder(punto, strict=True)
         if not carpeta:
@@ -1397,7 +1416,11 @@ def detect_fat32_partitions(mounts=None):
                 usado = _round_gb(uso.used)
                 libre = _round_gb(uso.free)
                 total = _round_gb(uso.total)
-        carpeta = _wbfs_folder(punto, strict=True) if punto else ''
+        carpeta = ''
+        if punto and _readable_mount(punto):
+            carpeta = _wbfs_folder(punto, strict=True)
+        elif punto:
+            _LOG.info('Skipping unreadable mount point %s', punto)
         detectadas.append(PartitionInfo(
             device=device,
             kind='fat32',
