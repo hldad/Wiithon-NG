@@ -382,3 +382,36 @@
   XDG 路径或 `/usr` 包布局。
 - **未解决：** 无新增 Critical/Important；自定义 PREFIX 的实体 `make install`
   仍因环境没有 `make` 而未执行，仅由该目录级测试覆盖版本读取。
+
+### `fix(repository): cancel WBFS archive writes and reject partial scans` 审查
+
+- **范围：** `wiithon_ng/repository.py` 的 `add_game()`、`add_archive()`、
+  FAT32 库发现/扫描与 `sync_library()`；`tests/test_archive_add.py`、
+  `tests/test_repository_sync.py`、`tests/test_smoke_offscreen.py`。
+- **发现与处理：** 审查所述两处问题均可复现。`add_game()` 调
+  `_run_checked()` 未传 `cancel`/`on_progress`，归档逐层丢失同一事件；
+  `RepositoryCancelled` 还会被 `_add_archive_image()` 当普通单图错误吞掉。
+  已接通事件/进度并让取消异常终止后续镜像。归档写入进度按图片序号映射，
+  保留 `Adding <image>` 文案；取消后不再发送 100% 完成事件。
+- **独立复审追加：** `os.walk(onerror=...)` 不报告 `DirEntry.is_dir()` 的
+  元数据错误，且检测前的 `os.path.isdir()` 会吞 `EACCES`。已用故障注入复现
+  “子目录 stat 失败仍返回部分列表/空列表”，改为显式 `scandir` 递归，统一
+  报告迭代、符号链接目标/目录元数据和 `getsize()` 错误；只有库根本身
+  `ENOENT`/`ENOTDIR` 在严格检测中表示无库，子目录消失仍使同步失败。
+  `sync_library()` 的既有事务保证失败时不提交删行；UI 刷新错误路径保留旧
+  列表并显示 `Refresh failed`。
+- **验证：** 修复前新增取消/扫描测试按预期失败；最终全量
+  `QT_QPA_PLATFORM=offscreen pytest -q` 为 **687 passed, 1 skipped**
+  （无 `makepkg`）。`compileall`、`make-srcinfo.py --check`、`bash -n` 与
+  `git diff --check` 通过；入口 offscreen 冒烟另行记录。
+- **复审保留项（未扩大修改）：** 原生审查报告 `review-41a782e0-99ed-44b1-
+  989a-92600b8a8e97` 记录两项 1/2 低严重度观察：`_wbfs_folder()` 在
+  `repository.py:1132-1134` 找到首个 `.wbfs` 后提前返回，检测阶段不会遍历
+  后续坏目录，但 `_scan_wbfs_dir()` 的完整扫描与事务仍防止误删；
+  `repository.py:1122-1135` 的非严格展示探测在零 DB 游戏且读取失败时可能
+  把侧栏状态显示为空 FAT32，但 `load_partitions()` 不回流到同步，未证实
+  数据丢失。二者均无当前可证实的数据损坏，留作后续“扫描状态/错误展示”
+  改进，不在本次审查修复中扩大范围。
+- **未解决/未验证：** WBFS 写入工具不是设备事务性的，取消后仍可能有设备侧
+  残片，需刷新/真机 HW-19 检查；目录读取故障由 monkeypatch 注入，未在真实
+  权限/坏盘/热拔插硬件上执行 HW-05a。未做完整原生编译、系统安装或真机验收。

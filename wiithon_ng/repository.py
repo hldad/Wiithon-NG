@@ -9,6 +9,7 @@ session (sessions are not shared between the UI and worker threads) and
 returns plain dataclasses, keeping ORM objects out of the Qt layer.
 '''
 
+import errno
 import os
 import re
 import shlex
@@ -1062,12 +1063,73 @@ def _mount_table(path='/proc/mounts'):
     return entradas
 
 
-def _wbfs_folder(mount_point):
-    '''Return `<mount>/wbfs` when it holds at least one `.wbfs` file.'''
+def _raise_wbfs_scan_error(carpeta, error):
+    '''Abort a library scan instead of treating missing entries as empty.'''
+    ruta = getattr(error, 'filename', '') or carpeta
+    raise RepositoryError(
+        'Could not read the WBFS game directory %s: %s'
+        % (ruta, error)) from error
+
+
+def _walk_wbfs_dirs(carpeta, on_error):
+    '''Yield ``(directory, sorted file names)`` without hiding metadata errors.
+
+    `os.walk` intentionally skips both iteration errors and `is_dir()` errors
+    (the latter never reach `onerror`).  A library replacement cannot accept
+    that partial view, so inspect `DirEntry` objects explicitly and route every
+    `OSError` through *on_error*.  Symlinked directories are not followed,
+    matching the previous `os.walk` defaults.
+    '''
+    try:
+        with os.scandir(carpeta) as entradas:
+            nombres = sorted(entradas, key=lambda entrada: entrada.name)
+        directorios = []
+        ficheros = []
+        for entrada in nombres:
+            try:
+                if entrada.is_symlink():
+                    # os.walk(followlinks=False) lists a linked directory in
+                    # dirnames but never descends into it.  Query the target
+                    # through DirEntry so its metadata errors are not swallowed
+                    # by os.path.isdir().
+                    if entrada.is_dir(follow_symlinks=True):
+                        continue
+                    ficheros.append(entrada.name)
+                elif entrada.is_dir(follow_symlinks=False):
+                    directorios.append(entrada.path)
+                else:
+                    ficheros.append(entrada.name)
+            except OSError as error:
+                on_error(error)
+        yield carpeta, ficheros
+        for directorio in directorios:
+            yield from _walk_wbfs_dirs(directorio, on_error)
+    except OSError as error:
+        on_error(error)
+
+
+def _wbfs_folder(mount_point, strict=False):
+    '''Return `<mount>/wbfs` when it holds at least one `.wbfs` file.
+
+    Detection uses *strict* so an unreadable library is reported rather than
+    misclassified as an empty/non-FAT library.  Sidebar status rebuilds use the
+    default best-effort mode, where a display-only probe must not fail the
+    whole partition list.  A missing `wbfs/` is always "not a library"; other
+    metadata/read errors are fatal only in strict mode.
+    '''
     carpeta = os.path.join(mount_point, 'wbfs')
-    if not os.path.isdir(carpeta):
-        return ''
-    for _, _, ficheros in os.walk(carpeta):
+
+    def _on_error(error):
+        if strict:
+            if getattr(error, 'filename', '') in (carpeta, os.path.abspath(carpeta)) \
+                    and error.errno in (errno.ENOENT, errno.ENOTDIR):
+                # The optional `<mount>/wbfs` itself is absent (or a regular
+                # file), which simply means this is not a game library.  The
+                # same error below a game folder is a failed partial scan.
+                return
+            _raise_wbfs_scan_error(carpeta, error)
+
+    for _raiz, ficheros in _walk_wbfs_dirs(carpeta, _on_error):
         if any(nombre.lower().endswith('.wbfs') for nombre in ficheros):
             return carpeta
     return ''
@@ -1170,7 +1232,7 @@ def detect_wbfs_folders(mounts=None):
             continue
         if sistema not in _WBFS_DIR_FILESYSTEMS and not punto.startswith(_MEDIA_ROOTS):
             continue
-        carpeta = _wbfs_folder(punto)
+        carpeta = _wbfs_folder(punto, strict=True)
         if not carpeta:
             continue
         try:
@@ -1209,10 +1271,19 @@ def _wbfs_title(nombre, idgame):
 
 
 def _scan_wbfs_dir(carpeta):
-    '''Build one `Juego` per `.wbfs` file found under a `wbfs` folder.'''
+    '''Build one `Juego` per `.wbfs` file found under a `wbfs` folder.
+
+    A directory read error invalidates the whole scan: returning the games
+    found before the error would look like a complete but partial listing and
+    make `_reload_partition_games()` delete valid database rows.
+    '''
     juegos = []
     vistos = set()
-    for raiz, _, ficheros in os.walk(carpeta):
+
+    def _on_error(error):
+        _raise_wbfs_scan_error(carpeta, error)
+
+    for raiz, ficheros in _walk_wbfs_dirs(carpeta, _on_error):
         en_raiz = os.path.basename(raiz) == 'wbfs'
         for fichero in sorted(ficheros):
             if not fichero.lower().endswith('.wbfs'):
@@ -1224,8 +1295,8 @@ def _scan_wbfs_dir(carpeta):
             titulo = _wbfs_title(carpeta_juego or fichero[:-5], idgame)
             try:
                 tamano = os.path.getsize(os.path.join(raiz, fichero))
-            except OSError:
-                tamano = 0
+            except OSError as error:
+                _raise_wbfs_scan_error(raiz, error)
             vistos.add(idgame)
             juegos.append(Juego([idgame, titulo, '%.2f' % _round_gb(tamano)]))
     return juegos
@@ -1326,7 +1397,7 @@ def detect_fat32_partitions(mounts=None):
                 usado = _round_gb(uso.used)
                 libre = _round_gb(uso.free)
                 total = _round_gb(uso.total)
-        carpeta = _wbfs_folder(punto) if punto else ''
+        carpeta = _wbfs_folder(punto, strict=True) if punto else ''
         detectadas.append(PartitionInfo(
             device=device,
             kind='fat32',
@@ -1616,7 +1687,8 @@ def add_game(device, image_path, cancel_event=None, on_progress=None):
             comando = _cmd(config.WBFS_FILE, '-f', device, 'add_wbfs', ruta)
         else:
             comando = _cmd(config.WWT, '-qP', 'ADD', '-p', device, ruta)
-        _run_checked(comando, timeout=3600)
+        _run_checked(comando, timeout=3600, cancel=cancel_event,
+                     on_progress=on_progress)
 
         if not _reload_partition_games(session, particion):
             raise RepositoryError(
@@ -2461,12 +2533,14 @@ def scan_add_directory(directory):
                          tuple(errores))
 
 
-def _add_archive_image(device, imagen):
+def _add_archive_image(device, imagen, cancel_event=None, on_progress=None):
     '''Run one unpacked image through the regular add flow.
 
     Returns ``(game, skip_message, error_message)``: *game* is the stored
     `GameInfo`, *skip_message* explains a duplicate (the image is skipped, not
-    failed) and *error_message* a rejected image.
+    failed) and *error_message* a rejected image.  Cancellation is not an
+    ordinary per-image failure: `RepositoryCancelled` propagates so the
+    archive loop and task queue stop instead of starting the next image.
     '''
     comprobacion = check_add_image(device, imagen)
     if not comprobacion.ok:
@@ -2474,7 +2548,10 @@ def _add_archive_image(device, imagen):
             return None, comprobacion.message, ''
         return None, '', comprobacion.message
     try:
-        return add_game(device, imagen), '', ''
+        return add_game(device, imagen, cancel_event=cancel_event,
+                        on_progress=on_progress), '', ''
+    except RepositoryCancelled:
+        raise
     except RepositoryError as error:
         return None, '', str(error)
 
@@ -2534,10 +2611,24 @@ def add_archive(device, archive_path, cancel_event=None, on_progress=None,
                 if cancel_event is not None and cancel_event.is_set():
                     cancelado = True
                     break
+                nombre_imagen = os.path.basename(imagen)
+                base = 100.0 * indice / len(imagenes)
+                intervalo = 100.0 / len(imagenes)
                 _reportar(Progress(
-                    percent=100.0 * indice / len(imagenes),
-                    message='Adding %s' % os.path.basename(imagen)))
-                juego, omitido, error = _add_archive_image(device, imagen)
+                    percent=base,
+                    message='Adding %s' % nombre_imagen))
+
+                def _on_image_progress(progreso, _base=base,
+                                       _intervalo=intervalo,
+                                       _nombre=nombre_imagen):
+                    _reportar(Progress(
+                        percent=_base + _intervalo * max(
+                            0.0, min(100.0, float(progreso.percent))) / 100.0,
+                        message='Adding %s' % _nombre))
+
+                juego, omitido, error = _add_archive_image(
+                    device, imagen, cancel_event=cancel_event,
+                    on_progress=_on_image_progress)
                 if omitido:
                     omitidos.append((imagen, omitido))
                 elif error:
@@ -2546,10 +2637,12 @@ def add_archive(device, archive_path, cancel_event=None, on_progress=None,
                     agregados.append(juego)
     except archive.ArchiveCancelled:
         cancelado = True
+    except RepositoryCancelled:
+        cancelado = True
     except archive.ArchiveError as error:
         errores.append(str(error))
 
-    if on_progress is not None and imagenes:
+    if on_progress is not None and imagenes and not cancelado:
         _reportar(Progress(
             percent=100.0,
             message='Added %d of %d image(s)'
