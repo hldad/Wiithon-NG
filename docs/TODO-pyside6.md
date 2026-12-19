@@ -164,7 +164,36 @@ operations must be transaction-wrapped inside `repository`.
       are deleted (`docs/REFACTOR-PLAN.md` phase 5)
 - [x] Retire the command line together with the GTK front-end (no CLI is
       planned; every operation runs in the Qt window)
-- [ ] Dark theme, keyboard navigation, drag-and-drop import
+- [ ] **Application style / dark mode adaptation**: always follow the system
+      colour scheme and switch between built-in light/dark stylesheets; do not
+      gate custom styling on whether a Qt desktop theme is detected.
+  - Detect dark mode primarily with Qt 6.5+
+    `QGuiApplication.styleHints().colorScheme()` (`Qt.ColorScheme.Dark` means
+    dark) and listen to `colorSchemeChanged` to react automatically when the
+    system switches. Some Linux desktops (e.g. GNOME, XFCE) may always report
+    `Light`, so keep a `QPalette` fallback that compares the brightness of
+    `Window` and `WindowText`; the palette role check is often more reliable
+    there.
+  - There is no official unified Qt API for "is a desktop Qt theme
+    configured"; handle desktops individually. The generic hint is the
+    `QT_QPA_PLATFORMTHEME` environment variable (`gtk3`/`gtk2`/`kde` etc. means
+    a platform theme plugin is selected, but cannot distinguish the actual
+    theme content). On KDE Plasma read `kdeglobals` under
+    `QStandardPaths.ConfigLocation` with `QSettings` `IniFormat`
+    (`[General] ColorScheme`; values containing `Dark` usually mean a dark
+    theme), or query `org.kde.GlobalSettings.readEntry` over D-Bus. On GNOME
+    read the `org.gnome.desktop.interface` `color-scheme` property over D-Bus
+    (`prefer-dark` means dark).
+  - Only use a detected explicit desktop theme configuration to fine-tune
+    colours; otherwise use the built-in dark/light stylesheets. In all cases
+    the application should still follow the light/dark value from
+    `colorScheme()`.
+  - Edge case: a machine may have both Qt and GTK theme configurations
+    installed, and `QT_QPA_PLATFORMTHEME` may point to a GTK plugin (the Qt app
+    then uses the GTK theme appearance). In that setup "a desktop Qt theme is
+    configured" is false, yet the app must still respond to dark mode
+    correctly.
+- [ ] Keyboard navigation, drag-and-drop import
 
 Common acceptance criteria: no abnormal exit; empty state without WBFS
 hardware; confirmations and failure messages for write operations; no QThread
@@ -537,7 +566,27 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
       `recursos/glade/`、`po/` 与旧 `debian/` 树均已删除
       （`docs/REFACTOR-PLAN.md` 阶段 5）
 - [x] 命令行随 GTK 前端一起退役（不再计划 CLI，所有操作都在 Qt 窗口内完成）
-- [ ] 深色主题、键盘导航、拖放导入
+- [ ] **应用样式/深色模式适配**：始终跟随系统深浅色，在内置的浅色/深色两套
+      样式表之间切换；不要把“是否检测到 Qt 桌面主题”作为启用自定义样式的前提。
+  - 深色检测优先使用 Qt 6.5+ 的
+    `QGuiApplication.styleHints().colorScheme()`（`Qt.ColorScheme.Dark` 即深色），
+    并监听 `colorSchemeChanged` 信号，在系统切换深浅色时自动响应。注意部分 Linux
+    桌面（如 GNOME、XFCE）可能始终返回 `Light`，旧的 `QPalette` 颜色角色检测法
+    反而更有效，因此应保留基于 `QPalette` 的兜底判断（比较 `Window` 与
+    `WindowText` 的亮度关系）。
+  - “桌面是否配置了 Qt 主题”没有 Qt 官方统一接口，需分桌面处理：通用辅助信号是
+    环境变量 `QT_QPA_PLATFORMTHEME`（`gtk3`/`gtk2`/`kde` 等表示已指定平台主题
+    插件，但无法区分具体主题内容）；KDE Plasma 读取 `kdeglobals`
+    （`QStandardPaths.ConfigLocation` 下，`QSettings` `IniFormat`，
+    `[General] ColorScheme`，含 `Dark` 通常为深色主题，也可经 D-Bus
+    `org.kde.GlobalSettings.readEntry`）；GNOME 通过 D-Bus 读取
+    `org.gnome.desktop.interface` 的 `color-scheme` 属性，`prefer-dark` 为深色。
+  - 仅在检测到明确的桌面主题配置时才用该配置微调颜色，否则使用内置的深/浅两套
+    样式表；无论是否检测到桌面主题，都应始终让应用跟随 `colorScheme()` 的深浅值。
+  - 边界提醒：一台机器可能同时安装 Qt 与 GTK 主题配置，
+    `QT_QPA_PLATFORMTHEME` 也可能指向 GTK 插件（Qt 应用使用 GTK 主题外观）；
+    此时“桌面配置了 Qt 主题”并不成立，但应用仍应正确响应深色模式。
+- [ ] 键盘导航、拖放导入
 
 验收通用标准：无异常退出；无 WBFS 硬件时显示空状态；写操作有确认与失败提示；
 线程结束后无 QThread 警告；`compileall` 与冒烟脚本通过。
