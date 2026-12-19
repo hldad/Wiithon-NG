@@ -19,7 +19,6 @@ import time
 
 import pytest
 
-from wiithon_ng.core import config
 from wiithon_ng import repository
 from wiithon_ng.repository import PartitionInfo
 from wiithon_ng.tasks import run_command
@@ -129,7 +128,7 @@ def _blocking_helper(fake_tool, tmp_path):
 
 
 def test_an_unset_cancel_event_keeps_the_normal_path(fake_tool, monkeypatch):
-    monkeypatch.setattr(config, 'WBFS_APP', fake_tool('sys.exit(0)\n'))
+    monkeypatch.setenv('WIITHON_NG_WWT', fake_tool('sys.exit(0)\n'))
     juego = _seed()
 
     resultado = repository.rename_title(
@@ -147,7 +146,7 @@ def test_an_unset_cancel_event_keeps_the_normal_path(fake_tool, monkeypatch):
 def test_cancel_before_start_never_runs_the_helper(
         action, fake_tool, monkeypatch, tmp_path):
     marca = tmp_path / 'ran'
-    monkeypatch.setattr(config, 'WBFS_APP', fake_tool(
+    monkeypatch.setenv('WIITHON_NG_WWT', fake_tool(
         'open(%r, "w").close()\n' % str(marca)))
     target = _target(action)
     cancel = threading.Event()
@@ -169,7 +168,7 @@ def test_cancel_before_start_never_runs_the_helper(
 def test_cancel_stops_the_helper_and_rolls_back(
         action, fake_tool, monkeypatch, tmp_path):
     helper, pidfile, terminado = _blocking_helper(fake_tool, tmp_path)
-    monkeypatch.setattr(config, 'WBFS_APP', helper)
+    monkeypatch.setenv('WIITHON_NG_WWT', helper)
     target = _target(action)
     cancel = threading.Event()
 
@@ -196,9 +195,9 @@ def test_cancel_stops_the_helper_and_rolls_back(
 
 def test_helper_failure_rolls_back_and_releases_the_lock(
         fake_tool, monkeypatch):
-    monkeypatch.setattr(config, 'WBFS_APP', fake_tool(
+    monkeypatch.setenv('WIITHON_NG_WWT', fake_tool(
         'print("disk full", flush=True)\n'
-        'sys.exit(2)\n'))
+        'sys.exit(19)\n'))
     juego = _seed()
 
     with pytest.raises(repository.RepositoryError) as error:

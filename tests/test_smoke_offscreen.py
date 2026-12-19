@@ -39,9 +39,9 @@ def _run_refresh(qapp, window):
 
 
 def test_main_window_offscreen_empty_library(
-        qapp, empty_library, detector_factory, wrapper_factory, monkeypatch):
+        qapp, empty_library, detector_factory, wwt_factory, monkeypatch):
     monkeypatch.setattr(config, 'DETECTOR_WBFS', detector_factory())
-    monkeypatch.setattr(config, 'WBFS_APP', wrapper_factory({}))
+    monkeypatch.setenv('WIITHON_NG_WWT', wwt_factory({}))
     apply_theme(qapp)
 
     window = MainWindow()
@@ -86,15 +86,15 @@ def test_refresh_failure_keeps_current_rows_and_reports_the_error(
 
 
 def test_main_window_offscreen_lists_detected_games(
-        qapp, empty_library, detector_factory, wrapper_factory, monkeypatch):
+        qapp, empty_library, detector_factory, wwt_factory, monkeypatch):
     detector = detector_factory(
         '/dev/sdb1;@;wbfs;@;3.0G;@;7.0G;@;10.0G;@;Samsung;@;')
-    wrapper = wrapper_factory({'/dev/sdb1': [
+    herramienta = wwt_factory({'/dev/sdb1': [
         'GAME01;@;Wii Sports;@;1.500000',
         'GAME02;@;Mario Kart Wii;@;2.250000',
     ]})
     monkeypatch.setattr(config, 'DETECTOR_WBFS', detector)
-    monkeypatch.setattr(config, 'WBFS_APP', wrapper)
+    monkeypatch.setenv('WIITHON_NG_WWT', herramienta)
     apply_theme(qapp)
 
     window = MainWindow()

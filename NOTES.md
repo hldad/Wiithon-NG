@@ -494,3 +494,58 @@
   深色模式切换（GNOME/KDE/GTK 平台主题）未在本环境执行；`pyside6-lupdate`
   仍保留一条历史 `vanished` 条目（`One URL per line...`），不影响
   `.qm`/测试。
+
+### `feat(tools): migrate native helpers to wwt/wit/wdf/bsdtar` 审查
+
+- **Scope:** Replace the bundled helper ABI with the system Wiimms tools and
+  libarchive while keeping the Python business logic and the UI:
+  new `wiithon_ng/toolchain.py` (discovery, capability check, diagnostics,
+  parsers, exit-code table, argv builders); `tasks.py` builds one or two
+  commands per job (`CLONE` = extract WDF + add) and treats exit codes 1..3 as
+  finished jobs; `repository.py` resolves `wwt`/`wit` per call, maps failures
+  through `toolchain.describe_exit` and keeps `RepositoryCancelled`; FAT32
+  `wbfs/` writes and conversions use `wit copy` with an explicit output path;
+  `archive.py` gains a `bsdtar` backend with `unrar`/7z as explicit fallbacks;
+  `scripts/wiithon_autodetectar.sh` speaks `wwt`; tests use
+  `WIITHON_NG_WWT/WIT/WDF/BSDTAR` fakes (autouse isolation fixture) and a new
+  `tests/test_toolchain.py`. `packaging/` and the vendored C sources are
+  untouched.
+- **范围：** 用系统 Wiimms 工具与 libarchive 替换内置 helper ABI，保留 Python
+  业务逻辑与界面：新增 `wiithon_ng/toolchain.py`（发现、能力检查、诊断、解析、
+  退出码表、argv 构造）；`tasks.py` 每个任务构造一或两条命令（`CLONE` = 提取
+  WDF + 添加），退出码 1..3 视为完成；`repository.py` 每次调用解析
+  `wwt`/`wit`，用 `toolchain.describe_exit` 映射失败并保留
+  `RepositoryCancelled`；FAT32 `wbfs/` 写入与转换改用带显式输出名的
+  `wit copy`；`archive.py` 新增 `bsdtar` 后端，`unrar`/7z 作为显式回退；
+  `scripts/wiithon_autodetectar.sh` 改用 `wwt`；测试通过
+  `WIITHON_NG_WWT/WIT/WDF/BSDTAR` 假工具（autouse 隔离夹具）并新增
+  `tests/test_toolchain.py`。`packaging/` 与 vendored C 源码未改动。
+- **发现：**
+  - `wiithon_ng/tasks.py:968` `_execute` 的多步计划若返回空序列会引用未赋值的
+    `result`；当前所有 builder 恒返回 1 或 2 条命令，故未加分支，避免无意义
+    的防御代码。
+  - `wiithon_ng/repository.py:788` 分区列表改用 `wwt -H -l ls`；`wwt` 缺失或
+    失败时保持“不清空游戏、只更新空间”的既有行为，由
+    `tests/test_repository_sync.py` 的失败用例覆盖。
+  - `wiithon_ng/repository.py:3625` 转换现在由 Python 创建 `d2` 布局的游戏
+    目录（`wit copy` 不创建显式输出名的父目录），失败/取消时沿用
+    `_discard_partial_output` 清理，语义与旧 `wbfs_file` 一致。
+  - `wiithon_ng/toolchain.py:725` 的 `format_command` 要求显式 `force=True`，
+    拒绝相对路径、`/dev` 特殊节点与不存在的非设备文件；界面二次确认保持
+    不变（`format_partition` 固定传 `force=True`）。
+  - `wiithon_ng/toolchain.py:597` 列表解析兼容 `wwt` 长格式与旧 wrapper 的
+    `id;@;title;@;size`，并把“只有地区码没有标题”的行丢弃；地区为大写 2-4
+    字母的启发式已在注释中说明。
+  - `wiithon_ng/archive.py:137` 按可执行文件名判定 `bsdtar`/`unrar`/7z 家族
+    （`tar` 归入 libarchive），自定义命名需遵循该约定。
+  - 保留项：`config.WBFS_APP/WBFS_FILE/WDF_TO_ISO/ISO_TO_WDF` 仍定义给打包
+    脚本与 `tests/test_core_paths.py` 使用，应用代码已不再读取。
+- **验证：** `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` 为
+  **779 passed, 1 skipped**（跳过项为无 `makepkg` 的 `.SRCINFO` 检查）；
+  `python3 -m compileall -q wiithon_ng wiithon_ng.py`、`bash -n
+  scripts/wiithon_autodetectar.sh`、`git diff --check` 均通过；无头启动冒烟
+  由 `tests/test_smoke_offscreen.py` 覆盖。
+- **未解决/未验证：** 本环境没有 `wwt`/`wit`/`wdf`/`bsdtar`，未执行真实工具
+  集成测试；格式化与真机 WBFS/FAT32 写操作仍需按
+  `docs/ACCEPTANCE-hardware.md` 人工验收。`packaging/`、`README` 的安装说明
+  与 vendored C 目录的清理留给后续打包任务。

@@ -19,7 +19,6 @@ import pytest
 
 pytest.importorskip('PySide6', reason='PySide6 is not installed')
 
-from wiithon_ng.core import config  # noqa: E402
 from PySide6.QtWidgets import (  # noqa: E402
     QFileDialog, QInputDialog, QMessageBox,
 )
@@ -449,7 +448,7 @@ def test_add_reports_progress_and_refreshes(make_window, qapp, refresh_mock,
         "    time.sleep(0.2)\n"
         "    print('100%', flush=True)\n"
         "sys.exit(0)\n"))
-    monkeypatch.setattr(config, 'WBFS_APP', herramienta)
+    monkeypatch.setenv('WIITHON_NG_WWT', herramienta)
 
     window = make_window()
     select_partition(window, 1)
@@ -485,7 +484,7 @@ def test_add_can_be_cancelled(make_window, qapp, refresh_mock, tmp_path,
         "    print('10%', flush=True)\n"
         "    time.sleep(5)\n"
         "sys.exit(0)\n"))
-    monkeypatch.setattr(config, 'WBFS_APP', herramienta)
+    monkeypatch.setenv('WIITHON_NG_WWT', herramienta)
 
     window = make_window()
     select_partition(window, 1)
@@ -516,8 +515,8 @@ def test_add_failure_is_reported(make_window, qapp, refresh_mock, tmp_path,
     herramienta = fake_helper(tmp_path, (
         "if 'add' in sys.argv:\n"
         "    print('error: disk full', flush=True)\n"
-        "    sys.exit(1)\n"))
-    monkeypatch.setattr(config, 'WBFS_APP', herramienta)
+        "    sys.exit(19)\n"))
+    monkeypatch.setenv('WIITHON_NG_WWT', herramienta)
 
     window = make_window()
     select_partition(window, 1)
@@ -568,9 +567,10 @@ def test_extract_creates_the_file_and_refreshes(make_window, qapp,
     helper = fake_helper(
         tmp_path,
         "if 'extract' in sys.argv:\n"
-        "    open(%r, 'w').close()\n"
+        "    destino = sys.argv[sys.argv.index('-D') + 1]\n"
+        "    open(os.path.join(destino, %r), 'w').close()\n"
         "sys.exit(0)\n" % os.path.basename(salida))
-    monkeypatch.setattr(config, 'WBFS_APP', helper)
+    monkeypatch.setenv('WIITHON_NG_WWT', helper)
 
     window = make_window()
     assert window._selected_game().idgame == GAMES[0].idgame

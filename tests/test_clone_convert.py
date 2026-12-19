@@ -3,11 +3,11 @@
 
 '''Task-layer tests for 1:1 clones and ISO/WBFS/WDF conversions.
 
-The bundled tools cannot run without hardware/``make compile``, so the write
-helpers are driven against fake helpers: what matters here is the argument
-layout, the pre-checks (partition type, duplicate IDGAME, free space, existing
-output, missing tool), progress and cancellation, and the library rows the
-clone leaves behind.
+The system tools cannot run without hardware, so the write helpers are driven
+against fake ``wwt``/``wit`` executables: what matters here is the command line,
+the pre-checks (partition type, duplicate IDGAME, free space, existing output,
+missing tool), progress and cancellation, and the library rows the clone leaves
+behind.
 '''
 
 import os
@@ -16,7 +16,6 @@ import time
 
 import pytest
 
-from wiithon_ng.core import config
 from wiithon_ng import repository, tasks
 from wiithon_ng.progress import parse_progress
 from wiithon_ng.tasks import (
@@ -26,6 +25,8 @@ from wiithon_ng.tasks import (
 )
 from wiithon_ng.core.wiitdb_schema import Juego, Particion
 
+import wbfs_stub
+
 SOURCE = '/dev/source1'
 TARGET = '/dev/target1'
 IDGAME = 'RABC12'
@@ -33,11 +34,10 @@ TITLE = 'My Game'
 GAME = repository.GameInfo(IDGAME, TITLE, 2.0, SOURCE)
 
 TOOLCHAIN = Toolchain(
-    wbfs_app='/tools/wiithon_wrapper',
-    wbfs_file='/tools/wiithon_wbfs_file',
-    wwt='/tools/wiithon_wwt',
-    wdf_to_iso='/tools/wiithon_wdf2iso',
-    iso_to_wdf='/tools/wiithon_iso2wdf',
+    wwt='/tools/wwt',
+    wit='/tools/wit',
+    wdf='/tools/wdf',
+    bsdtar='/tools/bsdtar',
 )
 
 
@@ -124,15 +124,15 @@ def _assert_lock_released():
 
 
 @pytest.fixture()
-def herramientas(monkeypatch, tmp_path):
-    '''Point every bundled helper at an executable stub.'''
+def herramientas(install_tools, tmp_path):
+    '''Install a no-op ``wwt`` and ``wit`` so the pre-checks see both tools.'''
     rutas = {}
-    for atributo in ('WBFS_APP', 'WBFS_FILE', 'ISO_TO_WDF', 'WDF_TO_ISO'):
-        ruta = tmp_path / ('tool_%s.sh' % atributo.lower())
+    for nombre in ('wwt', 'wit'):
+        ruta = tmp_path / ('tool_%s.py' % nombre)
         ruta.write_text('#!/bin/sh\nexit 0\n')
         ruta.chmod(0o755)
-        monkeypatch.setattr(config, atributo, str(ruta))
-        rutas[atributo] = str(ruta)
+        rutas[nombre] = str(ruta)
+    install_tools(**rutas)
     return rutas
 
 
@@ -142,6 +142,24 @@ def destino_seguro(monkeypatch):
     monkeypatch.setattr(repository, '_filesystem_of', lambda _path: 'ext4')
     monkeypatch.setattr(repository, '_free_bytes',
                         lambda _path: 64 * 1024 ** 3)
+
+
+def _wit_fake(fake_tool, nombre='fake_wit.py'):
+    '''``wit copy`` stand-in that writes the requested output file.
+
+    ``-d <path>`` receives the full output name; the fake creates the parent
+    folder (Python does that too) and writes the payload passed through
+    ``FAKE_WIT_PAYLOAD``.
+    '''
+    return fake_tool(
+        "args = sys.argv[1:]\n"
+        "destino = args[args.index('-d') + 1]\n"
+        "carpeta = os.path.dirname(destino)\n"
+        "if carpeta:\n"
+        "    os.makedirs(carpeta, exist_ok=True)\n"
+        "open(destino, 'wb').write(os.environ.get('FAKE_WIT_PAYLOAD', 'wdf'"
+        ").encode())\n"
+        "print('50;@;0;@;0;@;0', flush=True)\n", name=nombre)
 
 
 # -------------------------------------------------------------- clone checks
@@ -236,42 +254,47 @@ def test_clone_target_warns_when_the_size_is_unknown():
 
 # ----------------------------------------------------------- clone execution
 
-def test_clone_game_runs_the_wrapper_and_refreshes_the_target(
+def test_clone_game_extracts_a_wdf_and_adds_it_to_the_target(
         fake_tool, monkeypatch, tmp_path):
     _seed_library()
-    registro = tmp_path / 'argv'
-    herramienta = fake_tool(
-        "if 'clonar' in sys.argv:\n"
-        "    open(%r, 'w').write('\\n'.join(sys.argv[1:]))\n"
-        "    print('50;@;0;@;0;@;0', flush=True)\n"
-        "    print('FIN;@;0;@;0;@;0', flush=True)\n"
-        "elif 'ls' in sys.argv:\n"
-        "    print('RABC12;@;My Game;@;2.0')\n" % str(registro))
-    monkeypatch.setattr(config, 'WBFS_APP', herramienta)
+    bitacora = tmp_path / 'argv'
+    wbfs_stub.install(
+        fake_tool, monkeypatch, tmp_path / 'state.json',
+        {SOURCE: [(IDGAME, TITLE, 2.0)]})
+    monkeypatch.setenv(wbfs_stub.LOG_ENV, str(bitacora))
     progreso = []
 
     resultado = repository.clone_game(
         GAME, TARGET, on_progress=progreso.append)
 
-    assert registro.read_text().splitlines() == [
-        '-p', SOURCE, 'clonar', IDGAME, TARGET]
+    ordenes = bitacora.read_text().splitlines()
+    # Two commands for the clone plus the target refresh (list + space).
+    assert len(ordenes) >= 2
+    assert ordenes[0].split()[:2] == ['-p', SOURCE]
+    assert 'extract' in ordenes[0].split()
+    assert '--wdf' in ordenes[0].split()
+    assert ordenes[1].split()[:2] == ['-p', TARGET]
+    assert 'add' in ordenes[1].split()
     assert resultado.game.idgame == IDGAME
     assert resultado.game.device == TARGET
     assert resultado.source_device == SOURCE
     assert resultado.target_device == TARGET
     assert resultado.refresh_device == TARGET
-    assert [valor.percent for valor in progreso] == [50.0, 100.0]
+    assert [valor.percent for valor in progreso][:2] == [10.0, 100.0]
+    assert progreso[-1].percent == 100.0
     assert [(j.idgame, j.device) for j in repository.load_games(TARGET)] == [
         (IDGAME, TARGET)]
     assert [j.idgame for j in repository.load_games(SOURCE)] == [IDGAME]
     _assert_lock_released()
+    # The intermediate WDF folder is always removed.
+    assert not list(tmp_path.glob('wiithon-ng-clone-*'))
 
 
-def test_clone_cancel_before_start_never_runs_the_helper(
-        fake_tool, monkeypatch, tmp_path):
+def test_clone_cancel_before_start_never_runs_the_tool(fake_tool, monkeypatch,
+                                                       tmp_path):
     _seed_library()
     marca = tmp_path / 'ran'
-    monkeypatch.setattr(config, 'WBFS_APP', fake_tool(
+    monkeypatch.setenv('WIITHON_NG_WWT', fake_tool(
         'open(%r, "w").close()\n' % str(marca)))
     cancel = threading.Event()
     cancel.set()
@@ -285,17 +308,15 @@ def test_clone_cancel_before_start_never_runs_the_helper(
     _assert_lock_released()
 
 
-def test_clone_cancel_stops_the_helper_and_rolls_back(
-        fake_tool, monkeypatch, tmp_path):
+def test_clone_cancel_stops_the_tool_and_rolls_back(fake_tool, monkeypatch,
+                                                    tmp_path):
     _seed_library()
     pidfile = tmp_path / 'pid'
     terminado = tmp_path / 'finished'
-    monkeypatch.setattr(config, 'WBFS_APP', fake_tool(
-        "if 'clonar' in sys.argv:\n"
-        "    open(%r, 'w').write(str(os.getpid()))\n"
-        "    time.sleep(30)\n"
-        "    open(%r, 'w').close()\n"
-        % (str(pidfile), str(terminado))))
+    wbfs_stub.install(fake_tool, monkeypatch, tmp_path / 'state.json',
+                      {SOURCE: [(IDGAME, TITLE, 2.0)]})
+    monkeypatch.setenv('FAKE_WBFS_CLONE_PID', str(pidfile))
+    monkeypatch.setenv('FAKE_WBFS_CLONE_SLEEP', '30')
     cancel = threading.Event()
     errores = []
 
@@ -323,32 +344,31 @@ def test_clone_cancel_stops_the_helper_and_rolls_back(
     _assert_lock_released()
 
 
-def test_clone_failure_is_reported_and_rolls_back(fake_tool, monkeypatch):
+def test_clone_failure_is_reported_and_rolls_back(fake_tool, monkeypatch,
+                                                  tmp_path):
     _seed_library()
-    monkeypatch.setattr(config, 'WBFS_APP', fake_tool(
-        "if 'clonar' in sys.argv:\n"
-        "    print('target is read-only', flush=True)\n"
-        "    sys.exit(2)\n"))
+    wbfs_stub.install(fake_tool, monkeypatch, tmp_path / 'state.json',
+                      {SOURCE: [(IDGAME, TITLE, 2.0)]})
+    monkeypatch.setenv('FAKE_WBFS_FAIL', IDGAME)
 
     with pytest.raises(repository.RepositoryError) as error:
         repository.clone_game(GAME, TARGET)
 
     assert not isinstance(error.value, repository.RepositoryCancelled)
-    assert 'target is read-only' in str(error.value)
+    assert 'could not write disc' in str(error.value)
     assert repository.load_games(TARGET) == []
     assert [j.idgame for j in repository.load_games(SOURCE)] == [IDGAME]
     _assert_lock_released()
 
 
-def test_clone_reports_a_missing_wrapper(monkeypatch, tmp_path):
+def test_clone_reports_a_missing_wwt(install_tools, tmp_path):
     _seed_library()
-    monkeypatch.setattr(config, 'WBFS_APP',
-                        str(tmp_path / 'wiithon_wrapper'))
+    install_tools(wwt=str(tmp_path / 'no-wwt'))
 
     with pytest.raises(repository.RepositoryError) as error:
         repository.clone_game(GAME, TARGET)
 
-    assert 'wiithon_wrapper' in str(error.value)
+    assert 'wwt' in str(error.value)
     assert 'not available' in str(error.value)
     assert repository.load_games(TARGET) == []
 
@@ -475,10 +495,9 @@ def test_convert_target_requires_an_existing_folder(tmp_path, herramientas,
     assert 'Destination folder does not exist' in objetivo.message
 
 
-def test_convert_target_reports_a_missing_iso2wdf(tmp_path, herramientas,
-                                                  destino_seguro, monkeypatch):
-    monkeypatch.setattr(config, 'ISO_TO_WDF',
-                        str(tmp_path / 'wiithon_iso2wdf'))
+def test_convert_target_reports_a_missing_wit(tmp_path, install_tools,
+                                              destino_seguro):
+    install_tools(wit=str(tmp_path / 'no-wit'))
     iso = _iso(tmp_path)
     salida = tmp_path / 'out'
     salida.mkdir()
@@ -486,7 +505,7 @@ def test_convert_target_reports_a_missing_iso2wdf(tmp_path, herramientas,
     objetivo = repository.convert_target(str(iso), 'wdf', str(salida))
 
     assert objetivo.ok is False
-    assert 'wiithon_iso2wdf' in objetivo.message
+    assert 'wit' in objetivo.message
     assert 'not available' in objetivo.message
 
     with pytest.raises(repository.RepositoryError) as error:
@@ -497,18 +516,14 @@ def test_convert_target_reports_a_missing_iso2wdf(tmp_path, herramientas,
 # -------------------------------------------------------- convert execution
 
 def test_convert_iso_to_wdf_creates_the_file(fake_tool, monkeypatch,
-                                             tmp_path, herramientas,
+                                             tmp_path, install_tools,
                                              destino_seguro):
     iso = _iso(tmp_path)
     salida = tmp_path / 'out'
     salida.mkdir()
-    registro = tmp_path / 'argv'
     esperado = os.path.join(str(salida), 'game.wdf')
-    monkeypatch.setattr(config, 'ISO_TO_WDF', fake_tool(
-        "open(%r, 'w').write('\\n'.join(sys.argv[1:]))\n"
-        "destino = sys.argv[sys.argv.index('-d') + 1]\n"
-        "open(destino, 'wb').write(b'wdf')\n"
-        "print('50;@;0;@;0;@;0', flush=True)\n" % str(registro)))
+    herramienta = _wit_fake(fake_tool)
+    install_tools(wit=herramienta)
     progreso = []
 
     resultado = repository.convert_image(
@@ -516,27 +531,19 @@ def test_convert_iso_to_wdf_creates_the_file(fake_tool, monkeypatch,
 
     assert resultado.path == esperado
     assert resultado.target_format == 'wdf'
-    assert resultado.size_bytes == 3
     assert open(esperado, 'rb').read() == b'wdf'
-    assert registro.read_text().splitlines() == [
-        '-oP', str(iso), '-d', esperado]
     assert [valor.percent for valor in progreso] == [50.0]
     _assert_lock_released()
 
 
 def test_convert_wbfs_to_iso_creates_the_preselected_name(
-        fake_tool, monkeypatch, tmp_path, herramientas, destino_seguro):
+        fake_tool, monkeypatch, tmp_path, install_tools, destino_seguro):
     wbfs = _wbfs(tmp_path)
     salida = tmp_path / 'out'
     salida.mkdir()
     esperado = repository.convert_output_path(str(wbfs), 'iso', str(salida))
-    carpeta = os.path.dirname(esperado)
-    nombre = os.path.basename(esperado)
-    monkeypatch.setattr(config, 'WBFS_FILE', fake_tool(
-        "carpeta, nombre = %r, %r\n"
-        "os.makedirs(carpeta, exist_ok=True)\n"
-        "open(os.path.join(carpeta, nombre), 'wb').write(b'iso')\n"
-        % (carpeta, nombre)))
+    monkeypatch.setenv('FAKE_WIT_PAYLOAD', 'iso')
+    install_tools(wit=_wit_fake(fake_tool))
 
     resultado = repository.convert_image(str(wbfs), 'iso', str(salida))
 
@@ -544,18 +551,33 @@ def test_convert_wbfs_to_iso_creates_the_preselected_name(
     assert open(esperado, 'rb').read() == b'iso'
 
 
+def test_convert_creates_the_folder_of_the_layout(fake_tool, tmp_path,
+                                                  install_tools,
+                                                  destino_seguro):
+    iso = _iso(tmp_path)
+    salida = tmp_path / 'out'
+    salida.mkdir()
+    esperado = repository.convert_output_path(str(iso), 'wbfs', str(salida))
+    install_tools(wit=_wit_fake(fake_tool))
+
+    resultado = repository.convert_image(str(iso), 'wbfs', str(salida))
+
+    assert resultado.path == esperado
+    assert os.path.isfile(esperado)
+
+
 def test_convert_failure_removes_the_partial_output(fake_tool, monkeypatch,
-                                                    tmp_path, herramientas,
+                                                    tmp_path, install_tools,
                                                     destino_seguro):
     iso = _iso(tmp_path)
     salida = tmp_path / 'out'
     salida.mkdir()
     esperado = os.path.join(str(salida), 'game.wdf')
-    monkeypatch.setattr(config, 'ISO_TO_WDF', fake_tool(
+    install_tools(wit=fake_tool(
         "destino = sys.argv[sys.argv.index('-d') + 1]\n"
         "open(destino, 'wb').write(b'part')\n"
         "print('conversion failed', flush=True)\n"
-        "sys.exit(1)\n"))
+        "sys.exit(19)\n"))
 
     with pytest.raises(repository.RepositoryError) as error:
         repository.convert_image(str(iso), 'wdf', str(salida))
@@ -565,14 +587,14 @@ def test_convert_failure_removes_the_partial_output(fake_tool, monkeypatch,
     _assert_lock_released()
 
 
-def test_convert_cancel_stops_the_helper(fake_tool, monkeypatch, tmp_path,
-                                         herramientas, destino_seguro):
+def test_convert_cancel_stops_the_tool(fake_tool, monkeypatch, tmp_path,
+                                       install_tools, destino_seguro):
     iso = _iso(tmp_path)
     salida = tmp_path / 'out'
     salida.mkdir()
     pidfile = tmp_path / 'pid'
     terminado = tmp_path / 'finished'
-    monkeypatch.setattr(config, 'ISO_TO_WDF', fake_tool(
+    install_tools(wit=fake_tool(
         "open(%r, 'w').write(str(os.getpid()))\n"
         "time.sleep(30)\n"
         "open(%r, 'w').close()\n" % (str(pidfile), str(terminado))))
@@ -612,8 +634,8 @@ def test_convert_task_can_request_overwrite():
         ('/tmp/game.wbfs', 'iso', '/tmp/out', True))
 
     assert invocacion == Invocation(
-        ('/tools/wiithon_wbfs_file', '-w', '/tmp/game.wbfs', 'convert',
-         '/tmp/out'))
+        ('/tools/wit', '-qP', '-o', 'copy', '/tmp/game.wbfs', '-d',
+         '/tmp/out/game.iso'), tool='wit')
 
 
 def test_convert_task_rejects_an_unknown_target_format():
@@ -631,34 +653,33 @@ def test_clone_task_locks_both_partitions_and_hints_the_target():
         .refresh_devices == ()
 
 
-def test_a_clone_holds_its_source_and_target(fake_tool, tmp_path):
-    registro = tmp_path / 'log'
-    herramienta = fake_tool(
-        "with open(%r, 'a') as f:\n"
-        "    f.write(('clone' if 'clonar' in sys.argv else 'list')"
-        " + '-start\\n')\n"
-        "time.sleep(0.2)\n"
-        "with open(%r, 'a') as f:\n"
-        "    f.write(('clone' if 'clonar' in sys.argv else 'list')"
-        " + '-end\\n')\n" % (str(registro), str(registro)))
-    toolchain = Toolchain(herramienta, herramienta, herramienta,
-                          herramienta, herramienta)
+def test_a_clone_holds_its_source_and_target(fake_tool, monkeypatch,
+                                             tmp_path):
+    bitacora = tmp_path / 'log'
+    wbfs_stub.install(fake_tool, monkeypatch, tmp_path / 'state.json',
+                      {SOURCE: [(IDGAME, TITLE, 2.0)], TARGET: []})
+    monkeypatch.setenv(wbfs_stub.LOG_ENV, str(bitacora))
+    herramienta = str(tmp_path / 'wiithon_ng_wbfs_stub.py')
+    toolchain = Toolchain(wwt=herramienta, wit=herramienta)
     manager = TaskManager(toolchain, max_workers=2)
 
     manager.submit(clone_task(SOURCE, IDGAME, TARGET))
     manager.submit(Task(JobKind.LIST, (SOURCE,)))
 
     assert manager.wait_for_idle(15)
-    assert registro.read_text().splitlines() == [
-        'clone-start', 'clone-end', 'list-start', 'list-end']
+    ordenes = bitacora.read_text().splitlines()
+    # The clone's two commands run back to back; the list job waits for the
+    # source lock, so it can only appear after the add.
+    assert [('extract' in orden, 'add' in orden, 'ls' in orden)
+            for orden in ordenes] == [
+        (True, False, False), (False, True, False), (False, False, True)]
     manager.shutdown()
 
 
 def test_a_task_with_a_missing_tool_fails_clearly(fake_tool, tmp_path):
     herramienta = fake_tool('sys.exit(0)\n')
-    ausente = str(tmp_path / 'wiithon_iso2wdf')
-    toolchain = Toolchain(herramienta, herramienta, herramienta,
-                          herramienta, ausente)
+    ausente = str(tmp_path / 'no-wit')
+    toolchain = Toolchain(wwt=herramienta, wit=ausente)
     manager = TaskManager(toolchain, max_workers=1)
     origen = _iso(tmp_path)
 
@@ -667,25 +688,26 @@ def test_a_task_with_a_missing_tool_fails_clearly(fake_tool, tmp_path):
 
     assert manager.wait_for_idle(10)
     assert tarea.status is TaskStatus.FAILED
-    assert 'wiithon_iso2wdf' in tarea.error
+    assert 'wit' in tarea.error
     assert 'not available' in tarea.error
     manager.shutdown()
 
 
-def test_tool_availability_covers_the_wdf_helpers(fake_tool, tmp_path):
-    assert tool_available('/nonexistent/wiithon_wwt') is False
-    assert tool_available(str(tmp_path / 'wiithon_wdf2iso')) is False
-    wwt = fake_tool('sys.exit(0)\n', name='wiithon_wwt')
+def test_tool_availability_covers_the_resolved_paths(fake_tool, tmp_path):
+    assert tool_available('/nonexistent/wwt') is False
+    assert tool_available(str(tmp_path / 'no-wit')) is False
+    wwt = fake_tool('sys.exit(0)\n', name='wwt')
     assert tool_available(wwt) is True
     assert require_tool(wwt) == wwt
 
     with pytest.raises(ToolUnavailable) as error:
-        require_tool(str(tmp_path / 'wiithon_wdf2iso'))
-    assert 'wiithon_wdf2iso' in str(error.value)
-    assert 'make compile' in str(error.value)
+        require_tool(str(tmp_path / 'no-wit'), tool='wit')
+    assert 'wit' in str(error.value)
+    assert 'not available' in str(error.value)
+    assert 'install' in str(error.value)
 
 
-def test_progress_parses_the_bundled_record():
+def test_progress_parses_the_tool_record():
     assert parse_progress('37;@;0;@;2;@;5').percent == 37.0
     assert parse_progress('FIN;@;0;@;0;@;0').percent == 100.0
     assert parse_progress('RABC12;@;My Game;@;2.0') is None

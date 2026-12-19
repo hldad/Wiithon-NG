@@ -17,7 +17,6 @@ import time
 
 import pytest
 
-from wiithon_ng.core import config
 import wbfs_stub
 from wiithon_ng import repository
 from wiithon_ng.tasks import JobKind, TaskManager, TaskStatus, Toolchain
@@ -50,13 +49,12 @@ def _seed(source_games, target_games=(), source_kind='wbfs',
 
 def _install(fake_tool, monkeypatch, tmp_path, source_games, target_games=()):
     return wbfs_stub.install(
-        fake_tool, monkeypatch, config, tmp_path / 'state.json',
+        fake_tool, monkeypatch, tmp_path / 'state.json',
         {SOURCE: list(source_games), TARGET: list(target_games)})
 
 
 def _toolchain(herramienta):
-    return Toolchain(herramienta, herramienta, herramienta, herramienta,
-                     herramienta)
+    return Toolchain(wwt=herramienta)
 
 
 def _wait_until(predicado, timeout=5.0):

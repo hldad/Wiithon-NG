@@ -106,10 +106,10 @@ def test_no_partition_detected_keeps_the_library(monkeypatch):
 
 
 def test_no_hardware_keeps_existing_library(
-        detector_factory, wrapper_factory, monkeypatch):
+        detector_factory, wwt_factory, monkeypatch, install_tools):
     _seed(repository, '/dev/sdb1', [('GAME01', 'Wii Sports', 1.5)])
     monkeypatch.setattr(config, 'DETECTOR_WBFS', detector_factory())
-    monkeypatch.setattr(config, 'WBFS_APP', wrapper_factory({}))
+    install_tools(wwt=wwt_factory({}))
 
     refreshed, partitions, games = repository.sync_library()
 
@@ -120,14 +120,14 @@ def test_no_hardware_keeps_existing_library(
 
 
 def test_wbfs_only_populates_library(
-        detector_factory, wrapper_factory, monkeypatch):
+        detector_factory, wwt_factory, monkeypatch, install_tools):
     detector = detector_factory('/dev/sdb1;@;wbfs;@;2.0G;@;8.0G;@;10.0G;@;Samsung;@;')
-    wrapper = wrapper_factory({'/dev/sdb1': [
+    herramienta = wwt_factory({'/dev/sdb1': [
         'GAME01;@;Wii Sports;@;1.500000',
         'GAME02;@;Mario Kart Wii;@;2.250000',
     ]})
     monkeypatch.setattr(config, 'DETECTOR_WBFS', detector)
-    monkeypatch.setattr(config, 'WBFS_APP', wrapper)
+    install_tools(wwt=herramienta)
 
     refreshed, partitions, games = repository.sync_library()
 
@@ -141,18 +141,46 @@ def test_wbfs_only_populates_library(
     assert all(g.device == '/dev/sdb1' for g in games)
 
 
+def test_wwt_long_listing_is_parsed_with_mib_sizes(
+        detector_factory, script_factory, monkeypatch, install_tools):
+    '''``wwt -H -l ls`` prints ``<ID6> <MiB> <region> <title>``.'''
+    detector = detector_factory('/dev/sdb1;@;wbfs;@;2.0G;@;8.0G;@;10.0G;@;Samsung;@;')
+    herramienta = script_factory('fake_wwt.py', '''
+        import sys
+        args = sys.argv[1:]
+        if "ls" in args:
+            print("GAME01 1536 EUR Wii Sports")
+            print("GAME02 2304 USA  Mario Kart Wii")
+        elif "df" in args:
+            print("10240  3072  30%  7168  2/2  /dev/sdb1")
+    ''')
+    monkeypatch.setattr(config, 'DETECTOR_WBFS', detector)
+    install_tools(wwt=herramienta)
+
+    refreshed, partitions, games = repository.sync_library()
+
+    assert refreshed is True
+    assert {g.title for g in games} == {'Wii Sports', 'Mario Kart Wii'}
+    assert {g.idgame: g.size_gb for g in games} == {
+        'GAME01': 1.5, 'GAME02': 2.25}
+    # The detector supplies the sizes; the wwt SPACE line is only a refresh.
+    assert partitions[0].used_gb == 2.0
+    assert partitions[0].free_gb == 8.0
+    assert partitions[0].total_gb == 10.0
+
+
 def test_fat32_and_wbfs_partitions_are_listed_separately(
-        detector_factory, wrapper_factory, monkeypatch):
+        detector_factory, wwt_factory, monkeypatch, install_tools):
     detector = detector_factory(
         '/dev/sdc1;@;fat32;@;1.0G;@;15.0G;@;16.0G;@;Kingston;@;',
         '/dev/sdb1;@;wbfs;@;3.0G;@;7.0G;@;10.0G;@;Samsung;@;',
     )
-    wrapper = wrapper_factory({
+    herramienta = wwt_factory({
         '/dev/sdc1': ['FAT001;@;Mario Kart Wii;@;2.000000'],
         '/dev/sdb1': ['WBFS01;@;Wii Fit;@;3.000000'],
     })
     monkeypatch.setattr(config, 'DETECTOR_WBFS', detector)
-    monkeypatch.setattr(config, 'WBFS_APP', wrapper)
+    install_tools(wwt=herramienta)
 
     refreshed, partitions, games = repository.sync_library()
 
@@ -383,12 +411,11 @@ def test_successful_fat32_scan_still_replaces_the_stored_games(
 
 
 def test_ls_failure_does_not_wipe_games(
-        detector_factory, wrapper_factory, monkeypatch):
+        detector_factory, wwt_factory, monkeypatch, install_tools):
     _seed(repository, '/dev/sdb1', [('GAME01', 'Wii Sports', 1.5)])
     detector = detector_factory('/dev/sdb1;@;wbfs;@;3.0G;@;7.0G;@;10.0G;@;Samsung;@;')
-    wrapper = wrapper_factory({}, failing=['/dev/sdb1'])
     monkeypatch.setattr(config, 'DETECTOR_WBFS', detector)
-    monkeypatch.setattr(config, 'WBFS_APP', wrapper)
+    install_tools(wwt=wwt_factory({}, failing=['/dev/sdb1']))
 
     refreshed, partitions, games = repository.sync_library()
 

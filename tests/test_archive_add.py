@@ -4,10 +4,11 @@
 '''Tests for unpacking RAR/7z archives and adding their images.
 
 A real archive is written as a ZIP and renamed ``.rar``; a small executable
-stand-in for ``unrar`` extracts it with ``zipfile``.  That keeps the tests
-independent from the non-free ``unrar`` binary while still exercising the real
+stand-in for the extractor unpacks it with ``zipfile``.  That keeps the tests
+independent from ``bsdtar``/``unrar`` binaries while still exercising the real
 tool detection, argument layout, temporary folder, progress and cancellation
-paths.
+paths.  The ``bsdtar`` backend (the default one) is covered explicitly at the
+end of the module.
 '''
 
 import os
@@ -127,7 +128,7 @@ def _alive(pid):
 def test_add_archive_unpacks_nested_images_and_adds_them(
         fake_tool, monkeypatch, tmp_path):
     _seed_partition()
-    wbfs_stub.install(fake_tool, monkeypatch, config, tmp_path / 'state.json')
+    wbfs_stub.install(fake_tool, monkeypatch, tmp_path / 'state.json')
     herramienta = _unrar_tool(fake_tool)
     rar = _zip_archive(tmp_path, (
         ('nested/game1.iso', _iso_bytes(IDGAME)),
@@ -212,8 +213,8 @@ def test_add_archive_reports_a_missing_tool(fake_tool, monkeypatch, tmp_path):
         repository.add_archive(DEVICE, rar)
 
     mensaje = str(error.value)
-    assert 'unrar' in mensaje
-    assert '7z' in mensaje
+    assert 'RAR/7z extractor was found' in mensaje
+    assert 'install' in mensaje
     assert repository.load_games(DEVICE) == []
 
 
@@ -298,7 +299,7 @@ def _blocking_wbfs_add(fake_tool, tmp_path):
         "if 'df' in args:\n"
         "    print('1.0G;@;8.0G;@;9.0G')\n"
         "    sys.exit(0)\n"
-        "if not any(item in args for item in ('add', 'add_wbfs', 'ADD')):\n"
+        "if not any(item in args for item in ('add',)):\n"
         "    sys.exit(0)\n"
         "with open(%r, 'a') as fichero:\n"
         "    fichero.write(os.path.basename(args[-1]) + '\\n')\n"
@@ -321,7 +322,7 @@ def test_wbfs_add_forwards_cancel_and_progress_to_the_write_command(
     _seed_existing_game(THIRD_IDGAME)
     herramienta, pidfile, release, finished, _calls = _blocking_wbfs_add(
         fake_tool, tmp_path)
-    monkeypatch.setattr(config, 'WBFS_APP', herramienta)
+    monkeypatch.setenv('WIITHON_NG_WWT', herramienta)
     imagen = tmp_path / 'game.iso'
     imagen.write_bytes(_iso_bytes(IDGAME))
     cancel = threading.Event()
@@ -441,7 +442,7 @@ def test_archive_cancel_during_wbfs_write_stops_later_images_and_cleans_up(
     _seed_existing_game(THIRD_IDGAME)
     herramienta, pidfile, release, finished, calls = _blocking_wbfs_add(
         fake_tool, tmp_path)
-    monkeypatch.setattr(config, 'WBFS_APP', herramienta)
+    monkeypatch.setenv('WIITHON_NG_WWT', herramienta)
     rar = _zip_archive(tmp_path, (
         ('game1.iso', _iso_bytes(IDGAME)),
         ('game2.iso', _iso_bytes(OTHER_IDGAME)),
@@ -450,8 +451,7 @@ def test_archive_cancel_during_wbfs_write_stops_later_images_and_cleans_up(
     temp_parent = tmp_path / 'tmp'
     tarea = repository.rar_add_task(
         DEVICE, rar, tool=extractor, temp_parent=str(temp_parent))
-    chain = Toolchain(herramienta, herramienta, herramienta, herramienta,
-                      herramienta)
+    chain = Toolchain(wwt=herramienta)
     manager = TaskManager(chain, max_workers=1)
     eventos = []
     manager.add_listener(eventos.append)
@@ -495,7 +495,7 @@ def test_rar_add_task_runs_in_the_queue_and_hints_the_target(
         fake_tool, monkeypatch, tmp_path):
     _seed_partition()
     herramienta_wbfs = wbfs_stub.install(
-        fake_tool, monkeypatch, config, tmp_path / 'state.json')
+        fake_tool, monkeypatch, tmp_path / 'state.json')
     herramienta_rar = _unrar_tool(fake_tool)
     rar = _zip_archive(tmp_path, (('game.iso', _iso_bytes(IDGAME)),))
     temp_parent = tmp_path / 'tmp'
@@ -508,9 +508,7 @@ def test_rar_add_task_runs_in_the_queue_and_hints_the_target(
     assert tarea.lock_devices == (DEVICE,)
     assert tarea.refresh_devices == (DEVICE,)
 
-    toolchain = Toolchain(herramienta_wbfs, herramienta_wbfs,
-                          herramienta_wbfs, herramienta_wbfs,
-                          herramienta_wbfs)
+    toolchain = Toolchain(wwt=herramienta_wbfs)
     manager = TaskManager(toolchain, max_workers=1)
     manager.submit(tarea)
 
@@ -522,3 +520,145 @@ def test_rar_add_task_runs_in_the_queue_and_hints_the_target(
         IDGAME]
     manager.shutdown()
     _assert_lock_released()
+
+
+# ----------------------------------------------------------- bsdtar backend
+#
+# ``bsdtar`` (libarchive) is the default extractor: it is packaged by every
+# distribution Wiithon-NG targets, while ``unrar``/7-Zip stay as explicit
+# alternatives.  Its command line differs from both: ``-tf`` lists and
+# ``-x -f <archive> -C <dir>`` unpacks.
+
+FAKE_BSDTAR = '''
+import zipfile
+
+args = sys.argv[1:]
+if '-tf' in args:
+    with zipfile.ZipFile(args[args.index('-tf') + 1]) as z:
+        print('\\n'.join(z.namelist()))
+    sys.exit(0)
+destino = args[args.index('-C') + 1]
+with zipfile.ZipFile(args[args.index('-f') + 1]) as z:
+    z.extractall(destino)
+print('50;@;0;@;0;@;0', flush=True)
+print('100;@;0;@;0;@;0', flush=True)
+'''
+
+
+def _bsdtar_tool(fake_tool, body=None):
+    '''Executable fake bsdtar plus the ArchiveTool wrapper pointing at it.'''
+    ruta = fake_tool(body or FAKE_BSDTAR, name='fake_bsdtar.py')
+    return archive.ArchiveTool(name='bsdtar', path=ruta, kind='bsdtar')
+
+
+def test_bsdtar_is_the_default_extractor(fake_tool, install_tools):
+    herramienta = _bsdtar_tool(fake_tool)
+    install_tools(bsdtar=herramienta.path)
+
+    herramientas = repository.archive_tools()
+
+    assert herramientas[0].kind == 'bsdtar'
+    assert archive.resolve_tool().kind == 'bsdtar'
+
+
+def test_bsdtar_uses_its_own_list_and_extract_syntax(fake_tool, tmp_path):
+    herramienta = _bsdtar_tool(fake_tool)
+    archivo = str(tmp_path / 'games.rar')
+
+    assert herramienta.list_command(archivo) == (
+        herramienta.path, '-tf', archivo)
+    assert herramienta.extract_command(archivo, '/tmp/out') == (
+        herramienta.path, '-x', '-f', archivo, '-C', '/tmp/out', '-p')
+
+
+def test_bsdtar_unpacks_the_images_and_removes_the_temp_folder(
+        fake_tool, monkeypatch, tmp_path):
+    _seed_partition()
+    wbfs_stub.install(fake_tool, monkeypatch, tmp_path / 'state.json')
+    herramienta = _bsdtar_tool(fake_tool)
+    rar = _zip_archive(tmp_path, (('nested/game1.iso', _iso_bytes(IDGAME)),))
+    temp_parent = tmp_path / 'tmp'
+
+    resultado = repository.add_archive(
+        DEVICE, rar, tool=herramienta, temp_parent=str(temp_parent))
+
+    assert resultado.ok is True
+    assert [juego.idgame for juego in repository.load_games(DEVICE)] == [
+        IDGAME]
+    assert list(temp_parent.iterdir()) == []
+
+
+def test_bsdtar_reports_a_password_protected_archive(fake_tool, tmp_path):
+    _seed_partition()
+    herramienta = _bsdtar_tool(fake_tool, (
+        "print('Passphrase required for game.iso', flush=True)\n"
+        "sys.exit(1)\n"))
+    rar = _zip_archive(tmp_path, (('game.iso', _iso_bytes(IDGAME)),))
+
+    resultado = repository.add_archive(DEVICE, rar, tool=herramienta)
+
+    assert resultado.ok is False
+    assert 'password protected' in resultado.message
+    assert repository.load_games(DEVICE) == []
+
+
+def test_bsdtar_reports_a_damaged_archive(fake_tool, tmp_path):
+    _seed_partition()
+    herramienta = _bsdtar_tool(fake_tool, (
+        "print('Unrecognized archive format', flush=True)\n"
+        "sys.exit(1)\n"))
+    rar = _zip_archive(tmp_path, (('game.iso', _iso_bytes(IDGAME)),))
+
+    resultado = repository.add_archive(DEVICE, rar, tool=herramienta)
+
+    assert resultado.ok is False
+    assert 'damaged' in resultado.message
+    assert 'Unrecognized archive format' in resultado.message
+    assert repository.load_games(DEVICE) == []
+
+
+def test_bsdtar_cancel_stops_the_tool_and_cleans_up(fake_tool, tmp_path):
+    _seed_partition()
+    pidfile = tmp_path / 'pid'
+    herramienta = _bsdtar_tool(fake_tool, (
+        "open(%r, 'w').write(str(os.getpid()))\n"
+        "time.sleep(30)\n" % str(pidfile)))
+    rar = _zip_archive(tmp_path, (('game.iso', _iso_bytes(IDGAME)),))
+    temp_parent = tmp_path / 'tmp'
+    cancel = threading.Event()
+    resultados = []
+
+    def _descomprimir():
+        try:
+            resultados.append(repository.add_archive(
+                DEVICE, rar, tool=herramienta, cancel_event=cancel,
+                temp_parent=str(temp_parent)))
+        except BaseException as error:  # noqa: BLE001 - asserted below
+            resultados.append(error)
+
+    hilo = threading.Thread(target=_descomprimir, daemon=True)
+    hilo.start()
+    assert _wait_until(
+        lambda: pidfile.exists() and pidfile.read_text().strip().isdigit())
+    pid = int(pidfile.read_text())
+
+    cancel.set()
+    hilo.join(15)
+
+    assert not hilo.is_alive()
+    assert isinstance(resultados[0], repository.ArchiveAddResult)
+    assert resultados[0].cancelled is True
+    assert _wait_until(lambda: not _alive(pid))
+    assert list(temp_parent.iterdir()) == []
+    assert repository.load_games(DEVICE) == []
+
+
+def test_unrar_stays_an_explicit_alternative(fake_tool, install_tools):
+    '''A caller that passes an unrar tool still gets the unrar syntax.'''
+    install_tools(bsdtar=_bsdtar_tool(fake_tool).path)
+    alternativa = _unrar_tool(fake_tool)
+
+    resuelto = archive.resolve_tool(alternativa)
+
+    assert resuelto.kind == 'unrar'
+    assert archive.available_tools(alternativa)[0].kind == 'unrar'

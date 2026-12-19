@@ -30,7 +30,7 @@ there (rename, delete, extract, clone, covers, metadata).
 | Path | Purpose |
 | --- | --- |
 | `wiithon_ng.py` | PySide6 entry point; calls `wiithon_ng.app.main()`. |
-| `wiithon_ng/` | Qt shell: `app.py`, `main_window.py`, `models.py`, `repository.py`, `tasks.py`, `task_qt.py`, `device.py`, `progress.py`, `covers.py`, `cover_ui.py`, `archive.py`, `wiitdb_import.py`, `wiitdb_ui.py`, `settings_dialog.py`, `theme.py`, `i18n.py`, `translations/`. |
+| `wiithon_ng/` | Qt shell: `app.py`, `main_window.py`, `models.py`, `repository.py`, `tasks.py`, `task_qt.py`, `toolchain.py`, `device.py`, `progress.py`, `covers.py`, `cover_ui.py`, `archive.py`, `wiitdb_import.py`, `wiitdb_ui.py`, `settings_dialog.py`, `theme.py`, `i18n.py`, `translations/`. |
 | `wiithon_ng/core/` | Shared, GTK-free business layer: `config.py`, `xdg_paths.py`, `util.py`, `wiitdb_schema.py`, plus `paths.py` for resource-root/version resolution. Import these as `wiithon_ng.core.*`; no root-level compatibility modules are provided. |
 | `scripts/` | Detection/debug shell scripts resolved by `config.SCRIPTS_DIR` (`DETECTOR_*`). |
 | `docs/` | Rewrite TODO (`TODO-pyside6.md`), test guide (`TESTING.md`), hardware acceptance checklist (`ACCEPTANCE-hardware.md`), directory refactor plan (`REFACTOR-PLAN.md`). |
@@ -66,8 +66,12 @@ make libwbfs_binding/wiithon_wrapper unrar-nonfree/wiithon_unrar \
      wiimms-wbfs-tool/wdf2iso wiimms-wbfs-tool/iso2wdf
 ```
 
-- Tests do not require the native helpers (they use fake detector/wrapper
-  scripts). Real add/extract/format operations do.
+- Tests do not require the native helpers or the system tools (they install
+  fake `wwt`/`wit`/`bsdtar` executables through the `WIITHON_NG_*` overrides).
+  Real add/extract/format operations need the system tools (`wiithon_ng/toolchain.py`):
+  `wwt` for WBFS partitions, `wit` for image conversions and FAT32 `wbfs/`
+  files, `bsdtar` for RAR/7z unpacking. The bundled `wiithon_wwt` build is
+  accepted as a `wwt` fallback.
 - Accessing raw block devices requires membership in the `disk` group.
 
 ## Commands
@@ -100,7 +104,7 @@ for f in scripts/*.sh packaging/debian/build-deb.sh; do
 done
 ```
 
-- Expected result (0.8): `736 passed, 1 skipped` (the skip is the real
+- Expected result (0.8): `779 passed, 1 skipped` (the skip is the real
   `.SRCINFO` check when `makepkg` is unavailable).
 - Known flaky test: `tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   may fail under heavy load; rerun in isolation before investigating.
@@ -212,9 +216,10 @@ done
 
 - Before starting, read `docs/TODO-pyside6.md`, `docs/TESTING.md`, and
   `docs/ACCEPTANCE-hardware.md`, plus the modules relevant to the task.
-- Do not fabricate hardware results. Automated tests use fake detector/wrapper
-  scripts and cannot replace the real-device checklist in
-  `docs/ACCEPTANCE-hardware.md`; mark any unverified item explicitly.
+- Do not fabricate hardware results. Automated tests use a fake detector and
+  fake `wwt`/`wit`/`bsdtar` executables and cannot replace the real-device
+  checklist in `docs/ACCEPTANCE-hardware.md`; mark any unverified item
+  explicitly.
 - Confirm destructive operations (delete, format, overwrite) with the user or
   the existing UI confirmation flow before proceeding.
 - Keep edits minimal and scoped; do not add unrelated refactors or

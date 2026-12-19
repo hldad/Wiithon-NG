@@ -23,8 +23,15 @@ pip install PySide6 SQLAlchemy pytest
 - **System graphics libraries**: PySide6 needs `libEGL.so.1` / `libGL.so.1`
   (also in headless mode). Debian/Ubuntu: `sudo apt install libegl1 libgl1`;
   Arch: `mesa`.
-- No `make compile` and no `wwt`/`wbfs_file` binaries are required: the tests
-  use fake scripts instead of the detector and wrapper.
+- No `make compile` and no `wwt`/`wit`/`wdf`/`bsdtar` binaries are required: the
+  tests install fake executables through the `WIITHON_NG_WWT`,
+  `WIITHON_NG_WIT`, `WIITHON_NG_WDF` and `WIITHON_NG_BSDTAR` overrides (an
+  autouse fixture points them at a missing path, so the host's tools are never
+  run by accident).
+- Manual acceptance of the real tools stays isolated: run
+  `wwt`/`wit`/`bsdtar` on a temporary image file or a real drive following
+  `docs/ACCEPTANCE-hardware.md`. Formatting and real device writes are never
+  part of the automated suite.
 - `.venv/` and `.pytest_cache/` are in `.gitignore`; do not commit them.
 
 ## 2. Running the tests
@@ -51,7 +58,7 @@ make qt-check    # compileall + headless smoke test
 Expected result for 0.8:
 
 ```text
-736 passed, 1 skipped
+779 passed, 1 skipped
 ```
 
 - `tests/conftest.py` redirects `HOME`, `WIITHON_NG_HOME` and all XDG variables
@@ -257,8 +264,12 @@ pip install PySide6 SQLAlchemy pytest
   运行。
 - **系统图形库**：PySide6 需要 `libEGL.so.1` / `libGL.so.1`（无头模式同样会加载）。
   Debian/Ubuntu：`sudo apt install libegl1 libgl1`；Arch：`mesa`。
-- 无需 `make compile`，也不需要 `wwt`/`wbfs_file` 等二进制：测试用假脚本替代
-  detector 与 wrapper。
+- 无需 `make compile`，也不需要 `wwt`/`wit`/`wdf`/`bsdtar` 等二进制：测试通过
+  `WIITHON_NG_WWT`、`WIITHON_NG_WIT`、`WIITHON_NG_WDF`、`WIITHON_NG_BSDTAR`
+  安装假可执行文件（autouse 夹具默认把它们指向不存在的路径，因此绝不会误跑宿主机
+  上的真实工具）。
+- 真实工具的验收保持隔离：按 `docs/ACCEPTANCE-hardware.md`，在临时镜像文件或真实
+  介质上手动运行 `wwt`/`wit`/`bsdtar`；格式化与真实设备写入不进入自动测试。
 - `.venv/`、`.pytest_cache/` 已在 `.gitignore` 中，不要提交。
 
 ## 2. 运行测试
@@ -284,7 +295,7 @@ make qt-check    # compileall + 无头冒烟
 当前 0.8 的预期结果：
 
 ```text
-736 passed, 1 skipped
+779 passed, 1 skipped
 ```
 
 - `tests/conftest.py` 会把 `HOME` 与 `WIITHON_NG_HOME` 重定向到独立临时目录，

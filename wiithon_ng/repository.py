@@ -24,11 +24,14 @@ from dataclasses import dataclass
 from sqlalchemy.orm import sessionmaker
 
 from wiithon_ng.core import config, util
-from wiithon_ng import archive
+from wiithon_ng import archive, toolchain
 from wiithon_ng.progress import Progress, parse_progress
 from wiithon_ng.tasks import (
-    CommandError, Priority, ToolUnavailable, clone_all_task as _clone_all_task,
-    rar_add_task as _rar_add_task, require_tool, run_command,
+    CommandError, Priority, clone_all_task as _clone_all_task,
+    rar_add_task as _rar_add_task, run_command,
+)
+from wiithon_ng.toolchain import (
+    ToolNotAvailable, Toolchain, parse_listing, parse_space,
 )
 from wiithon_ng.core.wiitdb_schema import (
     Juego, JuegoDescripcion, JuegoWIITDB, Particion, Preferencia,
@@ -413,21 +416,48 @@ def _run(command, timeout=60, cwd=None, env=None):
     return proceso.returncode, lineas
 
 
-def _run_checked(command, timeout=600, cwd=None, cancel=None,
-                 on_progress=None):
-    '''Run a write command, raising RepositoryError with its output on failure.
+def _toolchain():
+    '''Resolved paths of ``wwt``/``wit``/``wdf``/``bsdtar`` for this call.
 
-    The helper runs through `tasks.run_command`, which polls the child instead
-    of blocking, so a set *cancel* event is noticed and the child is terminated
-    and reaped.  Cancellation raises `RepositoryCancelled`; the database
-    transaction is rolled back by `_session`, but the partition may already
-    hold a partial change (the bundled tools are not transactional), so the
-    caller must refresh the library afterwards.  *on_progress* receives a
-    `wiithon_ng.progress.Progress` for every output line that carries one.
+    Resolution is cheap (environment, ``PATH`` and, for ``wwt``, the bundled
+    build) and happens per operation so installing a tool does not need an
+    application restart.
     '''
+    return Toolchain.from_config()
+
+
+def _require_tool(name, herramientas=None):
+    '''Path of *name*, raising `RepositoryError` with the install hint.'''
+    herramientas = herramientas if herramientas is not None else _toolchain()
+    try:
+        return herramientas.require(name)
+    except ToolNotAvailable as error:
+        raise RepositoryError(str(error)) from error
+
+
+def _run_checked(argv, timeout=600, cwd=None, cancel=None,
+                 on_progress=None):
+    '''Run one write command, raising RepositoryError with its output.
+
+    *argv* is an argument list (never a shell string): device paths, titles and
+    mount points may contain spaces, quotes or non-ASCII text.  The command
+    runs through `tasks.run_command`, which polls the child instead of blocking,
+    so a set *cancel* event is noticed and the child is terminated and reaped.
+    Cancellation raises `RepositoryCancelled`; the database transaction is
+    rolled back by `_session`, but the partition may already hold a partial
+    change (the system tools are not transactional), so the caller must refresh
+    the library afterwards.  *on_progress* receives a
+    `wiithon_ng.progress.Progress` for every output line that carries one.
+
+    The wiimms tools exit with 1..3 for "files differ / job ignored / warning",
+    which finish the job; anything above that is a real error and is reported
+    with its meaning (see `wiithon_ng.toolchain.describe_exit`).
+    '''
+    argv = tuple(str(parte) for parte in argv)
+    comando = ' '.join(argv)
     if cancel is not None and cancel.is_set():
         raise RepositoryCancelled(
-            '%s was cancelled before it started' % command)
+            '%s was cancelled before it started' % comando)
 
     def _on_line(linea):
         if on_progress is None:
@@ -437,30 +467,26 @@ def _run_checked(command, timeout=600, cwd=None, cancel=None,
             on_progress(progreso)
 
     try:
-        resultado = run_command(command, timeout=timeout, cwd=cwd,
-                                cancel=cancel, shell=True,
+        resultado = run_command(argv, timeout=timeout, cwd=cwd,
+                                cancel=cancel, shell=False,
                                 on_line=_on_line if on_progress else None)
     except CommandError as error:
-        raise RepositoryError('Could not run %s: %s' % (command, error))\
+        raise RepositoryError('Could not run %s: %s' % (comando, error))\
             from error
     except subprocess.TimeoutExpired:
         raise RepositoryError(
             'Could not run %s: timed out after %s seconds'
-            % (command, timeout))
+            % (comando, timeout))
     lineas = [linea.strip() for linea in resultado.lines if linea.strip()]
     if resultado.cancelled:
         raise RepositoryCancelled(
             '%s was cancelled; the partition may hold a partial change'
-            % command)
-    if resultado.returncode != 0:
-        detalle = '\n'.join(lineas[-3:]) or 'exit code %d' % resultado.returncode
-        raise RepositoryError('%s\n%s' % (command, detalle))
+            % comando)
+    if not toolchain.is_success(resultado.returncode):
+        detalle = ('\n'.join(lineas[-3:])
+                   or toolchain.describe_exit(resultado.returncode))
+        raise RepositoryError('%s\n%s' % (comando, detalle))
     return lineas
-
-
-def _cmd(*partes):
-    '''Quote every command part (paths/titles may contain spaces or quotes).'''
-    return ' '.join(shlex.quote(str(parte)) for parte in partes)
 
 
 def _to_gb(valor):
@@ -764,18 +790,22 @@ def _reload_partition_games(session, particion, library_path=''):
 
     `library_path` points at a `<mount>/wbfs` folder; those partitions keep
     their games as `.wbfs` files and are listed by scanning the folder.  All
-    other partitions are listed by the WBFS wrapper.
+    other partitions are listed by ``wwt -H -l ls`` and parsed with
+    `wiithon_ng.toolchain.parse_listing`.
     '''
     if library_path:
         juegos = _scan_wbfs_dir(library_path)
     else:
-        codigo, lineas = _run([config.WBFS_APP, '-p', particion.device, 'ls'])
+        herramienta = _toolchain().wwt
+        codigo, lineas = _run(
+            list(toolchain.list_command(herramienta, particion.device)))
         if codigo != 0:
             return False
         juegos = []
-        for linea in lineas:
+        for listado in parse_listing(lineas):
             try:
-                juegos.append(Juego(_cachos(linea)))
+                juegos.append(Juego(
+                    [listado.idgame, listado.title, listado.size_gb]))
             except (util.SintaxisInvalida, ValueError):
                 continue
     session.query(Juego).filter(
@@ -789,15 +819,18 @@ def _reload_partition_games(session, particion, library_path=''):
 
 def _refresh_partition_usage(session, particion):
     '''Best-effort refresh of used/free/total GB after a write.'''
-    codigo, lineas = _run([config.WBFS_APP, '-p', particion.device, 'df'],
-                          timeout=20)
+    herramienta = _toolchain().wwt
+    codigo, lineas = _run(
+        list(toolchain.space_command(herramienta, particion.device)),
+        timeout=20)
     if codigo != 0 or not lineas:
         return
-    valores = _cachos(''.join(lineas))
-    if len(valores) == 3:
-        particion.usado = _to_gb(valores[0])
-        particion.libre = _to_gb(valores[1])
-        particion.total = _to_gb(valores[2])
+    espacio = parse_space(lineas)
+    if espacio is None:
+        return
+    particion.usado = espacio.used_gb
+    particion.libre = espacio.free_gb
+    particion.total = espacio.total_gb
 
 
 # ------------------------------------------------------------ extract targets
@@ -1437,11 +1470,12 @@ def detect_fat32_partitions(mounts=None):
 
 
 def detect_partitions():
-    '''Ask the bundled detectors and the mount table which partitions exist.'''
+    '''Ask the detector script and the mount table which partitions exist.'''
+    # The detector probes WBFS partitions through ``wwt``; pass its path so the
+    # script uses the same installation Wiithon-NG resolved (PATH, environment
+    # override or the bundled copy).
     entorno = dict(os.environ)
-    # The detector must use the wrapper of this checkout/installation, not a
-    # hard-coded /usr/share/wiithon-ng path.
-    entorno['WIITHON_NG_WRAPPER'] = config.WBFS_APP
+    entorno['WIITHON_NG_WWT'] = _toolchain().wwt
     _, lineas = _run([config.DETECTOR_WBFS], timeout=12, env=entorno)
 
     tabla = _mount_table()
@@ -1600,9 +1634,12 @@ def rename_title(game, title, cancel_event=None):
             titulo = _fat32_rename_title(juego.particion, juego, titulo,
                                          cancel_event)
         else:
-            _run_checked(_cmd(config.WBFS_APP, '-p', juego.particion.device,
-                              'rename', juego.idgame, titulo), timeout=300,
-                         cancel=cancel_event)
+            herramientas = _toolchain()
+            _require_tool('wwt', herramientas)
+            _run_checked(
+                herramientas.set_title_command(juego.particion.device,
+                                               juego.idgame, titulo),
+                timeout=300, cancel=cancel_event)
         juego.title = titulo
         session.flush()
         return _game_info(juego)
@@ -1632,9 +1669,12 @@ def rename_idgame(game, new_idgame, cancel_event=None):
         if _is_fat32_partition(juego.particion):
             _fat32_rename_idgame(juego.particion, juego, codigo, cancel_event)
         else:
-            _run_checked(_cmd(config.WBFS_APP, '-p', juego.particion.device,
-                              'rename_idgame', juego.idgame, codigo),
-                         timeout=300, cancel=cancel_event)
+            herramientas = _toolchain()
+            _require_tool('wwt', herramientas)
+            _run_checked(
+                herramientas.rename_id_command(juego.particion.device,
+                                               juego.idgame, codigo),
+                timeout=300, cancel=cancel_event)
         juego.idgame = codigo
         session.flush()
         return _game_info(juego)
@@ -1661,9 +1701,11 @@ def delete_game(game, cancel_event=None):
             montaje, _root = _fat32_library_root(particion.device)
             _fat32_refresh_usage(session, particion, montaje)
             return
-        _run_checked(_cmd(config.WBFS_APP, '-p', particion.device,
-                          'rm', juego.idgame), timeout=300,
-                     cancel=cancel_event)
+        herramientas = _toolchain()
+        _require_tool('wwt', herramientas)
+        _run_checked(
+            herramientas.remove_command(particion.device, juego.idgame),
+            timeout=300, cancel=cancel_event)
         session.delete(juego)
         session.flush()
         _refresh_partition_usage(session, particion)
@@ -1687,7 +1729,6 @@ def add_game(device, image_path, cancel_event=None, on_progress=None):
         raise RepositoryError(comprobacion.message)
 
     ruta = comprobacion.image_path
-    formato = comprobacion.format
     idgame = comprobacion.idgame or None
 
     if stored_partition_kind(device) == 'fat32':
@@ -1704,14 +1745,10 @@ def add_game(device, image_path, cancel_event=None, on_progress=None):
                 raise RepositoryError(
                     'Game %s is already in %s' % (idgame, device))
 
-        if formato == 'iso':
-            comando = _cmd(config.WBFS_APP, '-p', device, 'add', ruta)
-        elif formato == 'wbfs':
-            comando = _cmd(config.WBFS_FILE, '-f', device, 'add_wbfs', ruta)
-        else:
-            comando = _cmd(config.WWT, '-qP', 'ADD', '-p', device, ruta)
-        _run_checked(comando, timeout=3600, cancel=cancel_event,
-                     on_progress=on_progress)
+        herramientas = _toolchain()
+        _require_tool('wwt', herramientas)
+        _run_checked(herramientas.add_command(device, ruta), timeout=3600,
+                     cancel=cancel_event, on_progress=on_progress)
 
         if not _reload_partition_games(session, particion):
             raise RepositoryError(
@@ -1938,11 +1975,9 @@ def _fat32_companions(path):
             if patron.match(nombre.lower())]
 
 
-def _fat32_require(path, label):
-    try:
-        return require_tool(path, label)
-    except ToolUnavailable as error:
-        raise RepositoryError(str(error)) from error
+def _fat32_require(name, herramientas=None):
+    '''Path of a tool needed by a FAT32 write, as a `RepositoryError`.'''
+    return _require_tool(name, herramientas)
 
 
 def _wdf_virtual_size(path):
@@ -1979,8 +2014,8 @@ def _fat32_required_bytes(comprobacion):
     '''Conservative free-space estimate of one FAT32 add (bytes).'''
     tamano = max(0, comprobacion.size_bytes)
     if comprobacion.format == 'wdf':
-        # The WDF is first expanded to a temporary ISO, so both the ISO and the
-        # resulting .wbfs live on the drive at the same time.
+        # wit expands the WDF while it writes the .wbfs; a conservative
+        # estimate counts the expanded size on top of the source file.
         return tamano + (_wdf_virtual_size(comprobacion.image_path) or tamano)
     return tamano
 
@@ -2225,7 +2260,13 @@ def _fat32_discard(staging, created_dir=''):
 
 def _fat32_convert(comprobacion, salida, cancel_event=None,
                    on_progress=None):
-    '''Write the `.wbfs` of one image at *salida* with the bundled tools.'''
+    '''Write the `.wbfs` of one image at *salida* with ``wit copy``.
+
+    ``wit`` reads ISO, WBFS and WDF and picks the output format from the
+    extension of *salida*, so a WDF source is converted in one step instead of
+    the old two (``wdf2iso`` then ``wbfs_file``).  The Python side still owns
+    the folder layout: only the file named here is produced.
+    '''
     origen = comprobacion.image_path
     formato = comprobacion.format
     _fat32_check_cancel(cancel_event)
@@ -2242,34 +2283,13 @@ def _fat32_convert(comprobacion, salida, cancel_event=None,
                 'Could not copy %s: %s' % (origen, error)) from error
         return
 
-    if formato == 'iso':
-        herramienta = _fat32_require(config.WBFS_FILE, 'wiithon_wbfs_file')
-        _run_checked(
-            _cmd(herramienta, '-0', '-x', '0', origen, 'convert', salida),
-            timeout=7200, cancel=cancel_event, on_progress=on_progress)
-        return
+    if formato not in ('iso', 'wdf'):
+        raise RepositoryError('Unsupported image format: %s' % formato)
 
-    if formato == 'wdf':
-        _fat32_require(config.WDF_TO_ISO, 'wiithon_wdf2iso')
-        herramienta = _fat32_require(config.WBFS_FILE, 'wiithon_wbfs_file')
-        temporal = os.path.splitext(salida)[0] + '.iso'
-        try:
-            _run_checked(
-                _cmd(config.WDF_TO_ISO, '-oP', origen, '-d', temporal),
-                timeout=7200, cancel=cancel_event, on_progress=on_progress)
-            _fat32_check_cancel(cancel_event)
-            _run_checked(
-                _cmd(herramienta, '-0', '-x', '0', temporal, 'convert',
-                     salida),
-                timeout=7200, cancel=cancel_event, on_progress=on_progress)
-        finally:
-            try:
-                os.remove(temporal)
-            except OSError:
-                pass
-        return
-
-    raise RepositoryError('Unsupported image format: %s' % formato)
+    herramientas = _toolchain()
+    _fat32_require('wit', herramientas)
+    _run_checked(herramientas.wit_copy_command(origen, salida), timeout=7200,
+                 cancel=cancel_event, on_progress=on_progress)
 
 
 def _fat32_validate_output(path):
@@ -2468,7 +2488,8 @@ def _fat32_extract_game(game, objetivo, formato, cancel_event=None):
             'Extracting %s from a FAT32 library is not supported; extract the '
             'game as ISO or WBFS' % str(formato).upper())
 
-    herramienta = _fat32_require(config.WBFS_FILE, 'wiithon_wbfs_file')
+    herramientas = _toolchain()
+    _fat32_require('wit', herramientas)
     padre = os.path.dirname(salida)
     if padre and not os.path.isdir(padre):
         try:
@@ -2476,7 +2497,7 @@ def _fat32_extract_game(game, objetivo, formato, cancel_event=None):
         except OSError as error:
             raise RepositoryError(
                 'Could not create %s: %s' % (padre, error)) from error
-    _run_checked(_cmd(herramienta, ruta, 'convert', salida), timeout=3600,
+    _run_checked(herramientas.wit_copy_command(ruta, salida), timeout=3600,
                  cancel=cancel_event)
     if not os.path.exists(salida):
         raise RepositoryError(
@@ -2789,19 +2810,17 @@ def extract_game(game, destination, formato='iso',
     extension = os.path.splitext(salida)[1].lower()
     antes = _extraction_outputs(destino, padre, extension)
 
-    if formato == 'iso':
-        comando = _cmd(config.WBFS_APP, '-p', game.device, 'extract',
-                       game.idgame)
-    elif formato == 'wbfs':
-        comando = _cmd(config.WBFS_FILE, game.device, 'extract_wbfs',
-                       game.idgame, '.', *shlex.split(wbfs_format))
-    else:
-        comando = _cmd(config.WWT, 'EXTRACT', '-qP', '-p', game.device,
-                       '-oW', game.idgame)
+    herramientas = _toolchain()
+    _require_tool('wwt', herramientas)
+    relativa = extract_relative_path(game, formato, wbfs_format)
+    # The predicted name is passed to wwt as ``ID6=name``, so the tool writes
+    # exactly the file the caller was shown (and wwt's own naming rules cannot
+    # silently rename it).
+    comando = herramientas.extract_command(game.device, game.idgame, relativa,
+                                           formato, destino)
 
     with _write_lock:
-        _run_checked(comando, timeout=3600, cwd=destino,
-                     cancel=cancel_event)
+        _run_checked(comando, timeout=3600, cancel=cancel_event)
         if not os.path.exists(salida):
             salida = _adopt_created_output(salida, destino, extension, antes,
                                            'Extraction')
@@ -2820,8 +2839,14 @@ def format_partition(partition, cancel_event=None):
         raise RepositoryError('Only FAT32 partitions can be formatted as WBFS')
     with _write_lock, _session() as session:
         particion = _require_partition(session, partition.device)
-        _run_checked(_cmd(config.WBFS_APP, '-p', particion.device, 'formatear'),
-                     timeout=1800, cancel=cancel_event)
+        herramientas = _toolchain()
+        _require_tool('wwt', herramientas)
+        # ``force=True`` is the explicit confirmation: the UI asks before this
+        # function runs, and `format_command` refuses to build the command
+        # without it (it also protects /dev entries and relative paths).
+        _run_checked(
+            herramientas.format_command(particion.device, force=True),
+            timeout=1800, cancel=cancel_event)
         session.query(Juego).filter(
             Juego.idParticion == particion.idParticion).delete()
         particion.tipo = 'wbfs'
@@ -3075,15 +3100,22 @@ def clone_game(game, target, cancel_event=None, on_progress=None):
         origen = _require_partition(session, objetivo.source)
         destino = _require_partition(session, objetivo.target)
         juego = _require_game(session, game)
-        try:
-            require_tool(config.WBFS_APP, 'wiithon_wrapper')
-        except ToolUnavailable as error:
-            raise RepositoryError(str(error)) from error
+        herramientas = _toolchain()
+        _require_tool('wwt', herramientas)
 
-        _run_checked(
-            _cmd(config.WBFS_APP, '-p', origen.device, 'clonar',
-                 juego.idgame, destino.device),
-            timeout=7200, cancel=cancel_event, on_progress=on_progress)
+        # wwt has no partition-to-partition copy: extract the disc to a
+        # throw-away WDF and add it to the target.  The folder is removed even
+        # when the extract or the add fails or is cancelled.
+        temporal = tempfile.mkdtemp(prefix='wiithon-ng-clone-')
+        try:
+            extraer, anadir = herramientas.clone_commands(
+                origen.device, juego.idgame, destino.device, temporal)
+            _run_checked(extraer, timeout=7200, cancel=cancel_event,
+                         on_progress=on_progress)
+            _run_checked(anadir, timeout=7200, cancel=cancel_event,
+                         on_progress=on_progress)
+        finally:
+            shutil.rmtree(temporal, ignore_errors=True)
 
         if not _reload_partition_games(session, destino):
             raise RepositoryError(
@@ -3317,10 +3349,10 @@ _DISC_HEADER_SIZE = 0x60
 _CONVERT_WBFS_LAYOUT = 'd2'
 _WBFS_CONVERT_PAIRS = frozenset((('iso', 'wbfs'), ('wbfs', 'iso')))
 _CONVERT_TOOLS = {
-    ('iso', 'wbfs'): ('WBFS_FILE', 'wiithon_wbfs_file'),
-    ('wbfs', 'iso'): ('WBFS_FILE', 'wiithon_wbfs_file'),
-    ('iso', 'wdf'): ('ISO_TO_WDF', 'wiithon_iso2wdf'),
-    ('wdf', 'iso'): ('WDF_TO_ISO', 'wiithon_wdf2iso'),
+    ('iso', 'wbfs'): 'wit',
+    ('wbfs', 'iso'): 'wit',
+    ('iso', 'wdf'): 'wit',
+    ('wdf', 'iso'): 'wit',
 }
 
 
@@ -3452,20 +3484,19 @@ def convert_target(origin, target_format, output_dir, overwrite=False):
 
     Returns a `ConvertTarget` with the predicted `path` and every problem
     found: an unsupported pair, a missing image or destination folder, a
-    missing bundled tool, an unreadable disc header, an existing output file
+    missing ``wit``, an unreadable disc header, an existing output file
     (unless *overwrite*), the FAT 4 GiB limit and the free-space check.
     `predictable` is False when the output name cannot be trusted.
     '''
     origen = os.path.abspath(origin or '')
     destino = os.path.abspath(output_dir or '.')
     formato = detect_format(origen)
-    herramienta_attr, herramienta_nombre = _CONVERT_TOOLS.get(
-        (formato, target_format), ('', ''))
+    herramienta = _CONVERT_TOOLS.get((formato, target_format), '')
 
     base = dict(origin=origen, origin_format=formato or '',
                 target_format=str(target_format or ''),
-                tool=herramienta_nombre, overwrite=overwrite)
-    if not herramienta_attr:
+                tool=herramienta, overwrite=overwrite)
+    if not herramienta:
         return ConvertTarget(
             path='', predictable=False, **base,
             errors=('Cannot convert %s to %s'
@@ -3484,10 +3515,9 @@ def convert_target(origin, target_format, output_dir, overwrite=False):
         return ConvertTarget(path='', predictable=False, **base,
                              errors=(str(error),))
 
-    herramienta = getattr(config, herramienta_attr, '')
     try:
-        require_tool(herramienta, herramienta_nombre)
-    except ToolUnavailable as error:
+        _toolchain().require(herramienta)
+    except ToolNotAvailable as error:
         errores.append(str(error))
 
     if not os.path.isdir(destino):
@@ -3526,27 +3556,27 @@ def convert_target(origin, target_format, output_dir, overwrite=False):
 
 def _convert_command(origin, target_format, output_dir, output_path,
                      overwrite=False):
-    '''Build the argv for one supported conversion (no shell string).'''
+    '''Build the argv of one supported conversion (``wit copy``).
+
+    The explicit *output_path* is handed to wit, so the file written is the
+    file `convert_output_path()` predicted.
+    '''
     formato = detect_format(origin)
-    if target_format == 'wbfs':
-        return _cmd(config.WBFS_FILE, origin, 'convert', output_dir)
-    if target_format == 'iso' and formato == 'wbfs':
-        partes = [config.WBFS_FILE]
-        if overwrite:
-            partes.append('-w')
-        partes += [origin, 'convert', output_dir]
-        return _cmd(*partes)
-    if target_format == 'iso':
-        return _cmd(config.WDF_TO_ISO, '-oP', origin, '-d', output_path)
-    return _cmd(config.ISO_TO_WDF, '-oP', origin, '-d', output_path)
+    if (formato, target_format) not in _CONVERT_TOOLS:
+        raise RepositoryError('Cannot convert %s to %s'
+                              % ((formato or '?').upper(),
+                                 str(target_format or '?').upper()))
+    return _toolchain().wit_copy_command(origin, output_path,
+                                         overwrite=overwrite)
 
 
 def _discard_partial_output(path, before, created_dir=None):
     '''Remove a half-written conversion output after a failure.
 
     Only files that did not exist before the run are removed, so a failed
-    overwrite never deletes data the user already had.  A directory created by
-    the tool (the wbfs_file d2 layout) is removed when it is empty.
+    overwrite never deletes data the user already had.  A directory created for
+    the output (the one-game-per-folder WBFS layout) is removed when it is
+    empty.
     '''
     if path in before:
         return
@@ -3567,14 +3597,15 @@ def convert_image(origin, target_format, output_dir, overwrite=False,
                   cancel_event=None, on_progress=None):
     '''Convert an ISO/WBFS/WDF image and return the created `ConvertResult`.
 
-    `convert_target()` is validated first, so unsupported pairs, missing
-    tools, an existing output (unless *overwrite*) and a full/too-small
+    `convert_target()` is validated first, so unsupported pairs, a missing
+    ``wit``, an existing output (unless *overwrite*) and a full/too-small
     destination are rejected before the tool runs.  *cancel_event* stops the
     helper and raises `RepositoryCancelled`; a partially written output is
-    removed so a retry does not trip over it.  When the tool names the file
-    from the disc header and the predicted name is wrong, the single new file
-    with the right extension is adopted; no or several candidates are an
-    error, like `extract_game`.
+    removed so a retry does not trip over it.  wit does not create the parent
+    folder of an explicit output name, so the one-game-per-folder layout is
+    created here and removed again if the run fails; when the predicted name
+    is not the file produced, the single new file with the right extension is
+    adopted (no or several candidates are an error, like `extract_game`).
     '''
     objetivo = convert_target(origin, target_format, output_dir,
                               overwrite=overwrite)
@@ -3591,6 +3622,12 @@ def convert_image(origin, target_format, output_dir, overwrite=False,
                                overwrite=overwrite)
 
     with _write_lock:
+        if padre_nuevo:
+            try:
+                os.makedirs(padre)
+            except OSError as error:
+                raise RepositoryError(
+                    'Could not create %s: %s' % (padre, error)) from error
         try:
             _run_checked(comando, timeout=7200, cancel=cancel_event,
                          on_progress=on_progress)

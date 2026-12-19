@@ -14,7 +14,7 @@
   `CHANGELOG.md` with `### English` / `### 中文` subsections per version, and
   complete English versions ahead of the Chinese text in the `docs/` files.
 - Tests: `QT_QPA_PLATFORM=offscreen python3 -m pytest -q` →
-  **736 passed, 1 skipped** (the skip is `makepkg` being unavailable).
+  **779 passed, 1 skipped** (the skip is `makepkg` being unavailable).
 - The GTK/CLI front-end, the gettext catalogues and the Python 2 packaging are
   gone (`docs/REFACTOR-PLAN.md` phases 1-5). All P0, P1 and P2 items are
   complete: FAT32 `wbfs/` library write wiring, light/dark theme adaptation,
@@ -285,7 +285,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   shell, shared layer, tests, build scripts) and asserts that the retired
   `legacy/`, `wiithon_ng_gtk.py`, `recursos/glade/`, `po/`, `debian/`,
   `python2_pkgs/` and `wiithon_extract.sh` are gone and unreferenced.
-- Current expectation: **736 passed, 1 skipped** (no `makepkg`). The skip in
+- Current expectation: **779 passed, 1 skipped** (no `makepkg`). The skip in
   `tests/test_srcinfo.py` really runs on an Arch host with `makepkg`.
 - Known flake: `tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   occasionally fails on loaded/slow machines (race between cancellation and
@@ -338,16 +338,27 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   keep the historical default, so a script and the Qt UI must not run write
   operations on the same library concurrently.
 - `repository.sync_library()` prunes the database only when a partition is
-  detected; if the partition exists but `wiithon_wrapper ls` fails, games are
+  detected; if the partition exists but `wwt -H -l ls` fails, games are
   not wiped and only space data is updated — covered by the `ls` failure case
   in `tests/test_repository_sync.py`.
 - The detection scripts `wiithon_autodetectar*.sh` live in `scripts/` and are
   resolved through `config.SCRIPTS_DIR` (`WIITHON_NG_SCRIPTS_DIR` →
   `<root>/scripts` → `<root>`; installed as
-  `/usr/share/wiithon-ng/scripts/`). They prefer `WIITHON_NG_WRAPPER` (the Qt
-  side passes `config.WBFS_APP`), then the script directory or its parent, then
-  the system install path; when `df` fails the space fields
-  are `0.0;@;0.0;@;0.0` and the Qt side accepts records with missing fields.
+  `/usr/share/wiithon-ng/scripts/`). They prefer `WIITHON_NG_WWT` (the Qt side
+  passes the resolved `wwt` path), then `wwt` on `PATH`, then the script
+  directory, its parent and the system install path; when `df` fails the space
+  fields are `0.0;@;0.0;@;0.0` and the Qt side accepts records with missing
+  fields.
+- External tools are owned by `wiithon_ng/toolchain.py`: `wwt` (WBFS
+  partitions), `wit` (image conversions and the FAT32 `wbfs/` files), `wdf`
+  (capability check) and `bsdtar` (RAR/7z unpacking). Resolution order is
+  `WIITHON_NG_WWT`/`WIITHON_NG_WIT`/`WIITHON_NG_WDF`/`WIITHON_NG_BSDTAR`,
+  then `PATH`, then the bundled `wiithon_wwt` build from `make compile` (same
+  command line). `toolchain.diagnostics()` names the missing command and the
+  package that ships it (Arch `wit`/`libarchive`, Debian `wit`/`libarchive-tools`).
+  Formatting still requires the doubled UI confirmation, an explicit
+  `force=True` and a `/dev` node or image file; the real-device checks stay in
+  `docs/ACCEPTANCE-hardware.md`.
 - The FAT32 `wbfs/` layout (`<mountpoint>/wbfs/<game>/*.wbfs`) is detected by
   `repository.detect_wbfs_folders()` from the mount table and scanned into the
   database; the UI now wires its writes through the FAT32 repository helpers
@@ -450,7 +461,7 @@ GTK/CLI 簇曾进入 `legacy/`、检测/调试脚本进入 `scripts/`），**阶
   `README_CN.md`（中文），`CHANGELOG.md` 每个版本分 `### English` / `### 中文`，
   `docs/` 下文档在中文正文前提供英文摘要。
 - 测试：`QT_QPA_PLATFORM=offscreen python3 -m pytest -q`
-  → **736 passed, 1 skipped**（跳过项为环境无 `makepkg`）。
+  → **779 passed, 1 skipped**（跳过项为环境无 `makepkg`）。
 - GTK/CLI 前端、gettext 目录与 Python 2 打包已移除
   （`docs/REFACTOR-PLAN.md` 阶段 1-5）。P0、P1、P2 已全部完成：FAT32 `wbfs/`
   库写操作接线、浅/深色主题适配、键盘导航/快捷键与拖放导入均已在 0.8 落地。
@@ -675,7 +686,7 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
 - `tests/test_no_gtk_in_qt.py` 扫描全仓 Python 源码（Qt 外壳、共享层、测试与构建
   脚本），并断言 `legacy/`、`wiithon_ng_gtk.py`、`recursos/glade/`、`po/`、
   `debian/`、`python2_pkgs/`、`wiithon_extract.sh` 已删除且无人引用。
-- 当前预期：**736 passed, 1 skipped**（无 `makepkg`）。`tests/test_srcinfo.py`
+- 当前预期：**779 passed, 1 skipped**（无 `makepkg`）。`tests/test_srcinfo.py`
   的跳过项在有 `makepkg` 的 Arch 环境会真正执行。
 - 已知偶发：`tests/test_tasks_runtime.py::test_cancelled_pending_task_never_runs`
   在满载/慢机器上偶发失败（取消与 worker 出队的竞争），单独运行稳定；
@@ -717,14 +728,22 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -q
   目录、不删除旧库、不复制封面；外部脚本导入 `config` 时仍走历史默认行为，因此
   脚本与 Qt 界面不要同时对同一库做写操作。
 - `repository.sync_library()` 只在检测到分区时裁剪数据库；分区存在而
-  `wiithon_wrapper ls` 失败时不会清空游戏，只更新空间数据——已由
+  `wwt -H -l ls` 失败时不会清空游戏，只更新空间数据——已由
   `tests/test_repository_sync.py` 的 `ls` 失败用例覆盖。
 - 检测脚本 `wiithon_autodetectar*.sh` 位于 `scripts/`，由
   `config.SCRIPTS_DIR` 解析（`WIITHON_NG_SCRIPTS_DIR` → `<root>/scripts` →
   `<root>`；安装到 `/usr/share/wiithon-ng/scripts/`）。脚本优先用
-  `WIITHON_NG_WRAPPER`（Qt 侧传 `config.WBFS_APP`），其次脚本目录或其父目录，
-  最后才是系统安装路径；`df` 失败时空间
+  `WIITHON_NG_WWT`（Qt 侧传解析后的 `wwt` 路径），其次 `PATH` 上的 `wwt`，
+  再是脚本目录及其父目录，最后才是系统安装路径；`df` 失败时空间
   字段输出 `0.0;@;0.0;@;0.0`，Qt 侧接受缺字段记录。
+- 外部工具由 `wiithon_ng/toolchain.py` 统一管理：`wwt`（WBFS 分区）、`wit`
+  （镜像转换与 FAT32 `wbfs/` 文件）、`wdf`（能力检查）、`bsdtar`（RAR/7z 解包）。
+  解析顺序为 `WIITHON_NG_WWT`/`WIITHON_NG_WIT`/`WIITHON_NG_WDF`/
+  `WIITHON_NG_BSDTAR` → `PATH` → `make compile` 产出的 `wiithon_wwt`（同一套
+  命令行）。`toolchain.diagnostics()` 会指出缺失命令与发行版包名（Arch
+  `wit`/`libarchive`，Debian `wit`/`libarchive-tools`）。格式化仍要求界面双重
+  确认、显式 `force=True` 以及 `/dev` 设备或镜像文件；真机验收仍见
+  `docs/ACCEPTANCE-hardware.md`。
 - FAT32 `wbfs/` 布局（`<挂载点>/wbfs/<游戏>/*.wbfs`）由
   `repository.detect_wbfs_folders()` 走挂载表识别并扫描入库；界面已在 0.8 通过
   FAT32 repository 辅助函数接入写操作，但真实介质上的 FAT32 写操作仍需真机验收。

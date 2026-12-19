@@ -4,11 +4,10 @@
 '''Headless tests for the FAT32 `wbfs/` write operations.
 
 A FAT32 drive keeps one `.wbfs` file per game under `<mount>/wbfs`, in a
-`<title> [IDGAME]` folder (wbfs_file's `-l d2` layout).  These tests mount such
-a drive at a temporary folder, install a fake `wbfs_file`/`wdf2iso`/`wwt` and
-pin the whole data-layer contract:
+`<title> [IDGAME]` folder.  These tests mount such a drive at a temporary
+folder, install a fake ``wit``/``wwt`` and pin the whole data-layer contract:
 
-* add: ISO (converted), WBFS (copied) and WDF (expanded to a temporary ISO),
+* add: ISO (converted), WBFS (copied) and WDF (converted by ``wit copy``),
   canonical folder/file names taken from the disc header;
 * add pre-checks: duplicate IDGAME in the database and on disk, missing files,
   non-Wii images, split `.wbf1` sources, not enough free space, 4 GiB limit;
@@ -17,8 +16,8 @@ pin the whole data-layer contract:
   library (symlink escape), cancelled before it starts;
 * rename title/IDGAME: folder and file renames, target conflicts, illegal FAT
   characters, shared folders and split volumes;
-* extract: ISO through wbfs_file, WBFS by copying the file and its companions,
-  WDF reported as unsupported;
+* extract: ISO through ``wit copy``, WBFS by copying the file and its
+  companions, WDF reported as unsupported;
 * unsupported layouts: a game nested deeper than one folder.
 '''
 
@@ -29,7 +28,6 @@ import time
 
 import pytest
 
-from wiithon_ng.core import config
 from wiithon_ng import repository
 from wiithon_ng.core.wiitdb_schema import Juego, Particion
 
@@ -81,29 +79,32 @@ def slow():
 
 if os.environ.get('FAKE_WBFS_FAIL'):
     print('fake tool failure')
-    sys.exit(1)
+    sys.exit(19)
 
-if 'convert' in args:
-    indice = args.index('convert')
-    origen, destino = args[indice - 1], args[indice + 1]
+if 'copy' in args:
+    origen = args[args.index('copy') + 1]
+    destino = args[args.index('-d') + 1]
     slow()
-    if origen.lower().endswith('.iso') and destino.lower().endswith('.wbfs'):
-        write_wbfs(destino, header(origen, 0))
-    elif origen.lower().endswith('.wbfs') and destino.lower().endswith('.iso'):
+    if destino.lower().endswith('.wbfs'):
+        if origen.lower().endswith('.iso'):
+            write_wbfs(destino, header(origen, 0))
+        elif origen.lower().endswith('.wdf'):
+            write_wbfs(destino, header(origen, 0x38))
+        else:
+            sys.exit(16)
+    elif destino.lower().endswith('.iso'):
         with open(destino, 'wb') as fichero:
             fichero.write(header(origen, 0x200))
     else:
-        sys.exit(2)
-elif '-d' in args:
-    indice = args.index('-d')
-    origen, destino = args[indice - 1], args[indice + 1]
-    slow()
-    with open(destino, 'wb') as fichero:
-        fichero.write(header(origen, 0x38))
+        sys.exit(16)
 elif 'ls' in args:
     pass
 elif 'df' in args:
     print('1.0G;@;7.0G;@;8.0G')
+elif 'add' in args:
+    # A WBFS partition add: the fake stores nothing, so the listing stays
+    # empty and the repository reports that the game could not be found.
+    pass
 else:
     sys.exit(0)
 '''
@@ -172,10 +173,8 @@ def tools(tmp_path, monkeypatch, script_factory):
     script = script_factory('fake_wbfs_tools.py', FAKE_TOOL)
     log = str(tmp_path / 'calls.log')
     pidfile = str(tmp_path / 'fake.pid')
-    monkeypatch.setattr(config, 'WBFS_FILE', script)
-    monkeypatch.setattr(config, 'WDF_TO_ISO', script)
-    monkeypatch.setattr(config, 'WWT', script)
-    monkeypatch.setattr(config, 'WBFS_APP', script)
+    monkeypatch.setenv('WIITHON_NG_WWT', script)
+    monkeypatch.setenv('WIITHON_NG_WIT', script)
     monkeypatch.setenv('FAKE_WBFS_LOG', log)
     monkeypatch.setenv('FAKE_WBFS_PID', pidfile)
     return Tools(script, log, pidfile)
@@ -266,10 +265,9 @@ def test_add_iso_converts_into_the_canonical_layout(drive, tools, tmp_path):
     assert _db_games() == [(GAME_ID, 'New Game', DEVICE)]
     assert _remaining(_library(drive)) == ['New Game [%s]' % GAME_ID]
     llamadas = tools.calls()
-    assert any('convert' in llamada and '-0' in llamada
+    assert any('copy' in llamada and '-d' in llamada
                and llamada[-1].endswith('.wbfs') for llamada in llamadas)
-    assert not [llamada for llamada in llamadas
-                if 'add' in llamada or 'ADD' in llamada]
+    assert not [llamada for llamada in llamadas if 'add' in llamada]
 
 
 def test_add_wbfs_copies_the_image_without_a_tool(drive, tools, tmp_path):
@@ -283,7 +281,7 @@ def test_add_wbfs_copies_the_image_without_a_tool(drive, tools, tmp_path):
     assert tools.calls() == []
 
 
-def test_add_wdf_expands_to_an_iso_first(drive, tools, tmp_path):
+def test_add_wdf_converts_straight_to_wbfs(drive, tools, tmp_path):
     origen = _write(tmp_path / 'game.wdf', _wdf_bytes(title='WDF Game'))
 
     juego = repository.add_game(DEVICE, str(origen))
@@ -292,8 +290,7 @@ def test_add_wdf_expands_to_an_iso_first(drive, tools, tmp_path):
     assert juego.title == 'WDF Game'
     assert _remaining(directorio) == ['%s.wbfs' % GAME_ID]
     llamadas = tools.calls()
-    assert any('-d' in llamada for llamada in llamadas)
-    assert any('convert' in llamada for llamada in llamadas)
+    assert len([llamada for llamada in llamadas if 'copy' in llamada]) == 1
     assert not list(directorio.glob('*.iso'))
 
 
@@ -610,7 +607,7 @@ def test_rename_idgame_refuses_a_split_volume(drive):
 
 # ----------------------------------------------------------------- extract
 
-def test_extract_iso_uses_wbfs_file(drive, tools, tmp_path):
+def test_extract_iso_converts_with_wit(drive, tools, tmp_path):
     _create_game(drive)
     destino = tmp_path / 'out'
     destino.mkdir()
@@ -619,7 +616,7 @@ def test_extract_iso_uses_wbfs_file(drive, tools, tmp_path):
 
     assert ruta == str(destino / ('%s.iso' % GAME_TITLE.replace(' ', '_')))
     assert os.path.getsize(ruta) == 0x100
-    assert any('convert' in llamada and llamada[-1].endswith('.iso')
+    assert any('copy' in llamada and llamada[-1].endswith('.iso')
                for llamada in tools.calls())
 
 
@@ -663,7 +660,7 @@ def test_extract_target_flags_wdf_from_a_fat32_library(drive, tmp_path):
 
 # -------------------------------------------------------------- dispatch
 
-def test_a_wbfs_partition_keeps_using_the_wrapper(tmp_path, tools):
+def test_a_wbfs_partition_uses_wwt_not_wit(tmp_path, tools):
     from wiithon_ng.core.wiitdb_schema import Particion as FilaParticion
     with repository._session() as session:
         particion = FilaParticion(['/dev/sdg1', 'wbfs', '1G', '7G', '8G',
@@ -672,10 +669,10 @@ def test_a_wbfs_partition_keeps_using_the_wrapper(tmp_path, tools):
     iso = _write(tmp_path / 'game.iso', _iso_bytes())
 
     with pytest.raises(repository.RepositoryError):
-        # The fake helper lists no game after the add, so the wrapper path is
+        # The fake helper lists no game after the add, so the partition path is
         # proven by the call it made, not by the returned row.
         repository.add_game('/dev/sdg1', str(iso))
 
     llamadas = tools.calls()
     assert any('add' in llamada for llamada in llamadas)
-    assert not any('convert' in llamada for llamada in llamadas)
+    assert not any('copy' in llamada for llamada in llamadas)

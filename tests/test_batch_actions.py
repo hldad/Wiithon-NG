@@ -18,7 +18,6 @@ import pytest
 
 pytest.importorskip('PySide6', reason='PySide6 is not installed')
 
-from wiithon_ng.core import config  # noqa: E402
 from PySide6.QtCore import QItemSelectionModel  # noqa: E402
 from PySide6.QtWidgets import (  # noqa: E402
     QAbstractItemView, QFileDialog, QInputDialog, QMessageBox,
@@ -209,7 +208,7 @@ def test_single_selection_keeps_the_old_details_view(make_window):
 
 def test_batch_delete_asks_once_and_queues_every_game(
         make_window, qapp, refresh_mock, tmp_path, monkeypatch):
-    monkeypatch.setattr(config, 'WBFS_APP', fake_helper(tmp_path, 'sys.exit(0)\n'))
+    monkeypatch.setenv('WIITHON_NG_WWT', fake_helper(tmp_path, 'sys.exit(0)\n'))
     window = make_window()
     select_games(window, 'MKWEE9', 'SMNE01')
 
@@ -255,31 +254,29 @@ def test_batch_delete_confirmation_cancel_does_nothing(
 # ------------------------------------------------------------- batch extract
 
 def _extract_helper(tmp_path, fail_idgame=None, sleep=0.15):
-    salidas = {
-        juego.idgame: os.path.basename(
-            repository.extracted_path(juego, str(tmp_path), 'iso'))
-        for juego in GAMES
-    }
+    '''Fake ``wwt`` that writes the ``ID6=name`` file inside ``-D``.'''
     cuerpo = (
-        'salidas = %r\n'
         'fallo = %r\n'
         "if 'extract' in sys.argv:\n"
-        '    idgame = sys.argv[-1]\n'
+        "    param = [arg for arg in sys.argv\n"
+        "             if '=' in arg and not arg.startswith('-')][0]\n"
+        '    idgame, nombre = param.split("=", 1)\n'
+        "    destino = sys.argv[sys.argv.index('-D') + 1]\n"
         "    print('10%%', flush=True)\n"
         '    time.sleep(%r)\n'
         '    if idgame == fallo:\n'
         "        print('error: cannot read the disc', flush=True)\n"
-        '        sys.exit(1)\n'
-        '    open(salidas[idgame], \'w\').close()\n'
+        '        sys.exit(19)\n'
+        "    open(os.path.join(destino, nombre), 'w').close()\n"
         "    print('100%%', flush=True)\n"
         'sys.exit(0)\n'
-    ) % (salidas, fail_idgame, sleep)
+    ) % (fail_idgame, sleep)
     return fake_helper(tmp_path, cuerpo)
 
 
 def test_batch_extract_reports_progress_and_summarises(
         make_window, qapp, refresh_mock, tmp_path, monkeypatch):
-    monkeypatch.setattr(config, 'WBFS_APP', _extract_helper(tmp_path))
+    monkeypatch.setenv('WIITHON_NG_WWT', _extract_helper(tmp_path))
     window = make_window()
     select_games(window, 'MKWEE9', 'SMNE01')
 
@@ -314,8 +311,8 @@ def test_batch_extract_reports_progress_and_summarises(
 
 def test_batch_extract_can_be_cancelled_as_a_whole(
         make_window, qapp, refresh_mock, tmp_path, monkeypatch):
-    monkeypatch.setattr(
-        config, 'WBFS_APP', _extract_helper(tmp_path, sleep=5))
+    monkeypatch.setenv(
+        'WIITHON_NG_WWT', _extract_helper(tmp_path, sleep=5))
     window = make_window()
     select_games(window, 'MKWEE9', 'SMNE01', 'WSPE01')
 
@@ -343,8 +340,8 @@ def test_batch_extract_can_be_cancelled_as_a_whole(
 
 def test_batch_extract_reports_partial_failures(
         make_window, qapp, refresh_mock, tmp_path, monkeypatch):
-    monkeypatch.setattr(
-        config, 'WBFS_APP', _extract_helper(tmp_path, fail_idgame='SMNE01'))
+    monkeypatch.setenv(
+        'WIITHON_NG_WWT', _extract_helper(tmp_path, fail_idgame='SMNE01'))
     window = make_window()
     select_games(window, 'MKWEE9', 'SMNE01', 'WSPE01')
 
@@ -369,7 +366,7 @@ def test_batch_extract_reports_partial_failures(
 
 def test_batch_extract_existing_files_is_confirmed_once(
         make_window, qapp, refresh_mock, tmp_path, monkeypatch):
-    monkeypatch.setattr(config, 'WBFS_APP', _extract_helper(tmp_path))
+    monkeypatch.setenv('WIITHON_NG_WWT', _extract_helper(tmp_path))
     window = make_window()
     select_games(window, 'MKWEE9', 'SMNE01')
     for idgame in ('MKWEE9', 'SMNE01'):

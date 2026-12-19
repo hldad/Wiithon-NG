@@ -1076,7 +1076,7 @@ class MainWindow(QMainWindow):
 
     def _can_clone(self, game):
         '''A clone needs a WBFS source, a second WBFS partition and the tool.'''
-        if game is None or not tool_available(config.WBFS_APP):
+        if game is None or not tool_available(Toolchain.from_config().wwt):
             return False
         source = self._partition_for(game.device)
         if source is None or source.kind != 'wbfs' or source.library_path:
@@ -1084,8 +1084,7 @@ class MainWindow(QMainWindow):
         return bool(self._clone_targets(source))
 
     def _convert_tools_available(self):
-        return any(tool_available(path) for path in (
-            config.WBFS_FILE, config.ISO_TO_WDF, config.WDF_TO_ISO))
+        return tool_available(Toolchain.from_config().wit)
 
     def _update_actions(self):
         busy = self._write_busy()
@@ -1101,7 +1100,7 @@ class MainWindow(QMainWindow):
             partition and partition.kind == 'wbfs'
             and not partition.library_path and not busy)
         can_clone_all = bool(
-            wbfs_source and tool_available(config.WBFS_APP)
+            wbfs_source and tool_available(Toolchain.from_config().wwt)
             and self._clone_targets(partition))
 
         self.refresh_action.setEnabled(not busy)
@@ -1876,7 +1875,15 @@ class MainWindow(QMainWindow):
 
     def _extract_task(self, game, format, destination, output_format):
         '''Queueable extract job; FAT32 libraries run repository.extract_game().'''
-        args = (game.device, game.idgame, format, destination, output_format)
+        try:
+            relative = repository.extract_relative_path(
+                game, format, output_format)
+        except repository.RepositoryError:
+            # The pre-check already reported the unpredictable name; leave the
+            # argument empty so wwt names the file itself.
+            relative = ''
+        args = (game.device, game.idgame, format, destination, output_format,
+                relative)
         if not self._is_fat32_device(game.device):
             return Task(JobKind.EXTRACT, args, priority=Priority.HIGH)
 
@@ -2484,7 +2491,7 @@ class MainWindow(QMainWindow):
                 self.tr('Wait for the current operation to finish'), 3000)
             return
         try:
-            require_tool(config.WBFS_APP, 'wiithon_wrapper')
+            require_tool(Toolchain.from_config().wwt, tool='wwt')
         except ToolUnavailable as error:
             QMessageBox.critical(self, self.tr('Clone game'), str(error))
             return
@@ -2567,7 +2574,7 @@ class MainWindow(QMainWindow):
                 self.tr('Select a WBFS partition first.'))
             return
         try:
-            require_tool(config.WBFS_APP, 'wiithon_wrapper')
+            require_tool(Toolchain.from_config().wwt, tool='wwt')
         except ToolUnavailable as error:
             QMessageBox.critical(
                 self, self.tr('Clone all games'), str(error))

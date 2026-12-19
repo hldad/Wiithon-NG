@@ -24,7 +24,6 @@ from PySide6.QtGui import QDropEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QFileDialog, QMessageBox  # noqa: E402
 
-from wiithon_ng.core import config  # noqa: E402
 from wiithon_ng import repository  # noqa: E402
 from wiithon_ng.main_window import MainWindow  # noqa: E402
 from wiithon_ng.theme import apply_theme  # noqa: E402
@@ -347,7 +346,7 @@ def test_drop_of_image_confirms_and_runs_the_add_flow(
         "if 'add' in sys.argv:\n"
         "    print('100%', flush=True)\n"
         "sys.exit(0)\n")
-    monkeypatch.setattr(config, 'WBFS_APP', helper)
+    monkeypatch.setenv('WIITHON_NG_WWT', helper)
     window = make_window()
     window.sidebar_list.setCurrentRow(1)
     imagen = wii_iso(tmp_path / 'game.iso')
@@ -380,7 +379,7 @@ def test_drop_of_folder_and_archive_reuses_scan_and_precheck(
         tmp_path,
         "if 'add' in sys.argv:\n"
         "    sys.exit(0)\n")
-    monkeypatch.setattr(config, 'WBFS_APP', helper)
+    monkeypatch.setenv('WIITHON_NG_WWT', helper)
     window = make_window()
     window.sidebar_list.setCurrentRow(1)
 

@@ -22,7 +22,7 @@ def _wait_until(predicado, timeout=5.0):
 
 def _manager(fake_tool, cuerpo, **kwargs):
     ruta = fake_tool(cuerpo)
-    toolchain = Toolchain(ruta, ruta, ruta, ruta, ruta)
+    toolchain = Toolchain(wwt=ruta, wit=ruta)
     manager = TaskManager(toolchain, **kwargs)
     eventos = []
     manager.add_listener(eventos.append)
@@ -62,15 +62,34 @@ def test_failure_keeps_exit_code_and_last_line(fake_tool, tmp_path):
     manager, _ = _manager(
         fake_tool,
         'print("iso is not a wii game", flush=True)\n'
-        'sys.exit(3)\n',
+        'sys.exit(16)\n',
         max_workers=1,
     )
     tarea = manager.submit(Task(JobKind.ADD, ('/dev/fake1', str(iso))))
 
     assert manager.wait_for_idle(10)
     assert tarea.status is TaskStatus.FAILED
-    assert tarea.returncode == 3
+    assert tarea.returncode == 16
     assert 'not a wii game' in tarea.error
+    manager.shutdown()
+
+
+def test_warning_exit_codes_finish_the_job(fake_tool, tmp_path):
+    '''The wiimms tools exit with 1..3 for "differ/ignored/warning".'''
+    iso = tmp_path / 'game.iso'
+    iso.write_bytes(b'x')
+    manager, _ = _manager(
+        fake_tool,
+        'print("job ignored, the disc is already there", flush=True)\n'
+        'sys.exit(2)\n',
+        max_workers=1,
+    )
+    tarea = manager.submit(Task(JobKind.ADD, ('/dev/fake1', str(iso))))
+
+    assert manager.wait_for_idle(10)
+    assert tarea.status is TaskStatus.DONE
+    assert tarea.returncode == 2
+    assert 'already there' in '\n'.join(tarea.output)
     manager.shutdown()
 
 
@@ -210,5 +229,5 @@ def test_commands_receive_paths_as_single_arguments(fake_tool, tmp_path):
     assert manager.wait_for_idle(10)
     assert tarea.status is TaskStatus.DONE
     assert registro.read_text().splitlines() == [
-        '-p', '/dev/fake1', 'rename', 'RMGE01', titulo]
+        '-p', '/dev/fake1', '-q', 'settitle', 'RMGE01=%s' % titulo]
     manager.shutdown()

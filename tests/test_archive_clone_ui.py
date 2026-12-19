@@ -18,7 +18,6 @@ import pytest
 
 pytest.importorskip('PySide6', reason='PySide6 is not installed')
 
-from wiithon_ng.core import config  # noqa: E402
 import wbfs_stub  # noqa: E402
 from PySide6.QtWidgets import (  # noqa: E402
     QFileDialog, QInputDialog, QMessageBox,
@@ -96,22 +95,22 @@ def zip_archive(path, entries):
     return str(path)
 
 
-def fake_unrar(fake_tool, body=None):
-    '''Executable stand-in for ``unrar`` backed by ``zipfile``.'''
+def fake_extractor(fake_tool, body=None):
+    '''Executable stand-in for ``bsdtar`` backed by ``zipfile``.'''
     if body is None:
         body = (
             "import zipfile\n"
             "args = sys.argv[1:]\n"
-            "if args[0] == 'lb':\n"
-            "    with zipfile.ZipFile(args[-1]) as z:\n"
+            "if '-tf' in args:\n"
+            "    with zipfile.ZipFile(args[args.index('-tf') + 1]) as z:\n"
             "        print('\\n'.join(z.namelist()))\n"
             "    sys.exit(0)\n"
-            "with zipfile.ZipFile(args[-2]) as z:\n"
-            "    z.extractall(args[-1])\n"
+            "destino = args[args.index('-C') + 1]\n"
+            "with zipfile.ZipFile(args[args.index('-f') + 1]) as z:\n"
+            "    z.extractall(destino)\n"
             "print('50%', flush=True)\n"
             "print('100%', flush=True)\n")
-    ruta = fake_tool(body, name='fake_unrar.py')
-    return str(ruta)
+    return str(fake_tool(body, name='fake_bsdtar.py'))
 
 
 def wait_until(qapp, predicate, timeout=15.0):
@@ -176,7 +175,7 @@ def select_partition(window, row):
 
 def test_new_actions_follow_the_partition_and_need_a_second_wbfs(
         make_window, monkeypatch):
-    monkeypatch.setattr(config, 'WBFS_APP', '/bin/sh')
+    monkeypatch.setenv('WIITHON_NG_WWT', '/bin/sh')
     window = make_window(games=GAMES)
 
     assert not window.add_archive_action.isEnabled()
@@ -195,7 +194,7 @@ def test_new_actions_follow_the_partition_and_need_a_second_wbfs(
 
 
 def test_clone_all_needs_another_wbfs_partition(make_window, monkeypatch):
-    monkeypatch.setattr(config, 'WBFS_APP', '/bin/sh')
+    monkeypatch.setenv('WIITHON_NG_WWT', '/bin/sh')
     ventana = make_window(partitions=(PARTITIONS[0], PARTITIONS[2]))
     select_partition(ventana, 1)
 
@@ -229,9 +228,9 @@ def test_new_actions_are_in_the_file_menu(make_window):
 
 def test_add_archive_reports_progress_and_the_summary(
         make_window, qapp, refresh_mock, fake_tool, monkeypatch, tmp_path):
-    wbfs_stub.install(fake_tool, monkeypatch, config, tmp_path / 'state.json',
+    wbfs_stub.install(fake_tool, monkeypatch, tmp_path / 'state.json',
                       {SOURCE: []})
-    monkeypatch.setattr(config, 'UNRAR_APP', fake_unrar(fake_tool))
+    monkeypatch.setenv('WIITHON_NG_BSDTAR', fake_extractor(fake_tool))
     archivo = zip_archive(tmp_path / 'games.rar',
                           (('nested/game.iso', wii_iso(
                               tmp_path / 'inside.iso', 'RARA01').read_bytes()),))
@@ -273,11 +272,11 @@ def test_add_archive_reports_progress_and_the_summary(
 
 def test_add_archive_can_be_cancelled(
         make_window, qapp, refresh_mock, fake_tool, monkeypatch, tmp_path):
-    wbfs_stub.install(fake_tool, monkeypatch, config, tmp_path / 'state.json',
+    wbfs_stub.install(fake_tool, monkeypatch, tmp_path / 'state.json',
                       {SOURCE: []})
     pidfile = tmp_path / 'pid'
-    monkeypatch.setattr(
-        config, 'UNRAR_APP', fake_unrar(fake_tool, (
+    monkeypatch.setenv(
+        'WIITHON_NG_BSDTAR', fake_extractor(fake_tool, (
             "open(%r, 'w').write(str(os.getpid()))\n"
             "time.sleep(30)\n" % str(pidfile))))
     imagen = wii_iso(tmp_path / 'inside.iso', 'RARB02')
@@ -307,7 +306,6 @@ def test_add_archive_can_be_cancelled(
 
 def test_add_archive_without_an_extractor_warns(
         make_window, qapp, fake_tool, monkeypatch, tmp_path):
-    monkeypatch.setattr(config, 'UNRAR_APP', str(tmp_path / 'missing'))
     monkeypatch.setenv('PATH', str(tmp_path / 'empty'))
     window = make_window()
     select_partition(window, 1)
@@ -318,7 +316,7 @@ def test_add_archive_without_an_extractor_warns(
         qapp.processEvents()
 
     error.assert_called_once()
-    assert 'unrar' in error.call_args[0][2]
+    assert 'RAR/7z extractor was found' in error.call_args[0][2]
     dialogo.assert_not_called()
     assert window._batch is None
 
@@ -327,9 +325,9 @@ def test_add_archive_without_an_extractor_warns(
 
 def test_add_folder_scans_recursively_and_summarises_duplicates(
         make_window, qapp, refresh_mock, fake_tool, monkeypatch, tmp_path):
-    wbfs_stub.install(fake_tool, monkeypatch, config, tmp_path / 'state.json',
+    wbfs_stub.install(fake_tool, monkeypatch, tmp_path / 'state.json',
                       {SOURCE: [('AAAA01', 'Existing game', 1.0)]})
-    monkeypatch.setattr(config, 'UNRAR_APP', fake_unrar(fake_tool))
+    monkeypatch.setenv('WIITHON_NG_BSDTAR', fake_extractor(fake_tool))
     carpeta = tmp_path / 'library'
     (carpeta / 'nested' / 'deep').mkdir(parents=True)
     wii_iso(carpeta / 'valid.iso', 'DDDD01')
@@ -386,7 +384,7 @@ def test_add_folder_can_be_cancelled(
         "    print('10%', flush=True)\n"
         "    time.sleep(30)\n"
         "sys.exit(0)\n", name='slow_add.py')
-    monkeypatch.setattr(config, 'WBFS_APP', herramienta)
+    monkeypatch.setenv('WIITHON_NG_WWT', herramienta)
     carpeta = tmp_path / 'library'
     carpeta.mkdir()
     wii_iso(carpeta / 'one.iso', 'DDDD01')
@@ -422,7 +420,7 @@ def _target_label():
 
 def _clone_window(make_window, fake_tool, monkeypatch, tmp_path, games,
                   fail='', sleep='0', pidfile=None):
-    wbfs_stub.install(fake_tool, monkeypatch, config, tmp_path / 'state.json',
+    wbfs_stub.install(fake_tool, monkeypatch, tmp_path / 'state.json',
                       {SOURCE: [(idgame, 'Game %s' % idgame, size)
                                 for idgame, size in games], TARGET: []})
     if fail:

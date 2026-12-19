@@ -28,14 +28,17 @@ import queue
 import shutil
 import signal
 import subprocess
+import tempfile
 import threading
 import time
 from dataclasses import dataclass, field
 from enum import Enum, IntEnum
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+from wiithon_ng import toolchain
 from wiithon_ng.device import PartitionLocks
 from wiithon_ng.progress import Progress, parse_progress
+from wiithon_ng.toolchain import Toolchain
 
 _LOG = logging.getLogger(__name__)
 
@@ -101,68 +104,51 @@ class CommandError(RuntimeError):
 
 
 class ToolUnavailable(CommandError):
-    '''A bundled helper is missing or not executable on this machine.'''
+    '''A required external tool is missing or not executable on this machine.'''
 
 
 def tool_available(path: str) -> bool:
-    '''True when *path* names an executable helper.
+    '''True when *path* names an executable tool.
 
-    Bundled helpers are absolute paths inside the checkout/installation, but a
-    bare command name is looked up on ``PATH`` so an out-of-tree build works.
+    System tools are usually bare names resolved on ``PATH``; the bundled
+    ``wwt`` build and tests use absolute paths.
     '''
-    if not path:
-        return False
-    if os.sep in path or (os.altsep and os.altsep in path):
-        return os.path.isfile(path) and os.access(path, os.X_OK)
-    return shutil.which(path) is not None
+    return toolchain.tool_available(path)
 
 
-def require_tool(path: str, label: Optional[str] = None) -> str:
-    '''Return *path* if the helper can run, else raise `ToolUnavailable`.
+def require_tool(path: str, label: Optional[str] = None,
+                 tool: str = '') -> str:
+    '''Return *path* if the tool can run, else raise `ToolUnavailable`.
 
-    The message names the missing helper and how to build it: the bundled C
-    tools are not part of a plain checkout, so a forgotten ``make compile``
-    must be reported as such instead of as a generic spawn failure.
+    The message names the missing command and the package that ships it on the
+    detected distribution, so a missing ``wit``/``libarchive`` is reported
+    instead of a generic spawn failure.  *tool* selects the package hint when
+    the executable name is not the canonical one (``wiithon_wwt``).
     '''
     if tool_available(path):
         return path
-    name = label or os.path.basename(path) or str(path)
+    nombre = tool or label or os.path.basename(path) or str(path)
+    if nombre in toolchain.TOOLSPECS:
+        detalle = 'install %s' % toolchain.install_hint(nombre)
+    else:
+        detalle = 'build the bundled tools with make compile'
     raise ToolUnavailable(
-        '%s is not available at %s; build the bundled tools with make compile'
-        % (name, path or '<unset>'))
-
-
-@dataclass(frozen=True)
-class Toolchain:
-    '''Paths of the bundled helpers, injected so tests need no binary build.'''
-
-    wbfs_app: str
-    wbfs_file: str
-    wwt: str
-    wdf_to_iso: str
-    iso_to_wdf: str
-
-    @classmethod
-    def from_config(cls) -> 'Toolchain':
-        '''Read the helper paths from ``config`` (GTK-free, lazily).'''
-        # Imported lazily so using the task queue alone does not initialise
-        # the config/profile paths or SQLAlchemy.
-        from wiithon_ng.core import config
-        return cls(
-            wbfs_app=config.WBFS_APP,
-            wbfs_file=config.WBFS_FILE,
-            wwt=config.WWT,
-            wdf_to_iso=config.WDF_TO_ISO,
-            iso_to_wdf=config.ISO_TO_WDF,
-        )
+        '%s is not available at %s; %s'
+        % (nombre, path or '<unset>', detalle))
 
 
 @dataclass(frozen=True)
 class Invocation:
-    '''One fully built command plus the directory it must run in.'''
+    '''One fully built command, its working directory and its tool name.
+
+    *tool* is the canonical tool (``wwt``/``wit``/``bsdtar``) so a missing
+    executable is reported with its package name even when the resolved path
+    is the bundled ``wiithon_wwt`` copy.
+    '''
 
     argv: Tuple[str, ...]
     cwd: Optional[str] = None
+    tool: str = ''
 
 
 @dataclass(frozen=True)
@@ -312,9 +298,10 @@ def _require(condition: bool, message: str) -> None:
         raise UnsupportedOperation(message)
 
 
-def build_invocation(toolchain: Toolchain, kind: JobKind,
-                     args: Sequence[str]) -> Invocation:
-    '''Translate a job into the argv that ``core.py`` used to build.
+def build_invocations(toolchain: Toolchain, kind: JobKind,
+                      args: Sequence[str],
+                      temp_dir: Optional[str] = None) -> Tuple[Invocation, ...]:
+    '''Translate a job into the commands that replace the old C helper.
 
     Argument layout per kind:
 
@@ -322,14 +309,19 @@ def build_invocation(toolchain: Toolchain, kind: JobKind,
     ``RENAME_TITLE``           ``(device, idgame, new_title)``
     ``RENAME_IDGAME``          ``(device, idgame, new_idgame)``
     ``DELETE``                 ``(device, idgame)``
-    ``FORMAT``                 ``(device, partition_kind)``
+    ``FORMAT``                 ``(device, partition_kind, force)``
     ``ADD``                    ``(device, path)``
-    ``EXTRACT``                ``(device, idgame, formato, destination, out_fmt)``
+    ``EXTRACT``                ``(device, idgame, formato, destination, out_fmt
+                               [, relative_name])``
     ``CLONE``                  ``(source_device, idgame, target_device)``
-    ``CONVERT``                ``(origin, target_format, output_dir[, overwrite])``
+    ``CONVERT``                ``(origin, target_format, output_dir
+                               [, overwrite[, output_path]])``
 
-    ``COVER``, ``RAR_ADD`` and ``CLONE_ALL`` are in-process handler jobs, not
-    commands; building an invocation for them is a programming error.
+    ``CLONE`` is the only kind that needs more than one command (wwt has no
+    partition-to-partition copy: the disc is extracted to a WDF inside
+    *temp_dir* and added to the target), which is why *temp_dir* is required
+    for it.  ``COVER``, ``RAR_ADD`` and ``CLONE_ALL`` run an in-process
+    handler instead; building commands for them is a programming error.
     '''
     kind = JobKind(kind)
 
@@ -340,124 +332,164 @@ def build_invocation(toolchain: Toolchain, kind: JobKind,
     builder = _INVOCATION_BUILDERS.get(kind)
     if builder is None:
         raise UnsupportedOperation('unknown job kind: %s' % kind)
-    return builder(toolchain, args)
+    return builder(toolchain, tuple(args), temp_dir)
 
 
-def _list_invocation(toolchain: Toolchain, args: Sequence[str]) -> Invocation:
-    '''``wiithon_wrapper -p <device> ls``.'''
+def build_invocation(toolchain: Toolchain, kind: JobKind,
+                     args: Sequence[str],
+                     temp_dir: Optional[str] = None) -> Invocation:
+    '''First command of a job; use `build_invocations` for the full plan.
+
+    Kept for callers that build a single command (add/delete/rename/list); a
+    clone plan raises `UnsupportedOperation` unless *temp_dir* is given.
+    '''
+    return build_invocations(toolchain, kind, args, temp_dir=temp_dir)[0]
+
+
+def _list_invocation(toolchain: Toolchain, args: Sequence[str],
+                     temp_dir: Optional[str] = None) -> Tuple[Invocation, ...]:
+    '''``wwt -p <device> -H -l ls``.'''
     device, = args
-    return Invocation((toolchain.wbfs_app, '-p', device, 'ls'))
+    return (Invocation(toolchain.list_command(device), tool='wwt'),)
 
 
-def _df_invocation(toolchain: Toolchain, args: Sequence[str]) -> Invocation:
-    '''``wiithon_wrapper -p <device> df``.'''
+def _df_invocation(toolchain: Toolchain, args: Sequence[str],
+                   temp_dir: Optional[str] = None) -> Tuple[Invocation, ...]:
+    '''``wwt -p <device> -H df``.'''
     device, = args
-    return Invocation((toolchain.wbfs_app, '-p', device, 'df'))
+    return (Invocation(toolchain.space_command(device), tool='wwt'),)
 
 
-def _rename_title_invocation(toolchain: Toolchain,
-                             args: Sequence[str]) -> Invocation:
-    '''``wiithon_wrapper -p <device> rename <idgame> <title>``.'''
+def _rename_title_invocation(toolchain: Toolchain, args: Sequence[str],
+                             temp_dir: Optional[str] = None
+                             ) -> Tuple[Invocation, ...]:
+    '''``wwt -p <device> settitle <ID6>=<title>``.'''
     device, idgame, title = args
-    return Invocation((toolchain.wbfs_app, '-p', device, 'rename',
-                       idgame, title))
+    return (Invocation(
+        toolchain.set_title_command(device, idgame, title), tool='wwt'),)
 
 
-def _rename_idgame_invocation(toolchain: Toolchain,
-                              args: Sequence[str]) -> Invocation:
-    '''``wiithon_wrapper -p <device> rename_idgame <idgame> <new id>``.'''
+def _rename_idgame_invocation(toolchain: Toolchain, args: Sequence[str],
+                              temp_dir: Optional[str] = None
+                              ) -> Tuple[Invocation, ...]:
+    '''``wwt -p <device> rename <OLD>=<NEW>``.'''
     device, idgame, new_idgame = args
-    return Invocation((toolchain.wbfs_app, '-p', device, 'rename_idgame',
-                       idgame, new_idgame))
+    return (Invocation(
+        toolchain.rename_id_command(device, idgame, new_idgame),
+        tool='wwt'),)
 
 
-def _delete_invocation(toolchain: Toolchain,
-                       args: Sequence[str]) -> Invocation:
-    '''``wiithon_wrapper -p <device> rm <idgame>``.'''
+def _delete_invocation(toolchain: Toolchain, args: Sequence[str],
+                       temp_dir: Optional[str] = None
+                       ) -> Tuple[Invocation, ...]:
+    '''``wwt -p <device> rm <ID6>``.'''
     device, idgame = args
-    return Invocation((toolchain.wbfs_app, '-p', device, 'rm', idgame))
+    return (Invocation(toolchain.remove_command(device, idgame),
+                       tool='wwt'),)
 
 
-def _format_invocation(toolchain: Toolchain,
-                       args: Sequence[str]) -> Invocation:
-    '''``wiithon_wrapper -p <device> formatear`` (fat32 partitions only).'''
-    device, partition_kind = args
+def _format_invocation(toolchain: Toolchain, args: Sequence[str],
+                       temp_dir: Optional[str] = None
+                       ) -> Tuple[Invocation, ...]:
+    '''``wwt format <device> --force``: FAT32 partition erased as WBFS.
+
+    The job is only built with an explicit ``force`` argument: the queue must
+    never format a drive because the caller forgot to confirm it.
+    '''
+    device, partition_kind = args[:2]
+    force = args[2] if len(args) > 2 else False
     _require(partition_kind == 'fat32',
              'formatting is only implemented for fat32 partitions')
-    return Invocation((toolchain.wbfs_app, '-p', device, 'formatear'))
+    _require(bool(force),
+             'formatting requires explicit confirmation (force)')
+    return (Invocation(
+        toolchain.format_command(device, force=True), tool='wwt'),)
 
 
-def _add_invocation(toolchain: Toolchain, args: Sequence[str]) -> Invocation:
-    '''Add one ISO, WBFS or WDF image, choosing the helper by extension.'''
+def _add_invocation(toolchain: Toolchain, args: Sequence[str],
+                    temp_dir: Optional[str] = None
+                    ) -> Tuple[Invocation, ...]:
+    '''``wwt -p <device> add <image>`` for ISO, WBFS and WDF sources.
+
+    wwt reads all three formats itself, so the old per-format helper choice
+    (wrapper/wbfs_file/wwt) is gone.  Only a WBFS *partition* can be a target:
+    a FAT32 ``wbfs/`` library is written by the Python side through
+    ``wit copy`` (``repository._fat32_convert``).
+    '''
     device, path = args
     image_format = _extension(path)
     _require(os.path.isfile(path), 'ISO/WBFS/WDF file does not exist: %s'
              % path)
-    if image_format == 'iso':
-        return Invocation((toolchain.wbfs_app, '-p', device, 'add', path))
-    if image_format == 'wbfs':
-        return Invocation((toolchain.wbfs_file, '-f', device, 'add_wbfs',
-                           path))
-    if image_format == 'wdf':
-        return Invocation((toolchain.wwt, '-qP', 'ADD', '-p', device, path))
-    raise UnsupportedOperation('unsupported file format: %s' % path)
+    _require(image_format in ('iso', 'wbfs', 'wdf'),
+             'unsupported file format: %s' % path)
+    return (Invocation(toolchain.add_command(device, path), tool='wwt'),)
 
 
-def _extract_invocation(toolchain: Toolchain,
-                        args: Sequence[str]) -> Invocation:
-    '''Extract one game, running inside the requested destination folder.'''
-    device, idgame, image_format, destination, output_format = args
-    directory = destination or None
-    if image_format == 'iso':
-        return Invocation((toolchain.wbfs_app, '-p', device, 'extract',
-                           idgame), cwd=directory)
-    if image_format == 'wbfs':
-        return Invocation((toolchain.wbfs_file, device, 'extract_wbfs',
-                           idgame, '.', output_format), cwd=directory)
-    if image_format == 'wdf':
-        return Invocation((toolchain.wwt, 'EXTRACT', '-qP', '-p', device,
-                           '-oW', idgame), cwd=directory)
-    raise UnsupportedOperation('unsupported extraction format: %s'
-                               % image_format)
+def _extract_invocation(toolchain: Toolchain, args: Sequence[str],
+                        temp_dir: Optional[str] = None
+                        ) -> Tuple[Invocation, ...]:
+    '''``wwt -p <device> extract --iso|--wbfs|--wdf -D <dir> ID6=<name>``.
+
+    The output name is passed explicitly so the file the repository predicted
+    is the file wwt writes; without it wwt would name the file after the
+    on-disc title, which is not what the UI showed.
+    '''
+    device, idgame, image_format, destination, _output_format = args[:5]
+    relative = str(args[5]) if len(args) > 5 else ''
+    if not relative:
+        relative = '%s.%s' % (idgame, image_format)
+    directory = os.path.abspath(destination or '.')
+    return (Invocation(
+        toolchain.extract_command(device, idgame, relative, image_format,
+                                  directory),
+        tool='wwt'),)
 
 
-def _clone_invocation(toolchain: Toolchain, args: Sequence[str]) -> Invocation:
-    '''Clone one game from the source partition into the target one.'''
+def _clone_invocation(toolchain: Toolchain, args: Sequence[str],
+                      temp_dir: Optional[str] = None
+                      ) -> Tuple[Invocation, ...]:
+    '''Clone one game: extract it to a WDF, then add it to the target.'''
     source, idgame, target = args
-    return Invocation((toolchain.wbfs_app, '-p', source, 'clonar', idgame,
-                       target))
+    _require(bool(temp_dir),
+             'cloning needs a temporary folder for the intermediate WDF')
+    extraer, anadir = toolchain.clone_commands(source, idgame, target,
+                                               temp_dir)
+    return (Invocation(extraer, tool='wwt'), Invocation(anadir, tool='wwt'))
 
 
-def _convert_invocation(toolchain: Toolchain,
-                        args: Sequence[str]) -> Invocation:
-    '''Convert one image between ISO, WBFS and WDF.'''
+def _convert_invocation(toolchain: Toolchain, args: Sequence[str],
+                        temp_dir: Optional[str] = None
+                        ) -> Tuple[Invocation, ...]:
+    '''Convert one image between ISO, WBFS and WDF with ``wit copy``.'''
     origin, target_format, directory = args[:3]
     overwrite = bool(args[3]) if len(args) > 3 else False
+    output = str(args[4]) if len(args) > 4 else ''
     source_format = _extension(origin)
     stem = os.path.splitext(os.path.basename(origin))[0]
 
-    if target_format == 'iso' and source_format == 'wbfs':
-        extra = ('-w',) if overwrite else ()
-        return Invocation((toolchain.wbfs_file,) + extra
-                          + (origin, 'convert', directory))
-    if target_format == 'iso' and source_format == 'wdf':
-        output = os.path.join(directory, '%s.iso' % stem)
-        return Invocation((toolchain.wdf_to_iso, '-oP', origin, '-d', output))
-    if target_format == 'wbfs' and source_format == 'iso':
-        return Invocation((toolchain.wbfs_file, origin, 'convert', directory))
-    if target_format == 'wdf' and source_format == 'iso':
-        output = os.path.join(directory, '%s.wdf' % stem)
-        return Invocation((toolchain.iso_to_wdf, '-oP', origin, '-d', output))
-    raise UnsupportedOperation('cannot convert %s to %s'
-                               % (source_format or '?', target_format))
+    if (source_format, target_format) not in _CONVERT_PAIRS:
+        raise UnsupportedOperation('cannot convert %s to %s'
+                                   % (source_format or '?', target_format))
+    if not output:
+        output = os.path.join(os.path.abspath(directory or '.'),
+                              '%s.%s' % (stem, target_format))
+    return (Invocation(
+        toolchain.wit_copy_command(origin, output, overwrite=overwrite),
+        tool='wit'),)
 
+
+# Pairs ``wit copy`` performs for Wiithon-NG; the repository advertises the
+# same list, so a task can never ask for an untested combination.
+_CONVERT_PAIRS = frozenset((('iso', 'wbfs'), ('wbfs', 'iso'),
+                            ('iso', 'wdf'), ('wdf', 'iso')))
 
 # Kinds that run an in-process handler instead of an external command.
 _HANDLER_KINDS = (JobKind.COVER, JobKind.RAR_ADD, JobKind.CLONE_ALL)
 
-# One argv builder per command kind; `build_invocation` dispatches through it.
-_INVOCATION_BUILDERS: Dict[JobKind, Callable[[Toolchain, Sequence[str]],
-                                             Invocation]] = {
+# One argv builder per command kind; `build_invocations` dispatches through it.
+_INVOCATION_BUILDERS: Dict[JobKind, Callable[[Toolchain, Sequence[str],
+                                              Optional[str]],
+                                             Tuple[Invocation, ...]]] = {
     JobKind.LIST: _list_invocation,
     JobKind.DF: _df_invocation,
     JobKind.RENAME_TITLE: _rename_title_invocation,
@@ -941,11 +973,16 @@ class TaskManager:
             self._execute_handler(task)
             return
 
+        temp_dir = None
         try:
-            invocation = build_invocation(self.toolchain, task.kind,
-                                          task.args)
-            require_tool(invocation.argv[0])
+            if task.kind is JobKind.CLONE:
+                temp_dir = tempfile.mkdtemp(prefix='wiithon-ng-clone-')
+            invocations = build_invocations(self.toolchain, task.kind,
+                                            task.args, temp_dir=temp_dir)
+            for invocation in invocations:
+                require_tool(invocation.argv[0], tool=invocation.tool)
         except Exception as error:  # noqa: BLE001 - report, do not crash workers
+            self._cleanup_temp(temp_dir)
             self._complete(task, TaskStatus.FAILED, error=str(error))
             return
 
@@ -955,28 +992,47 @@ class TaskManager:
                 self._report_progress(task, progress)
 
         try:
-            result = self._runner.run(invocation.argv, cwd=invocation.cwd,
-                                      cancel=task.cancel_event,
-                                      on_line=_on_line)
+            result = None
+            for invocation in invocations:
+                result = self._runner.run(invocation.argv, cwd=invocation.cwd,
+                                          cancel=task.cancel_event,
+                                          on_line=_on_line)
+                if result.cancelled or not toolchain.is_success(
+                        result.returncode):
+                    break
         except Exception as error:  # noqa: BLE001
+            self._cleanup_temp(temp_dir)
             self._complete(task, TaskStatus.FAILED, error=str(error))
             return
+        finally:
+            self._cleanup_temp(temp_dir)
 
         self._finish_command(task, result)
 
+    @staticmethod
+    def _cleanup_temp(temp_dir: Optional[str]) -> None:
+        '''Remove the throw-away folder of a multi-step job, if any.'''
+        if temp_dir:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+
     def _finish_command(self, task: Task, result: CommandResult) -> None:
-        '''Record a finished command result on *task*.'''
+        '''Record a finished command result on *task*.
+
+        The wiimms tools exit with 1..3 for "differ/ignored/warning", which are
+        finished jobs; anything above that is a real error and is reported with
+        the tool's own wording plus the last output line.
+        '''
         task.returncode = result.returncode
         task.output.extend(result.lines)
 
         if result.cancelled:
             self._complete(task, TaskStatus.CANCELLED)
-        elif result.returncode == 0:
+        elif toolchain.is_success(result.returncode):
             self._complete(task, TaskStatus.DONE)
         else:
-            detail = (result.lines[-1] if result.lines
-                      else 'exit code %s' % result.returncode)
-            self._complete(task, TaskStatus.FAILED, error=detail)
+            detalle = (result.lines[-1] if result.lines
+                       else toolchain.describe_exit(result.returncode))
+            self._complete(task, TaskStatus.FAILED, error=detalle)
 
     def _execute_handler(self, task: Task) -> None:
         '''Run an in-process job and map its result onto the task states.'''

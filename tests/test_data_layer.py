@@ -50,38 +50,58 @@ if os.path.exists(estado_path):
 
 args = sys.argv[1:]
 
+
+def param():
+    for arg in args:
+        if '=' in arg and not arg.startswith('-'):
+            return arg.split('=', 1)
+    return ('', '')
+
+
+def game_id(path):
+    extension = path.rsplit('.', 1)[-1].lower()
+    with open(path, 'rb') as fichero:
+        if extension == 'wbfs':
+            fichero.seek(0x200)
+        elif extension == 'wdf':
+            fichero.seek(0x38)
+        return fichero.read(6).decode('ascii', 'replace')
+
+
 if 'ls' in args:
     for juego in estado['juegos'].values():
         print('%s;@;%s;@;%s' % (juego['idgame'], juego['title'], juego['size']))
 elif 'df' in args:
     print('1.5G;@;2.5G;@;4G')
-elif 'formatear' in args:
+elif 'format' in args:
     estado['juegos'] = {}
     estado['formateos'] += 1
-elif 'rename_idgame' in args:
-    indice = args.index('rename_idgame')
-    viejo, nuevo = args[indice + 1], args[indice + 2]
+elif 'rename' in args:
+    viejo, nuevo = param()
     juego = estado['juegos'].pop(viejo, {'title': viejo, 'size': 1.0})
     juego['idgame'] = nuevo
     estado['juegos'][nuevo] = juego
-elif 'rename' in args:
-    indice = args.index('rename')
-    viejo, nuevo = args[indice + 1], args[indice + 2]
+elif 'settitle' in args:
+    idgame, titulo = param()
     juego = estado['juegos'].setdefault(
-        viejo, {'idgame': viejo, 'size': 1.0})
-    juego['title'] = nuevo
+        idgame, {'idgame': idgame, 'size': 1.0})
+    juego['title'] = titulo
 elif 'rm' in args:
     estado['juegos'].pop(args[args.index('rm') + 1], None)
 elif 'add' in args:
-    with open(args[args.index('add') + 1], 'rb') as fichero:
-        idgame = fichero.read(6).decode('ascii', 'replace')
+    idgame = game_id(args[args.index('add') + 1])
     estado['juegos'][idgame] = {
         'idgame': idgame, 'title': 'Added game', 'size': 1.0}
 elif 'extract' in args:
-    idgame = args[args.index('extract') + 1]
-    juego = estado['juegos'].get(idgame, {'title': idgame})
-    nombre = juego['title'].replace(' ', '_').replace('/', '_').replace(':', '_')
-    with open(nombre + '.iso', 'wb') as fichero:
+    idgame, nombre = param()
+    destino = args[args.index('-D') + 1]
+    if not nombre:
+        juego = estado['juegos'].get(idgame, {'title': idgame})
+        nombre = (juego['title'].replace(' ', '_').replace('/', '_')
+                  .replace(':', '_') + '.iso')
+    ruta = os.path.join(destino, nombre)
+    os.makedirs(os.path.dirname(ruta) or destino, exist_ok=True)
+    with open(ruta, 'wb') as fichero:
         fichero.write(b'fake iso')
 
 with open(estado_path, 'w') as fichero:
@@ -101,18 +121,21 @@ class RepositoryWriteTest(unittest.TestCase):
         self.state = os.path.join(self.tmp, 'state.json')
         os.environ['FAKE_WBFS_STATE'] = self.state
 
-        self.tool = os.path.join(self.tmp, 'wiithon_wrapper')
+        self.tool = os.path.join(self.tmp, 'wwt')
         with open(self.tool, 'w') as fichero:
             fichero.write(FAKE_TOOL)
         os.chmod(self.tool, 0o755)
 
-        self._paths = (config.WBFS_APP, config.WBFS_FILE, config.WWT)
-        config.WBFS_APP = config.WBFS_FILE = config.WWT = self.tool
+        self._entorno = os.environ.get('WIITHON_NG_WWT')
+        os.environ['WIITHON_NG_WWT'] = self.tool
 
         self._limpiar_bdd()
 
     def tearDown(self):
-        config.WBFS_APP, config.WBFS_FILE, config.WWT = self._paths
+        if self._entorno is None:
+            os.environ.pop('WIITHON_NG_WWT', None)
+        else:
+            os.environ['WIITHON_NG_WWT'] = self._entorno
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     # ---------------------------------------------------------------- helpers

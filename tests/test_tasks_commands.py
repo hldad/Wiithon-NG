@@ -1,69 +1,71 @@
 #!/usr/bin/python3
 # -*- coding: utf-8 -*-
 
-'''Command assembly tests: the argv must match what core.py used to build.'''
+'''Command assembly tests: the argv the system tools receive.
+
+The Wiithon-NG helpers were replaced by ``wwt``/``wit``; this module pins the
+command line (and therefore the behaviour) the task queue builds for every job
+kind, including the multi-step clone and the explicit format confirmation.
+'''
+
+import os
 
 import pytest
 
 from wiithon_ng.tasks import (
     Invocation, JobKind, Priority, Task, Toolchain, UnsupportedOperation,
-    build_invocation,
+    build_invocations,
 )
+from wiithon_ng.tasks import build_invocation
 
 TOOLCHAIN = Toolchain(
-    wbfs_app='/tools/wiithon_wrapper',
-    wbfs_file='/tools/wiithon_wbfs_file',
-    wwt='/tools/wiithon_wwt',
-    wdf_to_iso='/tools/wiithon_wdf2iso',
-    iso_to_wdf='/tools/wiithon_iso2wdf',
+    wwt='/tools/wwt',
+    wit='/tools/wit',
+    wdf='/tools/wdf',
+    bsdtar='/tools/bsdtar',
 )
 
 
-def test_list_and_df():
+def test_list_and_df_are_machine_readable():
     assert build_invocation(TOOLCHAIN, JobKind.LIST,
                             ('/dev/sdb1',)).argv == (
-        '/tools/wiithon_wrapper', '-p', '/dev/sdb1', 'ls')
+        '/tools/wwt', '-p', '/dev/sdb1', '-H', '-l', 'ls')
     assert build_invocation(TOOLCHAIN, JobKind.DF,
                             ('/dev/sdb1',)).argv == (
-        '/tools/wiithon_wrapper', '-p', '/dev/sdb1', 'df')
+        '/tools/wwt', '-p', '/dev/sdb1', '-H', 'df')
+    assert build_invocation(TOOLCHAIN, JobKind.LIST,
+                            ('/dev/sdb1',)).tool == 'wwt'
 
 
 def test_rename_title_and_idgame():
     assert build_invocation(
         TOOLCHAIN, JobKind.RENAME_TITLE,
         ('/dev/sdb1', 'RMGE01', 'Metroid Prime 3')).argv == (
-        '/tools/wiithon_wrapper', '-p', '/dev/sdb1', 'rename', 'RMGE01',
-        'Metroid Prime 3')
+        '/tools/wwt', '-p', '/dev/sdb1', '-q', 'settitle',
+        'RMGE01=Metroid Prime 3')
     assert build_invocation(
         TOOLCHAIN, JobKind.RENAME_IDGAME,
         ('/dev/sdb1', 'RMGE01', 'RMGE02')).argv == (
-        '/tools/wiithon_wrapper', '-p', '/dev/sdb1', 'rename_idgame',
-        'RMGE01', 'RMGE02')
+        '/tools/wwt', '-p', '/dev/sdb1', '-q', 'rename', 'RMGE01=RMGE02')
 
 
 def test_delete():
     assert build_invocation(TOOLCHAIN, JobKind.DELETE,
                             ('/dev/sdb1', 'RMGE01')).argv == (
-        '/tools/wiithon_wrapper', '-p', '/dev/sdb1', 'rm', 'RMGE01')
+        '/tools/wwt', '-p', '/dev/sdb1', '-q', 'rm', 'RMGE01')
 
 
-def test_add_dispatches_on_extension(tmp_path):
+def test_add_uses_wwt_for_every_format(tmp_path):
     iso = tmp_path / 'game.iso'
     wbfs = tmp_path / 'game.wbfs'
     wdf = tmp_path / 'game.wdf'
     for fichero in (iso, wbfs, wdf):
         fichero.write_bytes(b'x')
 
-    assert build_invocation(TOOLCHAIN, JobKind.ADD,
-                            ('/dev/sdb1', str(iso))).argv == (
-        '/tools/wiithon_wrapper', '-p', '/dev/sdb1', 'add', str(iso))
-    assert build_invocation(TOOLCHAIN, JobKind.ADD,
-                            ('/dev/sdb1', str(wbfs))).argv == (
-        '/tools/wiithon_wbfs_file', '-f', '/dev/sdb1', 'add_wbfs',
-        str(wbfs))
-    assert build_invocation(TOOLCHAIN, JobKind.ADD,
-                            ('/dev/sdb1', str(wdf))).argv == (
-        '/tools/wiithon_wwt', '-qP', 'ADD', '-p', '/dev/sdb1', str(wdf))
+    for fichero in (iso, wbfs, wdf):
+        assert build_invocation(TOOLCHAIN, JobKind.ADD,
+                                ('/dev/sdb1', str(fichero))).argv == (
+            '/tools/wwt', '-p', '/dev/sdb1', '-qP', 'add', str(fichero))
 
 
 def test_add_rejects_unknown_formats_and_missing_files(tmp_path):
@@ -76,51 +78,82 @@ def test_add_rejects_unknown_formats_and_missing_files(tmp_path):
                          ('/dev/sdb1', str(tmp_path / 'gone.iso')))
 
 
-def test_extract_builds_each_format_with_its_workdir(tmp_path):
+def test_extract_passes_the_predicted_name_and_destination(tmp_path):
     destino = str(tmp_path)
-    assert build_invocation(
-        TOOLCHAIN, JobKind.EXTRACT,
-        ('/dev/sdb1', 'RMGE01', 'iso', destino, '')).argv == (
-        '/tools/wiithon_wrapper', '-p', '/dev/sdb1', 'extract', 'RMGE01')
-    assert build_invocation(
-        TOOLCHAIN, JobKind.EXTRACT,
-        ('/dev/sdb1', 'RMGE01', 'iso', destino, '')).cwd == destino
 
     invocacion = build_invocation(
         TOOLCHAIN, JobKind.EXTRACT,
-        ('/dev/sdb1', 'RMGE01', 'wbfs', destino, 'wbfs'))
+        ('/dev/sdb1', 'RMGE01', 'iso', destino, '', 'Metroid_Prime.iso'))
     assert invocacion.argv == (
-        '/tools/wiithon_wbfs_file', '/dev/sdb1', 'extract_wbfs', 'RMGE01',
-        '.', 'wbfs')
-    assert invocacion.cwd == destino
+        '/tools/wwt', '-p', '/dev/sdb1', '-qP', 'extract', '--iso', '-D',
+        destino, 'RMGE01=Metroid_Prime.iso')
 
-    assert build_invocation(
+    invocacion = build_invocation(
         TOOLCHAIN, JobKind.EXTRACT,
-        ('/dev/sdb1', 'RMGE01', 'wdf', destino, '')).argv == (
-        '/tools/wiithon_wwt', 'EXTRACT', '-qP', '-p', '/dev/sdb1', '-oW',
-        'RMGE01')
+        ('/dev/sdb1', 'RMGE01', 'wbfs', destino, '-l f1',
+         'RMGE01_Metroid.wbfs'))
+    assert invocacion.argv == (
+        '/tools/wwt', '-p', '/dev/sdb1', '-qP', 'extract', '--wbfs', '-D',
+        destino, 'RMGE01=RMGE01_Metroid.wbfs')
+
+    invocacion = build_invocation(
+        TOOLCHAIN, JobKind.EXTRACT,
+        ('/dev/sdb1', 'RMGE01', 'wdf', destino, ''))
+    assert invocacion.argv == (
+        '/tools/wwt', '-p', '/dev/sdb1', '-qP', 'extract', '--wdf', '-D',
+        destino, 'RMGE01=RMGE01.wdf')
 
 
-def test_extract_without_destination_runs_in_place():
+def test_extract_escapes_percent_signs_for_wwt(tmp_path):
+    invocacion = build_invocation(
+        TOOLCHAIN, JobKind.EXTRACT,
+        ('/dev/sdb1', 'RMGE01', 'iso', str(tmp_path), '',
+         '100%_Complete.iso'))
+    assert invocacion.argv[-1] == 'RMGE01=100%%_Complete.iso'
+
+
+def test_extract_without_destination_uses_the_current_folder():
     invocacion = build_invocation(
         TOOLCHAIN, JobKind.EXTRACT, ('/dev/sdb1', 'RMGE01', 'iso', '', ''))
-    assert invocacion.cwd is None
+    assert invocacion.argv[6] == '-D'
+    assert invocacion.argv[7] == os.path.abspath('.')
 
 
-def test_clone_uses_source_on_the_left_and_target_on_the_right():
-    assert build_invocation(
-        TOOLCHAIN, JobKind.CLONE,
-        ('/dev/sdb1', 'RMGE01', '/dev/sdc1')).argv == (
-        '/tools/wiithon_wrapper', '-p', '/dev/sdb1', 'clonar', 'RMGE01',
-        '/dev/sdc1')
+def test_clone_is_two_wwt_steps_through_a_temporary_wdf(tmp_path):
+    plan = build_invocations(TOOLCHAIN, JobKind.CLONE,
+                             ('/dev/sdb1', 'RMGE01', '/dev/sdc1'),
+                             temp_dir=str(tmp_path))
+    assert [paso.argv for paso in plan] == [
+        ('/tools/wwt', '-p', '/dev/sdb1', '-qP', 'extract', '--wdf', '-D',
+         str(tmp_path), 'RMGE01=RMGE01.wdf'),
+        ('/tools/wwt', '-p', '/dev/sdc1', '-qP', 'add',
+         str(tmp_path / 'RMGE01.wdf')),
+    ]
+    assert all(paso.tool == 'wwt' for paso in plan)
 
 
-def test_format_is_limited_to_fat32_partitions():
-    assert build_invocation(TOOLCHAIN, JobKind.FORMAT,
-                            ('/dev/sdb1', 'fat32')).argv == (
-        '/tools/wiithon_wrapper', '-p', '/dev/sdb1', 'formatear')
+def test_clone_without_a_temporary_folder_is_rejected():
     with pytest.raises(UnsupportedOperation):
-        build_invocation(TOOLCHAIN, JobKind.FORMAT, ('/dev/sdb1', 'wbfs'))
+        build_invocations(TOOLCHAIN, JobKind.CLONE,
+                          ('/dev/sdb1', 'RMGE01', '/dev/sdc1'))
+
+
+def test_format_needs_fat32_and_explicit_confirmation():
+    assert build_invocation(TOOLCHAIN, JobKind.FORMAT,
+                            ('/dev/sdb1', 'fat32', True)).argv == (
+        '/tools/wwt', '-q', 'format', '/dev/sdb1', '--force')
+    with pytest.raises(UnsupportedOperation):
+        build_invocation(TOOLCHAIN, JobKind.FORMAT, ('/dev/sdb1', 'wbfs',
+                                                     True))
+    with pytest.raises(UnsupportedOperation):
+        build_invocation(TOOLCHAIN, JobKind.FORMAT, ('/dev/sdb1', 'fat32'))
+
+
+def test_format_refuses_a_relative_or_special_target():
+    for objetivo in ('sdb1', '/dev/null', ''):
+        with pytest.raises(ValueError):
+            build_invocation(TOOLCHAIN, JobKind.FORMAT,
+                             (objetivo, 'fat32', True))
 
 
 def test_convert_matrix(tmp_path):
@@ -131,18 +164,31 @@ def test_convert_matrix(tmp_path):
 
     assert build_invocation(TOOLCHAIN, JobKind.CONVERT,
                             (origen_iso, 'wbfs', salida)) == Invocation(
-        ('/tools/wiithon_wbfs_file', origen_iso, 'convert', salida))
+        ('/tools/wit', '-qP', 'copy', origen_iso, '-d',
+         salida + '/game.wbfs'), tool='wit')
     assert build_invocation(TOOLCHAIN, JobKind.CONVERT,
                             (origen_wbfs, 'iso', salida)) == Invocation(
-        ('/tools/wiithon_wbfs_file', origen_wbfs, 'convert', salida))
+        ('/tools/wit', '-qP', 'copy', origen_wbfs, '-d',
+         salida + '/game.iso'), tool='wit')
     assert build_invocation(TOOLCHAIN, JobKind.CONVERT,
                             (origen_iso, 'wdf', salida)) == Invocation(
-        ('/tools/wiithon_iso2wdf', '-oP', origen_iso, '-d',
-         salida + '/game.wdf'))
+        ('/tools/wit', '-qP', 'copy', origen_iso, '-d',
+         salida + '/game.wdf'), tool='wit')
     assert build_invocation(TOOLCHAIN, JobKind.CONVERT,
                             (origen_wdf, 'iso', salida)) == Invocation(
-        ('/tools/wiithon_wdf2iso', '-oP', origen_wdf, '-d',
-         salida + '/game.iso'))
+        ('/tools/wit', '-qP', 'copy', origen_wdf, '-d',
+         salida + '/game.iso'), tool='wit')
+
+
+def test_convert_uses_the_predicted_output_path_and_overwrite(tmp_path):
+    origen = str(tmp_path / 'game.iso')
+    salida = str(tmp_path / 'out')
+    esperado = str(tmp_path / 'out' / 'Metroid [RMGE01]' / 'RMGE01.wbfs')
+
+    assert build_invocation(
+        TOOLCHAIN, JobKind.CONVERT,
+        (origen, 'wbfs', salida, True, esperado)).argv == (
+        '/tools/wit', '-qP', '-o', 'copy', origen, '-d', esperado)
 
 
 def test_convert_rejects_the_unsupported_pairs(tmp_path):

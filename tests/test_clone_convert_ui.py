@@ -18,7 +18,6 @@ import pytest
 
 pytest.importorskip('PySide6', reason='PySide6 is not installed')
 
-from wiithon_ng.core import config  # noqa: E402
 from PySide6.QtWidgets import (  # noqa: E402
     QFileDialog, QInputDialog, QMessageBox, QToolBar,
 )
@@ -138,12 +137,12 @@ def _theme(qapp):
 
 @pytest.fixture(autouse=True)
 def bundled_tools(tmp_path, monkeypatch):
-    '''Pretend the bundled helpers were built, so both actions are enabled.'''
+    '''Install no-op ``wwt``/``wit`` so both actions are enabled.'''
     ruta = tmp_path / 'wiithon_ng_tool'
     ruta.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
     ruta.chmod(0o755)
-    for nombre in ('WBFS_APP', 'WBFS_FILE', 'ISO_TO_WDF', 'WDF_TO_ISO'):
-        monkeypatch.setattr(config, nombre, str(ruta))
+    monkeypatch.setenv('WIITHON_NG_WWT', str(ruta))
+    monkeypatch.setenv('WIITHON_NG_WIT', str(ruta))
     return str(ruta)
 
 
@@ -202,8 +201,8 @@ def test_clone_needs_a_wbfs_source(make_window):
     assert not window.clone_action.isEnabled()
 
 
-def test_clone_needs_the_bundled_wrapper(make_window, monkeypatch):
-    monkeypatch.setattr(config, 'WBFS_APP', '/nonexistent/wiithon_wrapper')
+def test_clone_needs_the_partition_tool(make_window, monkeypatch):
+    monkeypatch.setenv('WIITHON_NG_WWT', '/nonexistent/wwt')
     window = make_window()
     window._update_actions()
     assert not window.clone_action.isEnabled()
@@ -217,15 +216,14 @@ def test_clone_is_disabled_for_several_games(make_window):
     assert not window.clone_action.isEnabled()
 
 
-def test_convert_needs_a_bundled_tool(make_window, monkeypatch, tmp_path,
-                                      bundled_tools):
-    for nombre in ('WBFS_FILE', 'ISO_TO_WDF', 'WDF_TO_ISO'):
-        monkeypatch.setattr(config, nombre, str(tmp_path / 'missing'))
+def test_convert_needs_a_converter(make_window, monkeypatch, tmp_path,
+                                   bundled_tools):
+    monkeypatch.setenv('WIITHON_NG_WIT', str(tmp_path / 'missing'))
     window = make_window()
     window._update_actions()
     assert not window.convert_action.isEnabled()
 
-    monkeypatch.setattr(config, 'WBFS_FILE', bundled_tools)
+    monkeypatch.setenv('WIITHON_NG_WIT', bundled_tools)
     window._update_actions()
     assert window.convert_action.isEnabled()
 
@@ -309,10 +307,10 @@ def test_clone_precheck_error_is_reported(mensaje, make_window, qapp,
     refresh_mock.assert_not_called()
 
 
-def test_clone_reports_a_missing_wrapper(make_window, qapp, monkeypatch,
-                                         refresh_mock):
+def test_clone_reports_a_missing_tool(make_window, qapp, monkeypatch,
+                                      refresh_mock):
     window = make_window()
-    monkeypatch.setattr(config, 'WBFS_APP', '/nonexistent/wiithon_wrapper')
+    monkeypatch.setenv('WIITHON_NG_WWT', '/nonexistent/wwt')
 
     with mock.patch.object(repository, 'clone_target') as precheck, \
             mock.patch.object(repository, 'clone_game') as clonar, \
@@ -321,7 +319,8 @@ def test_clone_reports_a_missing_wrapper(make_window, qapp, monkeypatch,
         qapp.processEvents()
 
     error.assert_called_once()
-    assert 'make compile' in error.call_args[0][2]
+    assert 'wwt' in error.call_args[0][2]
+    assert 'install' in error.call_args[0][2]
     precheck.assert_not_called()
     clonar.assert_not_called()
     assert window._write_thread is None

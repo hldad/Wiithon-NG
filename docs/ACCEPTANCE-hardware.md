@@ -5,8 +5,18 @@
 This checklist is executed manually on real USB storage before a release. It
 covers the core write operations on WBFS and FAT32 partitions, plus failure,
 cancellation and out-of-space scenarios. The automated cases under `tests/` use
-a fake detector/wrapper: they only prove that the logic and the UI wiring are
-correct and **cannot replace this checklist**.
+a fake detector and fake `wwt`/`wit`/`bsdtar` executables: they only prove that
+the logic and the UI wiring are correct and **cannot replace this checklist**.
+
+System tools are required for a real run (`wiithon_ng/toolchain.py`):
+`wwt` for WBFS partitions, `wit` for image conversions and the FAT32 `wbfs/`
+files, `bsdtar` for RAR/7z unpacking. Arch: `pacman -S wit libarchive`;
+Debian/Ubuntu: `apt install wit libarchive-tools`. The bundled `wiithon_wwt`
+built by `make compile` is accepted as a `wwt` fallback. Check the resolved
+paths and versions before starting with
+`python3 -c "from wiithon_ng.toolchain import diagnostics; print(diagnostics())"`.
+Formatting an image file instead of a drive is the isolated way to exercise
+`wwt format` without hardware; destructive drive cases stay on media C only.
 
 Automated coverage is described in [TESTING.md](TESTING.md); the packaging
 layout of `wiithon_ng/translations/*.qm` is regression-checked by
@@ -175,7 +185,14 @@ limitations are explicitly accepted by the maintainer.
 
 本清单用于发布前在真实 USB 存储上人工执行，覆盖 WBFS 与 FAT32 两类分区上的
 核心写操作，以及失败、取消、空间不足场景。`tests/` 下的自动化用例使用假
-detector/wrapper，只能证明逻辑与界面接线正确，**不能替代本清单**。
+detector 与假 `wwt`/`wit`/`bsdtar`，只能证明逻辑与界面接线正确，**不能替代本清单**。
+
+真机运行需要系统工具（见 `wiithon_ng/toolchain.py`）：WBFS 分区用 `wwt`，镜像
+转换与 FAT32 `wbfs/` 文件用 `wit`，RAR/7z 解包用 `bsdtar`。Arch：
+`pacman -S wit libarchive`；Debian/Ubuntu：`apt install wit libarchive-tools`。
+`make compile` 产出的 `wiithon_wwt` 可作为 `wwt` 的回退。开始前先确认路径与版本：
+`python3 -c "from wiithon_ng.toolchain import diagnostics; print(diagnostics())"`。
+无硬件时可用临时镜像文件演练 `wwt format`；破坏性整盘用例只允许在介质 C 上执行。
 
 自动化覆盖情况见 [TESTING.md](TESTING.md)；`wiithon_ng/translations/*.qm` 的打包
 布局由 `tests/test_packaging_layout.py` 回归校验。

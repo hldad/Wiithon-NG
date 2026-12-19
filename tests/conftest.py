@@ -68,6 +68,38 @@ def empty_library():
     return repository
 
 
+@pytest.fixture(autouse=True)
+def isolated_toolchain(monkeypatch):
+    '''Never run the host's ``wwt``/``wit``/``wdf``/``bsdtar`` by accident.
+
+    Every test starts with the four tools pointing at a path that does not
+    exist, so a missing helper is the deterministic baseline; a test that needs
+    one installs a fake through the ``install_tools`` fixture (or with its own
+    ``monkeypatch.setenv``).
+    '''
+    ausente = os.path.join(_HOME, 'no-such-tool')
+    for variable in ('WIITHON_NG_WWT', 'WIITHON_NG_WIT', 'WIITHON_NG_WDF',
+                     'WIITHON_NG_BSDTAR'):
+        monkeypatch.setenv(variable, ausente)
+    return ausente
+
+
+@pytest.fixture()
+def install_tools(monkeypatch):
+    '''Point the system-tool overrides at fake executables.
+
+    ``install_tools(wwt=path, wit=path, ...)`` sets
+    ``WIITHON_NG_WWT``/``WIITHON_NG_WIT``/``WIITHON_NG_WDF``/
+    ``WIITHON_NG_BSDTAR``, which is what ``wiithon_ng.toolchain`` resolves
+    first.
+    '''
+    def _install(**rutas):
+        for nombre, ruta in rutas.items():
+            monkeypatch.setenv('WIITHON_NG_%s' % nombre.upper(), str(ruta))
+        return rutas
+    return _install
+
+
 @pytest.fixture()
 def fake_tool(tmp_path):
     '''Create an executable Python helper and return its path.'''
@@ -86,7 +118,7 @@ def fake_tool(tmp_path):
 
 @pytest.fixture()
 def script_factory(tmp_path):
-    '''Write an executable Python stand-in for a bundled helper.'''
+    '''Write an executable Python stand-in for an external tool.'''
     def _write(name, source):
         path = tmp_path / name
         path.write_text(
@@ -107,11 +139,13 @@ def detector_factory(script_factory):
 
 
 @pytest.fixture()
-def wrapper_factory(script_factory):
-    '''Build a fake `wiithon_wrapper` answering `-p DEVICE ls`.
+def wwt_factory(script_factory):
+    '''Build a fake ``wwt`` answering ``-p DEVICE -H -l ls`` and ``df``.
 
-    `outputs` maps device -> iterable of `id;@;title;@;size` lines;
-    devices in `failing` exit with status 1.
+    `outputs` maps device -> iterable of lines printed for ``ls``; the accepted
+    legacy ``id;@;title;@;size`` form is parsed by
+    ``wiithon_ng.toolchain.parse_listing`` like the upstream long format.
+    Devices in `failing` exit with status 1.
     '''
     def _make(outputs=None, failing=()):
         source = (
@@ -119,13 +153,15 @@ def wrapper_factory(script_factory):
             'OUTPUTS = %r\n'
             'FAILING = set(%r)\n'
             'args = sys.argv[1:]\n'
-            'if len(args) < 3 or args[2] != "ls":\n'
+            'if "-p" not in args:\n'
             '    sys.exit(0)\n'
-            'device = args[1]\n'
+            'device = args[args.index("-p") + 1]\n'
+            'if "ls" not in args:\n'
+            '    sys.exit(0)\n'
             'if device in FAILING:\n'
             '    sys.exit(1)\n'
             'for line in OUTPUTS.get(device, ()):\n'
             '    print(line)\n'
         ) % (dict(outputs or {}), sorted(failing))
-        return script_factory('fake_wrapper.py', source)
+        return script_factory('fake_wwt.py', source)
     return _make

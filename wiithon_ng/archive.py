@@ -7,8 +7,9 @@ The old GTK front-end shelled out to the bundled ``wiithon_unrar`` and left
 the ISO next to the archive (or in the ``ruta_extraer_rar`` preference).  This
 module keeps the same idea but is UI-free and GTK-free:
 
-* the extractor is discovered at run time (bundled wrapper, then ``unrar`` and
-  ``7z``/``7za``/``7zz`` on ``PATH``), so a missing tool is reported clearly;
+* the extractor is discovered at run time: ``bsdtar`` (libarchive) first, then
+  ``unrar`` and ``7z``/``7za``/``7zz`` on ``PATH`` as explicit alternatives,
+  so a missing tool is reported clearly;
 * the archive is unpacked into a throw-away directory that is always removed,
   including after a cancellation or a broken archive;
 * the images are collected recursively, so archives with nested folders work;
@@ -30,6 +31,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any, Callable, FrozenSet, Iterator, List, Optional, Sequence, Tuple
 
+from wiithon_ng import toolchain
 from wiithon_ng.progress import Progress, parse_progress
 from wiithon_ng.tasks import CommandError, run_command, tool_available
 
@@ -41,16 +43,19 @@ ARCHIVE_EXTENSIONS: Tuple[str, ...] = ('.rar', '.7z')
 # folders); skipped while looking for images.
 SKIP_DIRS: FrozenSet[str] = frozenset(('__MACOSX',))
 
-# Tool names tried on PATH, in order, when no bundled wrapper is available.
-_PATH_TOOLS: Tuple[str, ...] = ('unrar', '7z', '7za', '7zz')
+# Tool names tried on PATH, in order, when no extractor was requested.
+_PATH_TOOLS: Tuple[str, ...] = ('bsdtar', 'unrar', '7z', '7za', '7zz')
 
 # Output markers used to tell a password-protected archive from a damaged one.
 _ENCRYPTED_MARKERS: Tuple[str, ...] = (
     'password', 'encrypted', 'wrong password', 'password is incorrect',
+    'passphrase required', 'enter password', 'passphrase',
 )
 _CORRUPT_MARKERS: Tuple[str, ...] = (
     'crc failed', 'checksum error', 'unexpected end', 'is not rar archive',
     'corrupt', 'data error', 'damaged', 'cannot open', 'cannot find archive',
+    'unrecognized archive format', 'truncated', 'error exit delayed',
+    'malformed archive',
 )
 
 
@@ -84,9 +89,9 @@ class ArchiveCorrupt(ArchiveError):
 class ArchiveTool:
     '''One discovered extractor plus the command layouts it understands.
 
-    ``kind`` is ``unrar`` or ``7z``: the two families differ in how they list
-    members and in the syntax of the extraction destination.  ``name`` is the
-    executable basename shown in messages.
+    ``kind`` is ``bsdtar``, ``unrar`` or ``7z``: the families differ in how
+    they list members and in the syntax of the extraction destination.
+    ``name`` is the executable basename shown in messages.
     '''
 
     name: str
@@ -95,6 +100,8 @@ class ArchiveTool:
 
     def list_command(self, archive: str) -> Tuple[str, ...]:
         '''Command that prints the member names of *archive*.'''
+        if self.kind == 'bsdtar':
+            return (self.path, '-tf', archive)
         if self.kind == '7z':
             return (self.path, 'l', '-slt', '-p-', archive)
         return (self.path, 'lb', '-p-', archive)
@@ -102,6 +109,10 @@ class ArchiveTool:
     def extract_command(self, archive: str,
                         destination: str) -> Tuple[str, ...]:
         '''Command that unpacks *archive* below *destination*.'''
+        if self.kind == 'bsdtar':
+            # ``-p`` keeps the archived modes; ``-x``/``-f`` select the file,
+            # ``-C`` chooses the folder (created by the caller).
+            return (self.path, '-x', '-f', archive, '-C', destination, '-p')
         if self.kind == '7z':
             return (self.path, 'x', '-y', '-p-', '-o' + destination, archive)
         return (self.path, 'x', '-o+', '-p-', '-y', archive,
@@ -112,7 +123,9 @@ def _configured_unrar() -> str:
     '''Bundled wrapper from ``config``, or an empty string.
 
     Imported lazily so importing this module never runs ``config``'s setup;
-    the repository already imports ``config`` for the other helpers.
+    the repository already imports ``config`` for the other helpers.  The
+    bundled ``unrar`` stays an explicit fallback: ``bsdtar`` is the default
+    backend because it is part of the distribution (``libarchive``).
     '''
     try:
         from wiithon_ng.core import config
@@ -124,7 +137,12 @@ def _configured_unrar() -> str:
 def _as_tool(path: str) -> ArchiveTool:
     '''Build an `ArchiveTool` from an executable path (kind from the name).'''
     name = os.path.basename(path)
-    kind = '7z' if '7z' in name.lower() else 'unrar'
+    if 'bsdtar' in name.lower() or name.lower() == 'tar':
+        kind = 'bsdtar'
+    elif '7z' in name.lower():
+        kind = '7z'
+    else:
+        kind = 'unrar'
     return ArchiveTool(name=name or path, path=path, kind=kind)
 
 
@@ -141,15 +159,17 @@ def _resolve_path(candidate: str) -> str:
 def available_tools(preferred: Any = None) -> Tuple[ArchiveTool, ...]:
     '''Every usable extractor, *preferred* first, without duplicates.
 
-    The bundled ``config.UNRAR_APP`` comes next, then ``unrar`` and the 7-Zip
-    variants found on ``PATH``.  An empty tuple means RAR/7z archives cannot be
-    opened on this machine.
+    The environment override (``WIITHON_NG_BSDTAR``) and ``bsdtar`` on
+    ``PATH`` come next, then the bundled ``config.UNRAR_APP`` and the
+    ``unrar``/7-Zip variants as explicit fallbacks.  An empty tuple means
+    archives cannot be opened on this machine.
     '''
     candidates = []
     if preferred is not None:
         candidates.append(getattr(preferred, 'path', preferred))
-    candidates.append(_configured_unrar())
+    candidates.append(os.environ.get(toolchain.ENV_OVERRIDES['bsdtar'], ''))
     candidates.extend(_PATH_TOOLS)
+    candidates.append(_configured_unrar())
 
     tools = []
     seen = set()
@@ -169,27 +189,32 @@ def resolve_tool(tool: Any = None) -> ArchiveTool:
     '''Return the `ArchiveTool` to use, raising `ArchiveToolUnavailable`.
 
     *tool* may be an `ArchiveTool`, an executable path or a bare command name.
-    Without it the first result of `available_tools()` is used.
+    Without it the first result of `available_tools()` is used (``bsdtar``).
     '''
     if isinstance(tool, ArchiveTool):
         if tool_available(tool.path):
             return tool
         raise ArchiveToolUnavailable(
-            '%s is not available at %s; install unrar or 7z'
-            % (tool.name, tool.path or '<unset>'))
+            '%s is not available at %s; install %s'
+            % (tool.name, tool.path or '<unset>', _install_hint()))
     if tool:
         path = _resolve_path(str(tool))
         if path:
             return _as_tool(path)
         raise ArchiveToolUnavailable(
-            '%s is not available; install unrar or 7z' % tool)
+            '%s is not available; install %s' % (tool, _install_hint()))
 
     tools = available_tools()
     if not tools:
         raise ArchiveToolUnavailable(
-            'No RAR/7z extractor was found; install unrar or 7z (or build the '
-            'bundled tools with make compile)')
+            'No RAR/7z extractor was found; install %s'
+            % _install_hint())
     return tools[0]
+
+
+def _install_hint() -> str:
+    '''Package hint for the archive backend on the detected distribution.'''
+    return toolchain.install_hint('bsdtar')
 
 
 def _detail(lines: Optional[Sequence[str]], returncode: int) -> str:

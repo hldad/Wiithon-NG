@@ -16,7 +16,6 @@ import os
 
 import pytest
 
-from wiithon_ng.core import config
 from wiithon_ng import repository
 from wiithon_ng.core.wiitdb_schema import Juego, Particion
 
@@ -58,16 +57,14 @@ def _wbfs(tmp_path, idgame='RABC12', magic=repository.WII_MAGIC,
 
 
 def _tool(monkeypatch, fake_tool, output_name='out.iso'):
-    '''Point every bundled tool at one fake that creates *output_name*.'''
+    '''Install a fake ``wwt`` that writes *output_name* inside ``-D``.'''
     herramienta = fake_tool(
-        "if any(arg in sys.argv for arg in ('extract', 'extract_wbfs',"
-        " 'EXTRACT')):\n"
-        "    destino = os.path.join(os.getcwd(),"
-        " os.environ['FAKE_EXTRACT_NAME'])\n"
+        "if 'extract' in sys.argv:\n"
+        "    destino = os.path.join(sys.argv[sys.argv.index('-D') + 1],\n"
+        "                           os.environ['FAKE_EXTRACT_NAME'])\n"
         "    os.makedirs(os.path.dirname(destino) or '.', exist_ok=True)\n"
         "    open(destino, 'wb').write(b'game')\n")
-    for atributo in ('WBFS_APP', 'WBFS_FILE', 'WWT'):
-        monkeypatch.setattr(config, atributo, herramienta)
+    monkeypatch.setenv('WIITHON_NG_WWT', herramienta)
     monkeypatch.setenv('FAKE_EXTRACT_NAME', output_name)
     return herramienta
 
@@ -272,10 +269,10 @@ def test_extract_game_adopts_the_real_name_when_it_differs(destino,
 def test_extract_game_reports_an_ambiguous_output(destino, monkeypatch,
                                                   fake_tool):
     herramienta = fake_tool(
+        "destino = sys.argv[sys.argv.index('-D') + 1]\n"
         "for nombre in ('A.wbfs', 'B.wbfs'):\n"
-        "    open(os.path.join(os.getcwd(), nombre), 'wb').close()\n")
-    for atributo in ('WBFS_APP', 'WBFS_FILE', 'WWT'):
-        monkeypatch.setattr(config, atributo, herramienta)
+        "    open(os.path.join(destino, nombre), 'wb').close()\n")
+    monkeypatch.setenv('WIITHON_NG_WWT', herramienta)
 
     with pytest.raises(repository.RepositoryError) as error:
         repository.extract_game(GAME, str(destino), 'wbfs', '-l f1')

@@ -18,7 +18,6 @@ import pytest
 
 pytest.importorskip('PySide6', reason='PySide6 is not installed')
 
-from wiithon_ng.core import config  # noqa: E402
 from PySide6.QtWidgets import (  # noqa: E402
     QFileDialog, QInputDialog, QMessageBox,
 )
@@ -301,9 +300,10 @@ def test_extract_success_reports_the_computed_path(
     helper = fake_helper(
         tmp_path,
         "if 'extract' in sys.argv:\n"
-        "    open(%r, 'w').close()\n"
+        "    destino = sys.argv[sys.argv.index('-D') + 1]\n"
+        "    open(os.path.join(destino, %r), 'w').close()\n"
         "sys.exit(0)\n" % os.path.basename(salida))
-    monkeypatch.setattr(config, 'WBFS_APP', helper)
+    monkeypatch.setenv('WIITHON_NG_WWT', helper)
     monkeypatch.setattr(repository, '_filesystem_of', lambda _path: 'ext4')
     monkeypatch.setattr(
         repository, '_free_bytes', lambda _path: 64 * 1024 ** 3)
@@ -335,10 +335,16 @@ def test_extract_wbfs_uses_the_configured_layout_not_f1(
 
     helper = fake_helper(
         tmp_path,
-        "if 'extract_wbfs' in sys.argv:\n"
-        "    open(%r, 'w').close()\n"
-        "sys.exit(0)\n" % os.path.basename(esperado))
-    monkeypatch.setattr(config, 'WBFS_FILE', helper)
+        "if 'extract' in sys.argv:\n"
+        "    destino = sys.argv[sys.argv.index('-D') + 1]\n"
+        "    param = [arg for arg in sys.argv\n"
+        "             if '=' in arg and not arg.startswith('-')][0]\n"
+        "    nombre = param.split('=', 1)[1]\n"
+        "    ruta = os.path.join(destino, nombre)\n"
+        "    os.makedirs(os.path.dirname(ruta), exist_ok=True)\n"
+        "    open(ruta, 'w').close()\n"
+        "sys.exit(0)\n")
+    monkeypatch.setenv('WIITHON_NG_WWT', helper)
     monkeypatch.setattr(repository, '_filesystem_of', lambda _path: 'ext4')
     monkeypatch.setattr(
         repository, '_free_bytes', lambda _path: 64 * 1024 ** 3)

@@ -186,19 +186,22 @@ def test_detector_path_with_spaces_is_executed_without_a_shell(
     assert detectadas[0].vendor == 'Samsung'
 
 
-def test_detector_receives_the_wrapper_of_this_checkout(tmp_path, monkeypatch):
+def test_detector_receives_the_wwt_of_this_checkout(tmp_path, monkeypatch):
     detector = tmp_path / 'detector.sh'
     detector.write_text(
         '#!/bin/sh\n'
-        'printf "%s\\n" "/dev/sdb1;@;wbfs;@;1G;@;2G;@;3G;@;$WIITHON_NG_WRAPPER;@;"\n')
+        'printf "%s\\n" "/dev/sdb1;@;wbfs;@;1G;@;2G;@;3G;@;$WIITHON_NG_WWT;@;"\n')
     detector.chmod(0o755)
+    herramienta = tmp_path / 'wwt'
+    herramienta.write_text('#!/bin/sh\nexit 0\n')
+    herramienta.chmod(0o755)
     monkeypatch.setattr(config, 'DETECTOR_WBFS', str(detector))
-    monkeypatch.setattr(config, 'WBFS_APP', str(tmp_path / 'wiithon_wrapper'))
+    monkeypatch.setenv('WIITHON_NG_WWT', str(herramienta))
     monkeypatch.setattr(repository, 'detect_wbfs_folders', lambda mounts=None: [])
 
     detectadas = repository.detect_partitions()
 
-    assert detectadas[0].vendor == str(tmp_path / 'wiithon_wrapper')
+    assert detectadas[0].vendor == str(herramienta)
 
 
 def test_detector_record_without_space_data_is_kept():

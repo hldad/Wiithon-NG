@@ -23,7 +23,7 @@ def test_bridge_turns_callbacks_into_signals(fake_tool):
         'print("10%", flush=True)\n'
         'time.sleep(0.05)\n'
         'print("100%", flush=True)\n')
-    toolchain = Toolchain(ruta, ruta, ruta, ruta, ruta)
+    toolchain = Toolchain(wwt=ruta, wit=ruta)
     bridge = TaskBridge(TaskManager(toolchain, max_workers=1))
 
     recibidos = []
